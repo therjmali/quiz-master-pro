@@ -2,7 +2,8 @@ import './setup';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { __resetIdbForTests } from '../src/platform/idb';
-import { BACKUP_FORMAT, BACKUP_SCHEMA, checksumOf, createBackup, deleteBackup, exportBackup, getBackupSettings, importBackupFile, isBackupDue, listBackups, parseBackupBytes, parseBackupText, restoreBackup, runAutoBackupIfDue, saveBackupSettings, verifyBackup, DEFAULT_BACKUP_SETTINGS } from '../src/platform/autoBackup';
+import { gunzipToString } from '../src/platform/gzip';
+import { BACKUP_FORMAT, BACKUP_SCHEMA, createBackup, deleteBackup, exportBackup, getBackupSettings, importBackupFile, isBackupDue, listBackups, parseBackupBytes, parseBackupText, restoreBackup, runAutoBackupIfDue, saveBackupSettings, verifyBackup, DEFAULT_BACKUP_SETTINGS } from '../src/platform/autoBackup';
 import { __resetBaseCacheForTests } from '../src/platform/cloud/sections';
 import { __resetHistoryTrashForTests, loadHistoryTrash, withoutHistoryTrash } from '../src/utils/historyTrash';
 import { getHistory, setHistory } from '../src/utils/historyStore';
@@ -24,7 +25,10 @@ test('a backup is stored compressed, verified, counted and listed newest first',
   assert.ok(first);
   assert.equal(first!.counts.history, 2);
   assert.equal(first!.compressed, true);
-  assert.deepEqual(await verifyBackup(first!.id), { ok: true, message: 'Backup is intact (2 sections).' });
+  const v = await verifyBackup(first!.id);
+  assert.equal(v.ok, true);
+  assert.match(v.message, /intact: 2 parts/);
+  assert.equal(first!.schema, 2);
   const second = await createBackup('auto');
   const list = await listBackups();
   assert.deepEqual(list.map(m => m.id), [second!.id, first!.id]);
@@ -93,26 +97,24 @@ test('restoring brings data back, takes a safety backup first, and does not tras
 test('export produces a self-checking file that imports cleanly; tampering is rejected', async () => {
   withoutHistoryTrash(() => setHistory([result('x', nov)]));
   const { filename, blob } = await exportBackup();
-  assert.match(filename, /^quiz-master-backup-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}\.json$/);
-  const text = await blob.text();
-  const file = parseBackupText(text);
+  assert.match(filename, /^quiz-master-backup-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}\.json\.gz$/);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const file = await parseBackupBytes(bytes);
   assert.equal(file.format, BACKUP_FORMAT);
+  assert.equal(file.schema, BACKUP_SCHEMA);
+  assert.equal(file.integrity, 'verified');
 
   withoutHistoryTrash(() => setHistory([]));
   const res = await importBackupFile(file);
   assert.ok(res.applied.length > 0);
   assert.deepEqual((await getHistory()).map(r => r.id), ['x']);
 
-  const parsedBytes = await parseBackupBytes(new TextEncoder().encode(text));
-  assert.equal(parsedBytes.checksum, file.checksum);
-
+  const text = await gunzipToString(bytes);
   const tampered = JSON.parse(text); tampered.sections.qmp_settings = { theme: 'evil' };
-  assert.throws(() => parseBackupText(JSON.stringify(tampered)), /damaged/);
-  assert.throws(() => parseBackupText('{"hello":1}'), /not a Quiz Master Pro backup/);
-  assert.throws(() => parseBackupText('nope'), /not a valid backup/);
-  const future = { ...file, schema: BACKUP_SCHEMA + 1 };
-  assert.throws(() => parseBackupText(JSON.stringify(future)), /newer version/);
-  assert.equal(checksumOf(file.sections), file.checksum);
+  await assert.rejects(parseBackupText(JSON.stringify(tampered)), /damaged/);
+  await assert.rejects(parseBackupText('{"hello":1}'), /not a Quiz Master Pro backup/);
+  await assert.rejects(parseBackupText('nope'), /not a valid backup/);
+  await assert.rejects(parseBackupText(JSON.stringify({ ...JSON.parse(text), schema: BACKUP_SCHEMA + 1 })), /newer version/);
 });
 
 test('deleting a backup removes it from the list and the store', async () => {

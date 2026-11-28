@@ -4,6 +4,40 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.17.0] - 2026-11-28
+
+Backup & Restore rebuilt from scratch: verified, shared-part snapshots for libraries of 15-20 thousand questions, visible failures, a restore you can trust.
+
+### Fixed
+- **"This backup is damaged (its checksum does not match). It was not restored." on Back up now / Restore / Export, and no automatic backup for days.** Root cause: the old engine computed its checksum from the *live* data objects and compared it with a re-parsed copy. Any value that JSON cannot hold (an `undefined` field, a Date, ...) - for example one bookmarked question - made every backup fail its own check. The failed snapshot was never listed, the automatic run swallowed the error, "Back up now" showed a message about *restoring*, and **Export to file wrote files that could never be imported**. The status card meanwhile said "backed up and protected". Reproduced on v3.16.0 in unit tests and in real Chrome (IndexedDB keeps `undefined` fields); gone now.
+- The Settings status card no longer claims "All systems healthy" while backups fail; the Backup tile shows the real state and the Storage tile real usage.
+- Two backups running at once could overwrite each other's index entry; all backup work now goes through one lock (and Web Locks across tabs).
+
+### Added
+- **Backup & Restore** (Settings, replaces "Automatic Backups"):
+  - **Health hero**: Protected / No backup yet / Backups are failing (with the reason and *Try again now*) / Off / Not running lately, plus Backups, Newest and Next.
+  - **Three safe places**: on this device, a file you keep (exported in the last 30 days) and cloud sync, so it is clear what survives uninstalling the app.
+  - **Snapshot cards**: date, reason, quiz results, questions, library questions, bookmark folders, size, age and a *Verified* chip; Restore, Export, Check (full unpack and match), Keep (never rotated out) and Delete (asks first). *Check all backups* and *Delete all backups* (type DELETE) under Maintenance.
+  - **Restore sheet**: proves the backup first, shows *this backup vs now*, warns what newer data will be replaced, lets you restore everything or only **Quiz results & drafts / Library & bookmarks / Study progress / Settings & profile** (groups the backup does not have stay untouched by default), shows live progress, then re-reads the device and says if the numbers match. A safety copy is saved first; if that is impossible you are asked before going on.
+  - **Storage card**: what the backups use, how much sharing saves, device usage, and a warning when the browser may clear storage.
+  - A **toast** (once per session) when an automatic backup fails, with a *Details* button.
+- **Engine** (`src/platform/backup/`): every data part is its own chunk, stored under its content's SHA-256 and shared between snapshots (an unchanged 20,000-question library is stored once and not even re-compressed); integrity is SHA-256 over the stored bytes, never over objects; chunks are written, read back and proved **before** the snapshot is listed, so a snapshot that cannot be read never appears; mark-and-sweep cleanup (no reference counts); low-space handling removes the oldest unpinned snapshots first, never the newest; the app asks the browser to keep its storage (`navigator.storage.persist`); failed attempts are retried after a 10 minute pause.
+- **Backup files** are now gzip-compressed (`quiz-master-backup-YYYY-MM-DD-HH-mm.json.gz`, about 5-10x smaller) with a SHA-256 for every part, so a damaged file says *which* part is bad. Import accepts the new files, older `.json` files and older snapshots (an older file whose checksum cannot be matched opens as "readable, but not provable" and needs a tick before it is used).
+
+### Changed
+- Section renamed **Backup & Restore**; the interval and keep controls moved under *Schedule*; the three action buttons are a grid.
+- Backup *counts* now include questions answered, library quizzes / questions and mistakes.
+
+### Tests
+- Unit: `tests/backupEngine.test.ts` (22) - the undefined / Date / NaN regression, flipped byte, missing chunk, damaged index record, truncated / tampered / altered files, shared parts and exact cleanup, unchanged data never saved twice, **20,000-question scale**, selective restore, verified restore with undo, older (schema 1) snapshots and files, failure recorded then recovering after the retry pause, health verdicts, concurrent backups, pin and rotation, SHA-256 fallback against Node for every block boundary, a 3,000-case JSON stability fuzz. `tests/backup.test.ts` updated for the new format.
+- `scripts/ui-qa-v317.mjs` (`npm run test:ui:v317`, 84 checks) on real IndexedDB in real Chrome, phone and tablet: the screen, the bookmark bug, failure -> visible -> recovery, restore (compare table, newer-data warning, selective, full, safety copy), a damaged chunk, export / import / tampered / junk / cut-off / older files, and a 20,000-question library.
+- `verify-repo` contracts for the engine design (SHA-256 over stored bytes, verify before commit, lock, sweep), failures never swallowed, restore order, shared Overlay.
+
+### Not tested
+- A real device (Android WebView storage quota behaviour, share-sheet export of large files, background-triggered backups being killed by the OS).
+- Cloud sync of very large libraries: the server still limits a synced section to 8 MB and an account to 24 MB (see docs/CLOUD_SETUP.md). Backups and files have no such limit.
+- Restoring a backup made on another device through the Zite (non-Supabase) account path.
+
 ## [3.16.0] - 2026-11-24
 
 Dispute & fix: correct a question and everything follows. Three editable quiz templates.

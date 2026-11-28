@@ -22,7 +22,7 @@ export const SECTION_META: Record<SectionId, { title: string; desc: string }> = 
   quiz:          { title: 'Quiz & Study',            desc: 'Study targets, cards, exam dates and quiz features' },
   ai:            { title: 'AI & Content',            desc: 'AI features, API keys and quiz templates' },
   library:       { title: 'Library & Data',          desc: 'Backups, awards, AI notes and trash' },
-  autobackup:    { title: 'Automatic Backups',       desc: 'Scheduled snapshots, restore and export' },
+  autobackup:    { title: 'Backup & Restore',        desc: 'Verified snapshots, restore, export and import' },
   data:          { title: 'Data & Trash',            desc: 'Storage, deleted results and data checks' },
   notifications: { title: 'Notifications & Email',   desc: 'Daily reminder and email reports' },
   reminders:     { title: 'Smart Reminders',         desc: 'Due cards, streak saver, exam countdown' },
@@ -83,7 +83,7 @@ export const SETTINGS: SettingEntry[] = [
   // AI on device
   { id: 'aiOnDevice', section: 'ai', title: 'AI on this device', hint: 'Use your own key so AI works without any server', keywords: ['gemini', 'claude', 'openai', 'cohere', 'key', 'model', 'provider', 'offline ai'] },
   // Automatic backups
-  { id: 'autoBackup', section: 'autobackup', title: 'Automatic backups', hint: 'Checked snapshots saved on this device on a schedule', keywords: ['backup', 'snapshot', 'restore', 'export', 'import', 'safety', 'rotate'] },
+  { id: 'autoBackup', section: 'autobackup', title: 'Automatic backups', hint: 'Verified snapshots saved on this device on a schedule, restore, export and import', keywords: ['backup', 'snapshot', 'restore', 'export', 'import', 'safety', 'rotate', 'verify', 'check', 'damaged', 'checksum', 'file', 'keep', 'pin', 'storage', 'recover', 'undo', 'large', 'library'] },
   // Data & Trash
   { id: 'trashRetention', section: 'data', title: 'Trash retention', hint: 'How long deleted quiz results can be restored', keywords: ['trash', 'bin', 'deleted', 'undo', 'recycle', 'restore', 'purge'] },
   // Reminders

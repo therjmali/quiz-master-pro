@@ -8,6 +8,19 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(out);
 }
 
+export async function gzipBytes(bytes: Uint8Array): Promise<Uint8Array> {
+  return pipe(bytes, new CompressionStream('gzip'));
+}
+
+export async function gunzipBytes(bytes: Uint8Array): Promise<Uint8Array> {
+  return pipe(bytes, new DecompressionStream('gzip'));
+}
+
+/** Compress a Blob without loading it into one string (used for big backup files). */
+export async function gzipBlob(blob: Blob): Promise<Blob> {
+  return new Response(blob.stream().pipeThrough(new CompressionStream('gzip') as unknown as TransformStream<Uint8Array, Uint8Array>)).blob();
+}
+
 export async function gzipString(text: string): Promise<Uint8Array> {
   return pipe(new TextEncoder().encode(text), new CompressionStream('gzip'));
 }

@@ -35,7 +35,7 @@ const OPEN_KEY = 'qmp_settings_open';
 const EMPTY: QuizResult[] = [];
 /** Status-tile / banner keys -> the Settings section that owns them. */
 const DEEP_LINKS: Record<string, SectionId> = {
-  updates: 'updates', about: 'updates', backup: 'autobackup', data: 'data', notifications: 'notifications', reminders: 'reminders',
+  updates: 'updates', about: 'updates', backup: 'autobackup', autobackup: 'autobackup', data: 'data', notifications: 'notifications', reminders: 'reminders',
   appearance: 'appearance', reports: 'reports', ai: 'ai', account: 'account', device: 'device',
 };
 type OpenMap = Record<SectionId, boolean>;

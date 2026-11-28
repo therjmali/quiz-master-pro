@@ -8,7 +8,7 @@ import { installStorageHook } from './storageHook';
 import { initCloudAuth, onAuthChange } from './cloud/authStore';
 import { DATA_APPLIED_EVENT, detachCloudAccount, refreshEngineForAccount } from './cloud/syncEngine';
 import { isCloudConfigured } from './cloud/config';
-import { runAutoBackupIfDue } from './autoBackup';
+import { runBackupTick } from './backup/notify';
 import { purgeExpiredHistoryTrash } from '../utils/historyTrash';
 import { rescheduleAll } from './notify/notifier';
 import { REMINDER_CHANGED_EVENT } from '../utils/studyReminders';
@@ -68,7 +68,7 @@ export function initPlatform(): void {
   // Housekeeping a moment after start so it never competes with the first paint.
   setTimeout(() => {
     void purgeExpiredHistoryTrash().catch(() => undefined);
-    void runAutoBackupIfDue().catch(() => undefined);
+    void runBackupTick();
     void rescheduleAll().catch(() => undefined);
   }, 8000);
 
@@ -85,7 +85,7 @@ export function initPlatform(): void {
   // Back up / refresh reminders and sync from cloud whenever the app is left or comes back.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      void runAutoBackupIfDue().catch(() => undefined);
+      void runBackupTick();
     } else {
       void rescheduleAll().catch(() => undefined);
       // the sync engine owns the foreground sync (one coalesced run per resume)
@@ -96,7 +96,7 @@ export function initPlatform(): void {
     import('@capacitor/app').then(({ App }) => {
       App.addListener('resume', () => { void rescheduleAll().catch(() => undefined); });
       App.addListener('pause', () => {
-        void runAutoBackupIfDue().catch(() => undefined);
+        void runBackupTick();
       });
     }).catch(() => undefined);
   }

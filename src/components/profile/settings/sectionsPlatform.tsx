@@ -4,10 +4,7 @@ import {
   Sparkles, Eye, EyeOff, CheckCircle2, ArchiveRestore, Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  listBackups, createBackup, restoreBackup, deleteBackup, verifyBackup, exportBackup, importBackupFile, parseBackupBytes,
-  getBackupSettings, saveBackupSettings, countSections, type BackupMeta, type BackupFile, type BackupSettings,
-} from '../../../platform/autoBackup';
+import { countSections, listBackups, verifyBackup } from '../../../platform/autoBackup';
 import { saveBlobFile, readFileBytes } from '../../../platform/files';
 import { readAllLocalSections } from '../../../platform/cloud/sections';
 import {
@@ -38,93 +35,8 @@ import type { ProfileTabLink } from './sectionsB';
 
 const reloadSoon = () => { setTimeout(() => window.location.reload(), 900); };
 
-/* ═════════════════════════ Automatic backups ═════════════════════════ */
-
-const REASON_LABEL: Record<BackupMeta['reason'], string> = {
-  auto: 'Automatic', manual: 'Manual', 'before-restore': 'Before restore', 'before-import': 'Before import', 'before-reset': 'Before reset', 'before-cloud': 'Before cloud change',
-};
-
-export const AutoBackupSection = memo(function AutoBackupSection({ open, onToggle }: SectionProps) {
-  const [settings, setSettings] = useState<BackupSettings>(getBackupSettings);
-  const [list, setList] = useState<BackupMeta[]>([]);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [restoreTarget, setRestoreTarget] = useState<BackupMeta | null>(null);
-  const [importFile, setImportFile] = useState<BackupFile | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-
-  const refresh = useCallback(() => { listBackups().then(setList).catch(() => setList([])); }, []);
-  useEffect(() => { if (open) refresh(); }, [open, refresh]);
-
-  const update = (patch: Partial<BackupSettings>) => { const next = { ...settings, ...patch }; setSettings(next); saveBackupSettings(next); };
-  const run = async (key: string, fn: () => Promise<void>) => { setBusy(key); try { await fn(); } catch (e) { toast.error((e as Error).message || 'Something went wrong'); } finally { setBusy(null); refresh(); } };
-
-  const pickFile = async (file: File | undefined) => {
-    if (!file) return;
-    try { setImportFile(await parseBackupBytes(await readFileBytes(file))); }
-    catch (e) { toast.error((e as Error).message); }
-    if (fileInput.current) fileInput.current.value = '';
-  };
-
-  return (
-    <SettingsSection id="autobackup" icon={<DatabaseBackup className="w-4 h-4" />} open={open} onToggle={onToggle}
-      onReset={() => { update({ enabled: true, intervalHours: 24, keep: 7 }); toast.success('Backup settings reset'); }}>
-      <SubHeading>Automatic backups</SubHeading>
-      <SettingRow id="autoBackup" title="Back up automatically" hint="A checked, compressed snapshot is saved on this device whenever your data changed since the last one"
-        control={<Toggle checked={settings.enabled} onChange={v => update({ enabled: v })} label="Back up automatically" />}>
-        {settings.enabled && (
-          <div className="mt-3 space-y-3">
-            <div>
-              <p className="text-[11px] font-bold text-foreground/55 mb-1.5">How often</p>
-              <Segmented label="Backup interval" value={String(settings.intervalHours)} onChange={v => update({ intervalHours: Number(v) })}
-                options={[{ value: '6', label: '6 h' }, { value: '12', label: '12 h' }, { value: '24', label: 'Daily' }, { value: '168', label: 'Weekly' }]} />
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-foreground/55 mb-1.5">Keep the latest</p>
-              <Segmented label="Backups to keep" value={String(settings.keep)} onChange={v => update({ keep: Number(v) })}
-                options={[{ value: '3', label: '3' }, { value: '7', label: '7' }, { value: '14', label: '14' }, { value: '30', label: '30' }]} />
-            </div>
-          </div>
-        )}
-      </SettingRow>
-
-      <div className="flex flex-wrap gap-2 py-3">
-        <Btn tone="primary" icon={<DatabaseBackup className="w-3.5 h-3.5" />} busy={busy === 'now'} onClick={() => void run('now', async () => { const m = await createBackup('manual'); toast[m ? 'success' : 'info'](m ? 'Backup saved' : 'Nothing to back up yet'); })}>Back up now</Btn>
-        <Btn icon={<Download className="w-3.5 h-3.5" />} busy={busy === 'export'} onClick={() => void run('export', async () => { const f = await exportBackup(); await saveBlobFile(f.filename, f.blob); toast.success('Backup file ready'); })}>Export to file</Btn>
-        <Btn icon={<Upload className="w-3.5 h-3.5" />} onClick={() => fileInput.current?.click()}>Import file</Btn>
-        <input ref={fileInput} type="file" accept=".json,application/json,.gz" className="hidden" onChange={e => void pickFile(e.target.files?.[0])} />
-      </div>
-
-      <SubHeading>Saved on this device</SubHeading>
-      {list.length === 0 ? <p className="text-[12px] text-foreground/45 py-2">No backups yet. The first one is taken automatically soon after you start using the app.</p> : (
-        <ul className="space-y-1.5 pb-1">
-          {list.map(b => (
-            <li key={b.id} className="rounded-xl border border-border bg-foreground/[0.03] px-3 py-2.5">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[12px] font-bold text-foreground">{new Date(b.createdAt).toLocaleString()}</span>
-                <Pill tone={b.reason === 'auto' ? 'info' : b.reason === 'manual' ? 'neutral' : 'warn'}>{REASON_LABEL[b.reason]}</Pill>
-              </div>
-              <p className="text-[11px] text-foreground/45 mt-0.5">{b.counts.history} quiz results - {b.counts.folders} bookmark folders - {formatBytes(b.bytes)} - {timeAgo(b.createdAt)}</p>
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                <Btn small icon={<ArchiveRestore className="w-3 h-3" />} onClick={() => setRestoreTarget(b)}>Restore</Btn>
-                <Btn small icon={<Download className="w-3 h-3" />} onClick={() => void run(`x${b.id}`, async () => { const f = await exportBackup(b.id); await saveBlobFile(f.filename, f.blob); })}>Export</Btn>
-                <Btn small icon={<ShieldCheck className="w-3 h-3" />} onClick={() => void verifyBackup(b.id).then(r => toast[r.ok ? 'success' : 'error'](r.message))}>Check</Btn>
-                <Btn small tone="danger" icon={<Trash2 className="w-3 h-3" />} onClick={() => void run(`d${b.id}`, async () => { await deleteBackup(b.id); })}>Delete</Btn>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Card tone="info"><p className="text-[11px] text-foreground/60 leading-relaxed">Backups live inside this app's storage, so <b>uninstalling the app or clearing its data deletes them</b>. For a copy that survives, use cloud sync or <b>Export to file</b> and keep the file somewhere safe. API keys are never included.</p></Card>
-
-      <Confirm open={!!restoreTarget} onOpenChange={v => !v && setRestoreTarget(null)} danger={false} title="Restore this backup?"
-        body={<><p>Your data goes back to {restoreTarget ? new Date(restoreTarget.createdAt).toLocaleString() : ''} ({restoreTarget?.counts.history} quiz results).</p><p>A safety backup of the current state is saved first, so you can undo this.</p></>}
-        confirmLabel="Restore" onConfirm={async () => { const r = await restoreBackup(restoreTarget!.id); setRestoreTarget(null); toast.success(r.applied.length ? 'Restored - refreshing the app' : 'Already identical - nothing changed'); if (r.applied.length) reloadSoon(); }} />
-      <Confirm open={!!importFile} onOpenChange={v => !v && setImportFile(null)} danger={false} title="Import this backup file?"
-        body={importFile ? <><p>Made {new Date(importFile.createdAt).toLocaleString()} with version {importFile.appVersion}: {countSections(importFile.sections).history} quiz results, {countSections(importFile.sections).sections} data groups. The file is intact.</p><p>It replaces the data on this device. A safety backup is saved first.</p></> : null}
-        confirmLabel="Import" onConfirm={async () => { const r = await importBackupFile(importFile!); setImportFile(null); toast.success(r.applied.length ? 'Imported - refreshing the app' : 'Already identical - nothing changed'); if (r.applied.length) reloadSoon(); }} />
-    </SettingsSection>
-  );
-});
+/* Automatic backups moved to ./backup/BackupSection.tsx (re-exported here so SettingsTab keeps its import). */
+export { AutoBackupSection } from './backup/BackupSection';
 
 /* ═════════════════════════ Reminders & alerts ═════════════════════════ */
 

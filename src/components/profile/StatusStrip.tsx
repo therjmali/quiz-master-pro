@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Cloud, CloudOff, HardDrive, Loader2, RefreshCw, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
 import { useCloudAuth } from '../../platform/cloud/authStore';
 import { useSyncState } from '../../platform/cloud/syncEngine';
-import { listBackups, type BackupMeta } from '../../platform/autoBackup';
+import { estimateStorage, type StorageInfo } from '../../platform/backup/storage';
+import { useBackupHealth } from '../../platform/backup/useBackupHealth';
 import { triggerOpenSettings } from '../cloud/CloudGate';
 
 type Tone = 'good' | 'warn' | 'bad' | 'info' | 'busy';
@@ -33,12 +34,13 @@ interface Tile { id: string; tone: Tone; icon: React.ReactNode; label: string; t
 export default function StatusStrip({ onJump }: { onJump?: (section: string) => void }) {
   const cloud = useCloudAuth();
   const sync = useSyncState();
-  const [backups, setBackups] = useState<BackupMeta[]>([]);
+  const backup = useBackupHealth();
+  const [storage, setStorage] = useState<StorageInfo | null>(null);
   const [, tick] = useState(0);
   const upd = useUpdateState();
 
   useEffect(() => {
-    void listBackups().then(setBackups).catch(() => undefined);
+    void estimateStorage().then(setStorage);
     const id = window.setInterval(() => tick(n => n + 1), 30_000);
     return () => window.clearInterval(id);
   }, []);
@@ -72,15 +74,28 @@ export default function StatusStrip({ onJump }: { onJump?: (section: string) => 
     tiles.push({ id: 'cloud', tone: 'good', icon: <Cloud className={ic} />, label: C, title: 'Synced', detail: timeAgo(sync.lastSyncAt), section: 'cloud' });
   }
 
-  // ── Backup ──
-  const latestBackup = backups[0];
-  const ageDays = latestBackup ? (Date.now() - Date.parse(latestBackup.createdAt)) / 86_400_000 : Infinity;
-  tiles.push(latestBackup
-    ? { id: 'backup', tone: ageDays > 7 ? 'warn' : 'good', icon: <HardDrive className={ic} />, label: 'Backup', title: ageDays > 7 ? 'Backup is old' : 'Backed up', detail: timeAgo(latestBackup.createdAt), section: 'backup' }
-    : { id: 'backup', tone: 'warn', icon: <HardDrive className={ic} />, label: 'Backup', title: 'No backup yet', detail: 'Tap to configure', section: 'backup' });
+  // ── Backup (reads the real backup health: a failing backup must never show as "healthy") ──
+  const latestBackup = backup.latest;
+  const B = 'Backup';
+  if (backup.level === 'failing') {
+    tiles.push({ id: 'backup', tone: 'bad', icon: <AlertTriangle className={ic} />, label: B, title: 'Backup failing', detail: backup.detail.slice(0, 35), section: 'autobackup' });
+  } else if (backup.level === 'ok' && latestBackup) {
+    tiles.push({ id: 'backup', tone: 'good', icon: <HardDrive className={ic} />, label: B, title: 'Backed up', detail: timeAgo(latestBackup.createdAt), section: 'autobackup' });
+  } else if (backup.level === 'off') {
+    tiles.push({ id: 'backup', tone: 'warn', icon: <HardDrive className={ic} />, label: B, title: 'Backups off', detail: 'Tap to turn on', section: 'autobackup' });
+  } else if (backup.level === 'stale') {
+    tiles.push({ id: 'backup', tone: 'warn', icon: <HardDrive className={ic} />, label: B, title: 'Backup is old', detail: timeAgo(latestBackup?.createdAt), section: 'autobackup' });
+  } else if (!backup.loaded) {
+    tiles.push({ id: 'backup', tone: 'info', icon: <HardDrive className={ic} />, label: B, title: 'Checking…', detail: 'One moment', section: 'autobackup' });
+  } else {
+    tiles.push({ id: 'backup', tone: 'warn', icon: <HardDrive className={ic} />, label: B, title: 'No backup yet', detail: 'Tap to configure', section: 'autobackup' });
+  }
 
-  // ── Storage ──
-  tiles.push({ id: 'storage', tone: 'good', icon: <ShieldCheck className={ic} />, label: 'Storage', title: 'Protected', detail: 'Safe on device', section: 'data' });
+  // ── Storage (real figures where the device reports them) ──
+  const usedPct = storage?.usage != null && storage.quota ? Math.round((storage.usage / storage.quota) * 100) : null;
+  tiles.push(usedPct != null && usedPct >= 90
+    ? { id: 'storage', tone: 'warn', icon: <AlertTriangle className={ic} />, label: 'Storage', title: 'Almost full', detail: `${usedPct}% used`, section: 'data' }
+    : { id: 'storage', tone: 'good', icon: <ShieldCheck className={ic} />, label: 'Storage', title: 'Protected', detail: usedPct != null ? `${usedPct}% used` : 'Safe on device', section: 'data' });
 
   // ── App ──
   const newer = hasUpdate(upd);

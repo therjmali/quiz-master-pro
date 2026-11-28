@@ -3807,4 +3807,5 @@ button.qmp-result-nav__centre:hover { border-color: hsl(var(--primary) / 0.45); 
 /* The popup itself is the shared Overlay (sheet); only its look is set here. */
 .qmp-switch-panel { background: radial-gradient(120% 50% at 0% 0%, hsl(var(--primary) / 0.10), transparent 60%), hsl(var(--card)); max-width: 38rem; }
 .qmp-switch-body { padding-top: 0.25rem; }
+.qmp-backup-panel { background: radial-gradient(120% 50% at 0% 0%, hsl(var(--primary) / 0.10), transparent 60%), hsl(var(--card)); max-width: 38rem; }
 @media (prefers-reduced-motion: reduce) { .qmp-result-nav__btn, button.qmp-result-nav__centre { transition: none; } }
