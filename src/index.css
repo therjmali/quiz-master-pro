@@ -3809,3 +3809,11 @@ button.qmp-result-nav__centre:hover { border-color: hsl(var(--primary) / 0.45); 
 .qmp-switch-body { padding-top: 0.25rem; }
 .qmp-backup-panel { background: radial-gradient(120% 50% at 0% 0%, hsl(var(--primary) / 0.10), transparent 60%), hsl(var(--card)); max-width: 38rem; }
 @media (prefers-reduced-motion: reduce) { .qmp-result-nav__btn, button.qmp-result-nav__centre { transition: none; } }
+
+/* ── Question engine ── */
+.qmp-hl { background: hsl(var(--destructive) / 0.14); color: hsl(var(--destructive)); border-radius: 6px; padding: 0 5px; font-weight: 900; }
+.qmp-blank { background: hsl(var(--primary) / 0.12); color: hsl(var(--primary)); border-radius: 6px; padding: 0 10px; font-weight: 900; letter-spacing: 0.08em; border-bottom: 2px solid hsl(var(--primary) / 0.55); }
+.prem-option-btn.prem-opt-tf { justify-content: center; text-align: center; min-height: 64px; }
+.prem-option-btn.prem-opt-tf .prem-option-letter { display: none; }
+.prem-check { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; border: 2px solid hsl(var(--foreground) / 0.25); color: transparent; font-size: 13px; font-weight: 900; transition: all 0.15s ease; flex-shrink: 0; }
+.prem-check-on { background: hsl(var(--primary)); border-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }

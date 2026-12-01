@@ -1,5 +1,5 @@
 import { QuizQuestion } from '../types/quiz';
-import { cleanExplanationText } from '../lib/rationaleFormat';
+import { parseQuestions } from '../question/parse';
 
 /**
  * MCQ text format — the ONE format this app reads and writes.
@@ -49,112 +49,20 @@ Answer - (b) Mitochondria
 
 export const MCQ_RULES: { label: string; example: string }[] = [
   { label: 'Question', example: 'Q1(E). Question text — difficulty E, M or H' },
-  { label: 'Options', example: '(a) (b) (c) (d) — exactly four, lowercase, one per line' },
+  { label: 'Options', example: '(a) (b) (c) (d) — four, lowercase, one per line (True/False has two)' },
   { label: 'Answer', example: 'Answer - (b) full option text' },
-  { label: 'Explanation', example: '1 or 2 bullets, each starting with • on its own line' },
+  { label: 'Explanation', example: 'Lines starting with • or 📖 (or after "Rationale -"), one per line' },
+  { label: 'Type (optional)', example: 'Type - MULTIPLE_CORRECT, TRUE_FALSE, MATCH_FOLLOWING … see "Question types"' },
   { label: 'Spacing', example: 'One blank line between every line and between questions' },
 ];
 
-export interface McqIssue {
-  /** Question label as written, e.g. "Q4" */
-  label: string;
-  /** 1-based line number where the question starts */
-  line: number;
-  reason: string;
-}
+export type { McqIssue, McqParseResult } from '../question/parse';
+export { parseQuestions as parseMcqText, looksLikeQuestions as looksLikeMCQ } from '../question/parse';
+export { toQuestionText as toMcqText } from '../question/serialize';
 
-export interface McqParseResult {
-  questions: QuizQuestion[];
-  issues: McqIssue[];
-  /** Questions whose text repeats an earlier one, e.g. "Q7 repeats Q2" */
-  duplicates: string[];
-}
-
-const LETTERS = ['a', 'b', 'c', 'd'] as const;
-const DIFF: Record<string, QuizQuestion['difficulty']> = { E: 'easy', M: 'medium', H: 'hard' };
-
-const Q_LINE = /^Q(\d+)\(([EMH])\)\. (\S.*)$/;
-const Q_ATTEMPT = /^Q\s*[.:]?\s*\d+/i;
-const OPT_LINE = /^\(([a-d])\) (\S.*)$/;
-const ANS_LINE = /^Answer - \(([a-d])\) (\S.*)$/;
-const BULLET_LINE = /^• (\S.*)$/;
-
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
-
-/** Clean one physical line: unify invisible spacing, trim the edges. */
-const cleanLine = (l: string) => l.replace(/[\u00A0\u2007\u202F\t]/g, ' ').replace(/ {2,}/g, ' ').trim();
-
-function parseBlock(lines: string[], startIdx: number): { q?: QuizQuestion; reason?: string } {
-  // lines[startIdx] is the question line; the block ends before the next Q attempt.
-  const rows: { text: string; idx: number }[] = [];
-  for (let i = startIdx; i < lines.length; i++) {
-    if (i > startIdx && Q_ATTEMPT.test(lines[i])) break;
-    if (lines[i]) rows.push({ text: lines[i], idx: i });
-  }
-
-  const qm = rows[0].text.match(Q_LINE);
-  if (!qm) return { reason: 'question line must look like "Q1(E). Question text"' };
-
-  const options: string[] = [];
-  for (let o = 0; o < 4; o++) {
-    const row = rows[1 + o];
-    const om = row?.text.match(OPT_LINE);
-    if (!om || om[1] !== LETTERS[o]) return { reason: `missing option (${LETTERS[o]})` };
-    options.push(om[2].trim());
-  }
-  if (new Set(options.map(norm)).size !== 4) return { reason: 'options must be four different answers' };
-
-  const am = rows[5]?.text.match(ANS_LINE);
-  if (!am) return { reason: 'missing answer line "Answer - (x) option text"' };
-  const ansIdx = LETTERS.indexOf(am[1] as typeof LETTERS[number]);
-  if (norm(am[2]) !== norm(options[ansIdx])) return { reason: `answer letter (${am[1]}) does not match its option text` };
-
-  const bullets: string[] = [];
-  for (const row of rows.slice(6)) {
-    const bm = row.text.match(BULLET_LINE);
-    if (!bm) return { reason: 'explanation lines must start with "• "' };
-    const clean = cleanExplanationText(bm[1]);
-    if (clean) bullets.push(clean);
-  }
-  if (bullets.length < 1) return { reason: 'missing explanation bullet (•)' };
-  if (bullets.length > 2) return { reason: 'more than 2 explanation bullets' };
-
-  return {
-    q: {
-      question: qm[3].trim(),
-      options,
-      correctAnswer: options[ansIdx],
-      difficulty: DIFF[qm[2]],
-      rationale: bullets.join('\n'),
-      rationaleBullets: bullets,
-    },
-  };
-}
-
-/** Parse pasted text. Only questions in the exact format are returned; everything else is reported. */
-export function parseMcqText(text: string): McqParseResult {
-  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(cleanLine);
-  const questions: QuizQuestion[] = [];
-  const issues: McqIssue[] = [];
-  const duplicates: string[] = [];
-  const seen = new Map<string, string>();
-  for (let i = 0; i < lines.length; i++) {
-    if (!Q_ATTEMPT.test(lines[i])) continue;
-    const label = 'Q' + (lines[i].match(/\d+/)?.[0] || '');
-    const { q, reason } = parseBlock(lines, i);
-    if (q) {
-      const key = norm(q.question);
-      const prev = seen.get(key);
-      if (prev) duplicates.push(`${label} repeats ${prev}`); else seen.set(key, label);
-      questions.push(q);
-    } else issues.push({ label, line: i + 1, reason: reason || 'Not in the required format' });
-  }
-  return { questions, issues, duplicates };
-}
-
-/** Parse pasted MCQs. Throws when nothing in the required format is found. */
+/** Parse pasted questions. Throws when nothing valid is found (the message names the first problem). */
 export function localOfflineParser(text: string): QuizQuestion[] {
-  const { questions, issues } = parseMcqText(text);
+  const { questions, issues } = parseQuestions(text);
   if (questions.length === 0) {
     const first = issues[0];
     throw new Error(first
@@ -162,32 +70,6 @@ export function localOfflineParser(text: string): QuizQuestion[] {
       : 'No questions found. Use the format: Q1(E). Question · (a)–(d) · Answer - (b) text · • explanation');
   }
   return questions;
-}
-
-/** True when the text contains at least one line that starts a question in the required format. */
-export function looksLikeMCQ(text: string): boolean {
-  return String(text || '').split(/\r?\n/).some(l => Q_LINE.test(cleanLine(l)));
-}
-
-/** Serialize questions back into the exact same format (used by export / copy). */
-export function toMcqText(questions: QuizQuestion[]): string {
-  const code = (d?: string) => (d === 'easy' ? 'E' : d === 'hard' ? 'H' : 'M');
-  return questions.map((q, i) => {
-    const opts = q.options.slice(0, 4);
-    const ansIdx = Math.max(0, opts.findIndex(o => o === q.correctAnswer));
-    const bullets = (q.rationale || '')
-      .split('\n')
-      .map(l => cleanExplanationText(l))
-      .filter(Boolean)
-      .slice(0, 2);
-    const blocks = [
-      `Q${i + 1}(${code(q.difficulty)}). ${q.question.replace(/\s*\n\s*/g, ' ').trim()}`,
-      ...opts.map((o, k) => `(${LETTERS[k]}) ${o}`),
-      `Answer - (${LETTERS[ansIdx]}) ${opts[ansIdx] ?? ''}`,
-      ...bullets.map(b => `• ${b}`),
-    ];
-    return blocks.join('\n\n');
-  }).join('\n\n');
 }
 
 /** Exact text copied by the "Copy Prompt" button — nothing else is ever appended. */

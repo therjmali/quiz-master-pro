@@ -41,12 +41,49 @@ export type AppTheme = ThemeMode;
  */
 export type ReportOrder = 'original' | 'attempt';
 
+/**
+ * What kind of question this is. A missing kind means a classic single-answer MCQ, so every quiz made before
+ * the question engine keeps working untouched. Every kind keeps `question`, `options` and `correctAnswer`
+ * (a multiple-answer question stores its answers as one canonical string, see src/question/answers.ts), so
+ * reports, bookmarks, history, backups and sync need no special handling.
+ */
+export type QuestionKind =
+  | 'single' | 'multiple' | 'true_false' | 'assertion_reason' | 'statement' | 'match' | 'sequence'
+  | 'case' | 'image' | 'fill_blank' | 'negative' | 'numerical' | 'clinical' | 'matrix' | 'emq';
+
+/** The question text split into its parts, only so a nicer layout can be drawn. `raw` is the text it was built from. */
+export interface QuestionParts {
+  raw: string;
+  /** free text lines (the question itself) */
+  lead: string[];
+  assertion?: string;
+  reason?: string;
+  statements?: string[];
+  columnA?: string[];
+  columnB?: string[];
+  /** numbered items to put in order */
+  items?: string[];
+}
+
 export interface QuizQuestion {
   question: string;
   options: string[];
   correctAnswer: string;
-  /** For multi-answer questions — all correct option texts */
+  /** Alternative accepted answers: picking ANY ONE of them is correct (set by a dispute that accepts more than one key). */
   correctAnswers?: string[];
+  /** Question engine: the kind of question (absent = single-answer MCQ). */
+  kind?: QuestionKind;
+  /** Question engine: for `multiple`, ALL of these options must be picked; `correctAnswer` is their canonical join. */
+  correctSet?: string[];
+  /** Question engine: the question text split into parts for the premium layouts (ignored when `raw` no longer matches `question`). */
+  parts?: QuestionParts;
+  /** Question engine: shared case scenario / extended-matching theme shown above the question. */
+  passage?: string;
+  /** Question engine: questions with the same caseId share one passage. */
+  caseId?: string;
+  caseTitle?: string;
+  /** Question engine: an `Image - [IMAGE_001]` placeholder that has no picture attached yet. */
+  imageRef?: string;
   difficulty: 'easy' | 'medium' | 'hard';
   rationale?: string;
   /** Rationale as an array of trimmed, cleaned bullet strings (set by the parser). */
@@ -101,6 +138,11 @@ export interface QuizSettings {
   marksPerQuestion: number;
   negativeMarking: boolean;
   negativeMarks: number;
+  /**
+   * Question engine: give part marks for multiple-answer, match and sequence questions
+   * (off = all-or-nothing, the strict exam rule).
+   */
+  partialMarking?: boolean;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
   quizTitle: string;
@@ -159,7 +201,7 @@ export interface QuizSummary extends ScoreResult {
   questionTimings?: number[];
   confidenceLevels?: ('sure' | 'guessing' | null)[];
   /** The marking rules this attempt was scored with (kept so a corrected answer key can be re-scored exactly). */
-  scoring?: { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number };
+  scoring?: { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number; partialMarking?: boolean };
   /** When a question of this attempt was last corrected. */
   fixedAt?: number;
 }
@@ -199,7 +241,7 @@ export interface QuizResult extends ScoreResult {
   /** User notes about this quiz */
   notes?: string;
   /** The marking rules this attempt was scored with (kept so a corrected answer key can be re-scored exactly). */
-  scoring?: { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number };
+  scoring?: { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number; partialMarking?: boolean };
   /** When a question of this attempt was last corrected. */
   fixedAt?: number;
 }

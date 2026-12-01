@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Overlay from '../ui/Overlay';
 import { X, Copy, Check } from 'lucide-react';
 import { MCQ_SAMPLE, MCQ_RULES } from '../../utils/quizParser';
+import { ALL_KINDS, COPY_PROMPT_ALL_TYPES, KIND_META, TYPE_EXAMPLES } from '../../question';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
@@ -10,6 +11,38 @@ interface Props {
 }
 
 const EXAMPLE_MCQ = MCQ_SAMPLE;
+
+function TypeGuide() {
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = (key: string, text: string) => { writeClipboardText(text).then(() => { setCopied(key); setTimeout(() => setCopied(null), 1800); }).catch(() => {}); };
+  return (
+    <div className="space-y-3" data-testid="type-guide">
+      <p className="text-xs text-foreground/60 leading-relaxed">
+        Besides the classic one-answer question, the importer reads 14 more kinds. Add a <code className="rounded bg-foreground/[0.06] px-1">Type - NAME</code> line (or just write the structure and the kind is recognised) and paste.
+        Questions that are not valid are never skipped silently: the paste box names the question and the exact problem.
+      </p>
+      <button type="button" data-testid="copy-all-types-prompt" onClick={() => copy('__all', COPY_PROMPT_ALL_TYPES)}
+        className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5 text-[11px] font-black text-primary active:scale-[0.98]">
+        {copied === '__all' ? <><Check className="h-3.5 w-3.5" /> Prompt copied</> : <><Copy className="h-3.5 w-3.5" /> Copy AI prompt for all question types</>}
+      </button>
+      {ALL_KINDS.map(k => (
+        <div key={k} data-testid={`type-card-${k}`} className="rounded-2xl border border-border bg-foreground/[0.03] p-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-black text-foreground"><span aria-hidden>{KIND_META[k].emoji}</span> {TYPE_EXAMPLES[k].title}</p>
+              <p className="mt-0.5 text-[10.5px] leading-snug text-foreground/50">{TYPE_EXAMPLES[k].how}</p>
+              <p className="mt-1 text-[9.5px] font-black uppercase tracking-wider text-primary/70">Type - {KIND_META[k].id}</p>
+            </div>
+            <button type="button" data-testid={`type-copy-${k}`} onClick={() => copy(k, TYPE_EXAMPLES[k].text)} className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-background/70 px-2 py-1 text-[10px] font-black text-foreground/70 active:scale-95" style={{ minHeight: 0, minWidth: 0 }}>
+              {copied === k ? <><Check className="h-3 w-3" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
+            </button>
+          </div>
+          <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-foreground/[0.04] p-2.5 font-mono text-[10px] leading-relaxed text-foreground/60">{TYPE_EXAMPLES[k].text}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const SECTIONS = [
   {
@@ -26,6 +59,12 @@ const SECTIONS = [
         </div>
       </div>
     ),
+  },
+  {
+    id: 'types',
+    emoji: '🧩',
+    title: 'Question types',
+    content: <TypeGuide />,
   },
   {
     id: 'files',

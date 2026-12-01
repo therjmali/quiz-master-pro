@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { totalTimerSeconds } from '../utils/examModes';
 import { QuizQuestion, QuizSettings, QuizResult, Screen } from '../types/quiz';
 import { calculateScore } from '../utils/scoring';
+import { canShuffleOptions, normalizeQuestion } from '../question/answers';
 import { saveConfidenceRecord } from '../utils/confidenceTracker';
 import { addWrongQuestionsToSR } from '../utils/spacedRepetition';
 import { toast } from 'sonner';
@@ -178,10 +179,12 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     const totalSecs = totalTimerSeconds(s, questions.length);
     totalTimeLeftRef.current = totalSecs;
     setTotalTimeLeft(totalSecs);
-    const processed = questions.map((q, originalIdx) => ({
-      ...q, originalIndex: originalIdx,
-      shuffledOpts: s.shuffleOptions ? [...q.options].sort(() => Math.random() - 0.5) : [...q.options],
-    }));
+    const processed = questions.map((raw, originalIdx) => {
+      const q = normalizeQuestion(raw);
+      // Options that point at numbered statements / pairs / items, or that read as a fixed scale, keep their order.
+      const shuffle = s.shuffleOptions && canShuffleOptions(q);
+      return { ...q, originalIndex: originalIdx, shuffledOpts: shuffle ? [...q.options].sort(() => Math.random() - 0.5) : [...q.options] };
+    });
     const ordered = s.shuffleQuestions ? [...processed].sort(() => Math.random() - 0.5) : processed;
     const initialTimePerQ = new Array(ordered.length).fill(tl);
     setQuizData(ordered);
@@ -286,7 +289,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     const ua = userAnswersRef.current;
     const fq = flaggedRef.current;
     const s = settingsRef.current;
-    const scored = calculateScore(qd, ua, s.marksPerQuestion, s.negativeMarking, s.negativeMarks);
+    const scored = calculateScore(qd, ua, s.marksPerQuestion, s.negativeMarking, s.negativeMarks, { partialMarking: s.partialMarking });
 
     const rawTimings = [...questionTimingsRef.current];
     const totalTracked = rawTimings.reduce((a, b) => a + (b || 0), 0);
@@ -304,7 +307,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
       quizTitle: s.quizTitle?.trim() || undefined,
       subject: s.subject?.trim() || undefined,
       passMark: s.passMark, questionTimings,
-      scoring: { marksPerQuestion: s.marksPerQuestion, negativeMarking: s.negativeMarking, negativeMarks: s.negativeMarks },
+      scoring: { marksPerQuestion: s.marksPerQuestion, negativeMarking: s.negativeMarking, negativeMarks: s.negativeMarks, ...(s.partialMarking ? { partialMarking: true } : {}) },
       confidenceLevels: confidences.some(c => c !== null) ? [...confidences] : undefined,
       attemptType: practiceMetaRef.current?.attemptType || 'main',
       attemptNumber: practiceMetaRef.current?.attemptNumber,

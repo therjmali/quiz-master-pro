@@ -326,7 +326,7 @@ export function refreshOriginalScoreAfterFix(quizId: string, fixed: QuizResult):
   const total = fixed.totalQuestions || fixed.quizData?.length || 0;
   const marks = total > 0 && o.maxScore > 0 ? o.maxScore / total : 1;
   const neg = o.wrong > 0 && o.penalty > 0 ? o.penalty / o.wrong : 0;
-  const re = rescoreResult({ quizData: fixed.quizData, userAnswers: fixed.userAnswers }, { marksPerQuestion: marks, negativeMarking: neg > 0, negativeMarks: neg });
+  const re = rescoreResult({ quizData: fixed.quizData, userAnswers: fixed.userAnswers }, { marksPerQuestion: marks, negativeMarking: neg > 0, negativeMarks: neg, partialMarking: fixed.scoring?.partialMarking });
   originals[quizId] = { ...o, correct: re.correct, wrong: re.wrong, skipped: re.skipped, gain: re.gain, penalty: re.penalty, netScore: re.netScore, maxScore: re.maxScore, percentage: re.percentage, accuracy: re.accuracy, score: re.netScore };
   saveOriginals(originals);
 }

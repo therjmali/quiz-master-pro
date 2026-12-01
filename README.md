@@ -41,6 +41,7 @@ emulator, including a cold start in airplane mode. Each release lists the file's
 - **Notes & reports** — rich-text notes, printable revision sheets and result reports.
 - **Sign-in window & accessibility zoom** — sign in or create an account from one window opened from the header or dashboard; *Settings → Accessibility* zooms the whole app 70–150 % (also Ctrl/Cmd + `+` / `-` / `0`).
 - **Account & cloud sync** — optional sign-in (Supabase) that keeps history, library, bookmarks, mistakes, flashcards and settings identical across devices, with a safe first-sign-in choice, restore points and a readable sync log. Devices tell each other about new data over Realtime, a resume from the background pulls straight away, and a header badge shows *Synced*, *Syncing*, *Offline (N waiting)* or *Retry*. [Setup guide](docs/CLOUD_SETUP.md).
+- **15 question kinds** — single, multiple answer, True/False, Assertion & Reason, statements, match, sequence, case based, image, fill in the blank, NOT/EXCEPT, numerical, clinical priority, matrix and extended matching, through one parser (every problem reported with its question number), one marks engine (optional part marks) and layouts for each. Classic quizzes are unchanged. See [docs/QUESTION_TYPES.md](docs/QUESTION_TYPES.md).
 - **Backup & Restore** — verified snapshots on a schedule (6 h / 12 h / daily / weekly, keep 3-30), built for libraries of 15-20 thousand questions: each data part is stored once and shared between snapshots, every snapshot is read back and proved with SHA-256 before it is listed, a failing backup is shown (never silent), restore shows what is inside versus what is on the device, can restore everything or only chosen groups, and always saves a safety copy first. Keep (pin) a backup, check one or all, export to a compressed file, import with integrity proof. Details: [docs/BACKUPS.md](docs/BACKUPS.md).
 - **Smart reminders** — real Android notifications for daily study, due cards, streak saver, exam countdown and a weekly summary, with quiet hours.
 - **AI on your device** — bring your own Gemini, Claude, OpenAI or Cohere key; on *Create* one **AI Generation** switch (ON lists only the keys you saved, as `🔑 Gemini`, `🔑 OpenAI` …; OFF loads MCQs offline); quiz generation, AI tutor chat, photo-to-quiz OCR, 7-day study plans, revision notes, question verification and explanations all run directly from your device with no server.
@@ -99,7 +100,7 @@ npm run build          # type-check + production build into dist/
 npm run preview        # serve dist/ locally (use VITE_BASE=/ for the root)
 
 npm run verify         # typecheck + build + repository checks + build-output checks
-npm run test:unit      # 300+ unit tests: sync engine, merge, backups (integrity, sharing, 20k-question scale), trash, reminders, AI (TypeScript, no browser)
+npm run test:unit      # 350+ unit tests: sync engine, merge, backups (integrity, sharing, 20k-question scale), the question engine (15 kinds, 22k-question parse), trash, reminders, AI (TypeScript, no browser)
 npm run test:sql       # applies supabase/quiz_schema.sql twice to a throw-away PostgreSQL and runs 14 behavioural tests
 npm run test:offline   # real-Chrome test: install SW, go offline, reload, deep link (needs Chrome)
 ```
@@ -118,6 +119,7 @@ npm run test:offline   # real-Chrome test: install SW, go offline, reload, deep 
 | `npm run test:ui:v315` | Real-Chrome test of the quiz-screen 🔖 icon, the merged stats panel, multi-select filters, the premium hero, the top strip and its "Jump to a quiz" popup (name, subject, date, sort) and Progress multi-select (after `npm run build`) |
 | `npm run test:ui:v316` | Real-Chrome test of Dispute & fix (change the key, edit the question, preview, re-score everywhere, undo, this-attempt-only) and the quiz templates (Default applied on paste, Quick Mode row, the Settings manager) (after `npm run build`) |
 | `npm run test:ui:v317` | Real-Chrome test of Backup & Restore on real IndexedDB: the screen (phone + tablet), the bookmark-with-`undefined` bug, a failing backup shown and recovering, restore (compare table, selective groups, safety copy, reload), a damaged chunk, export / import / tampered / older files and a 20,000-question library (after `npm run build`) |
+| `npm run test:ui:v318` | Real-Chrome test of the question engine: paste all 15 kinds, the type chips and exact error list, the picture panel, every layout and answer type, shuffle rules, the full-screen picture, all-or-nothing vs part marks, instant feedback and review, and an unchanged classic quiz (after `npm run build`) |
 | `npm run test:offline` | Headless Chrome offline test, screenshots in `test-results/` |
 | `scripts/android-prepare.sh` | Generates the native project, branding, version numbers |
 | `scripts/verify-apk.sh` | Static APK inspection (used by CI) |

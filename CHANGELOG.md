@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.18.0] - 2026-11-28
+
+Multi-format question engine: 15 kinds of question through one parser, one answer and marks engine, and one set of screens. Classic quizzes are untouched.
+
+### Added
+- **Question kinds**: single answer, **multiple correct**, **True / False**, **Assertion & Reason**, **statement based**, **match the following**, **sequence**, **case based** (one scenario shared by several questions), **image based**, **fill in the blank**, **NOT / EXCEPT / INCORRECT**, **numerical**, **clinical priority**, **two-column matrix** and **extended matching** (several short questions sharing one option list). Add a `Type - NAME` line, or just write the structure and the kind is recognised. Details and limits: docs/QUESTION_TYPES.md.
+- **The importer reads all of them** (and still reads the classic format exactly as before): the explanation can be `•` lines, `📖 -` lines or `Rationale -`; `Assertion (A):` / `Reason (R):`, `Column A:` / `Column B:`, numbered statements and items, `Image - [IMAGE_001]`, `CASE 1 - …` … `END CASE`, `EMQ 1 - …` … `END EMQ`. A block that declares a type of its own ends an open case, so a forgotten END CASE cannot hang a scenario on the wrong question.
+- **Nothing is skipped silently**: every invalid block is listed with its question number, line and exact reason (missing / duplicate / invalid options, bad answer letter, several answers on a single-answer question, missing Assertion or Reason, fewer than two statements, Column B shorter than Column A, option pairs that skip an item or name one that does not exist, a sequence option that repeats, skips or invents an item, no blank, an option with no number, no picture line, a case outside a CASE header, an empty case, an unknown type, a missing explanation). The Create screen shows a chip per kind found ("2 Case based", "1 Match the following" …), lists the first five problems and "Show all N".
+- **Pictures**: a question that names `[IMAGE_001]` waits, says so, and loads the moment the picture is attached (one by one, or several at once named like the placeholder). Pictures are shrunk to 1280 px JPEG. Tap a question picture for a **full-screen viewer** with zoom in / out and pan, in the quiz and in the review.
+- **Screens for every kind** (`QuestionBody`): kind badge, shared case scenario card, Assertion and Reason cards, numbered statement cards, Column A / Column B lists, items to put in order, the blank drawn as a blank, NOT / EXCEPT / INCORRECT and FIRST / PRIORITY highlighted, **tick-boxes with "Select all that apply"** for multiple answers, big side-by-side **True / False** buttons. In instant-feedback mode a multiple-answer question is locked with a **Check answer** button.
+- **Part marks** (Create -> Settings & Rules -> Scoring & Marks, off by default): multiple answer earns the share of right options when no wrong one is ticked, match the share of pairs, sequence the share of positions; a part-right answer earns part marks and no penalty. Everything else is all-or-nothing with the usual negative marking.
+- **Question types guide** (Create -> Format -> Question types): a ready-to-paste example for each of the 15 kinds with Copy, and one **Copy AI prompt for all question types**.
+- Options of True/False, Assertion & Reason, statements, match, matrix and sequence questions are **never shuffled** (they refer to numbered items or read as a scale), even with "shuffle options" on.
+- Reports print a case scenario once above its first question and list every right option of a multiple-answer question.
+
+### Changed
+- The "Explanation" rule of the format is relaxed to one to six lines of `•`, `📖` or `Rationale -`; options are four (two for True/False, four to six for multiple answer). Anything valid before is still valid and reads identically (a 500-case comparison against the previous parser is part of the tests).
+- The Create screen's problem list is easier to read on a light theme.
+
+### Tests
+- `tests/questionEngine.test.ts` (28): the 15 documented formats verbatim, the classic format unchanged, **500 random classic questions read exactly as the old parser read them**, every validation message with question number and line, match / sequence index checks, case and EMQ groups, picture waiting and attaching, round trip text -> questions -> text for every kind, canonical multiple answers, marks per kind with and without part marks, `calculateScore` numbers, review options, **22,856 mixed questions parsed in about 1.3 s**.
+- `tests/questionPersistence.test.ts` (3): every kind survives history storage, a backup and restore, and the cloud sections unchanged; part marks survive re-scoring.
+- `scripts/ui-qa-v318.mjs` (`npm run test:ui:v318`) in real Chrome on phone and tablet: paste all 15 kinds, picture panel, exact error list, the guide; every kind's layout and answering, fixed-order options with shuffle on, full-screen picture with zoom, saved result 17 / 17; all-or-nothing vs part marks read back from the saved result (0 marks and -0.75 versus 1.77); the Part marks switch; instant-feedback multiple answer; review (chips, passage, dispute button disabled only for the multiple-answer question); a classic quiz unchanged.
+- `verify-repo` contracts for the engine.
+
+### Not tested
+- A real device (touch pinch on the picture viewer, Android back from the viewer, long scenarios on small screens).
+- AI-generated questions in the new kinds: the "Copy AI prompt" text was written and its examples parse, but no AI provider was called.
+
 ## [3.17.0] - 2026-11-28
 
 Backup & Restore rebuilt from scratch: verified, shared-part snapshots for libraries of 15-20 thousand questions, visible failures, a restore you can trust.

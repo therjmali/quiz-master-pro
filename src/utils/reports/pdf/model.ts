@@ -1,6 +1,7 @@
 /** Turns quiz results + the user's report settings into a ReportDoc for the layout engine. */
 import type { QuizResult, QuizQuestion, RationalePrefs, ReportOrder } from '../../../types/quiz';
 import { DEFAULT_STYLE, type AnswerMode, type ReportDoc, type ReportItem, type ReportKind, type ReportStyle, type ReportSummary } from './types';
+import { correctOptionsOf, isAnswerCorrect } from '../../../question/answers';
 import { markdownToBlocks } from './markdown';
 
 export type Difficulty = 'all' | 'easy' | 'medium' | 'hard';
@@ -44,12 +45,17 @@ export function styleFor(kind: ReportKind, base: Partial<ReportStyle> = {}, exam
   return { ...s, template, answers, showUserAnswer: kind === 'all' || kind === 'wrong' ? s.showUserAnswer : false, mono: kind === 'exam' ? true : undefined, examNumbers: true };
 }
 
-const correctOf = (q: QuizQuestion): string[] => (q.correctAnswers && q.correctAnswers.length ? q.correctAnswers : [q.correctAnswer]).filter(Boolean);
+const correctOf = (q: QuizQuestion): string[] => (q.kind === 'multiple' ? correctOptionsOf(q) : (q.correctAnswers && q.correctAnswers.length ? q.correctAnswers : [q.correctAnswer])).filter(Boolean);
 
 function statusOf(q: QuizQuestion, ua: string | null): ReportItem['status'] {
   if (ua === null || ua === undefined || ua === '') return 'skipped';
+  if (q.kind === 'multiple') return isAnswerCorrect(q, String(ua)) ? 'correct' : 'wrong';
   return correctOf(q).some(c => c.trim() === String(ua).trim()) ? 'correct' : 'wrong';
 }
+
+/** A case / EMQ scenario is printed once, above the first question that uses it. */
+const withPassage = (q: QuizQuestion, lastCase: string | undefined): string =>
+  q.passage && q.caseId !== lastCase ? `${q.caseTitle ? q.caseTitle + ': ' : ''}${q.passage}\n${q.question}` : q.question;
 
 export function buildQuestionDoc(results: QuizResult[], o: BuildOptions): ReportDoc {
   const all: ReportItem[] = [];
@@ -57,15 +63,17 @@ export function buildQuestionDoc(results: QuizResult[], o: BuildOptions): Report
   for (const r of results) {
     const pairs = (r.quizData || []).map((q, idx) => ({ q, ua: (r.userAnswers?.[idx] ?? null) as string | null, idx }));
     if (o.order === 'original') pairs.sort((a, b) => ((a.q.originalIndex ?? a.idx) - (b.q.originalIndex ?? b.idx)));
+    let lastCase: string | undefined;
     for (const { q, ua } of pairs) {
       if (o.difficulty !== 'all' && (q.difficulty || 'medium') !== o.difficulty) continue;
       const opts = o.order === 'original' ? q.options : (q.shuffledOpts && q.shuffledOpts.length ? q.shuffledOpts : q.options);
       all.push({
-        n: ++n, question: q.question, options: (opts || []).map(String), correct: correctOf(q), user: ua, status: statusOf(q, ua),
+        n: ++n, question: withPassage(q, lastCase), options: (opts || []).map(String), correct: correctOf(q), user: ua, status: statusOf(q, ua),
         difficulty: q.difficulty, source: r.quizTitle,
         book: o.rationale.showBook ? (q.rationale || '').trim() : '',
         ai: o.rationale.showAi ? (o.rationaleCache[q.question] || '').trim() : '',
       });
+      lastCase = q.caseId;
     }
   }
   const items = (o.kind === 'correct' || o.kind === 'wrong' || o.kind === 'skipped') ? all.filter(i => i.status === o.kind) : all;

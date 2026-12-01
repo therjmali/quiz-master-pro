@@ -684,6 +684,17 @@ export default function SettingsPanel({ settings, onChange, collapsible = false 
                   )}
                 </div>
 
+                {/* Part marks (multiple answer / match / sequence) */}
+                <div className="border-t border-foreground/[0.05] pt-4" data-testid="partial-marking-row">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block text-xs font-black text-foreground/60">Part marks</span>
+                      <span className="block text-[10px] leading-snug text-foreground/40">Multiple-answer, match and sequence questions earn a share of the marks. Off = all or nothing.</span>
+                    </span>
+                    <Toggle checked={!!settings.partialMarking} onChange={v => set({ partialMarking: v })} />
+                  </div>
+                </div>
+
                 {/* Pass Mark */}
                 <div className="border-t border-foreground/[0.05] pt-4">
                   <div className="flex items-center justify-between mb-1">

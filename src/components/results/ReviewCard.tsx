@@ -1,3 +1,4 @@
+import QuestionBody, { needsQuestionBody } from '../quiz/QuestionBody';
 import { useState, useEffect, useRef, memo } from 'react';
 import React from 'react';
 import { Loader2, Sparkles, BookOpen, BrainCircuit, Bookmark, Shield } from 'lucide-react';
@@ -173,9 +174,13 @@ function ReviewCardInner({
       {q.imageUrl && <QuestionImage url={q.imageUrl} maxHeight="180px" />}
 
       {/* Question text */}
-      <h3 className="mb-4 text-[1.075rem] font-semibold leading-relaxed text-foreground md:text-[1.2rem]">
-        <MultilineText text={q.question} />
-      </h3>
+      {needsQuestionBody(q)
+        ? <div className="mb-4"><QuestionBody q={q} size="review" /></div>
+        : (
+          <h3 className="mb-4 text-[1.075rem] font-semibold leading-relaxed text-foreground md:text-[1.2rem]">
+            <MultilineText text={q.question} />
+          </h3>
+        )}
 
       {/* Options: 2x2 when short, stacked when long */}
       <div className={`mb-4 ${shortOpts && opts.length === 4 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}`}>
@@ -230,8 +235,8 @@ function ReviewCardInner({
           className={`${act} ${ratOpen ? 'border-[#7c3aed]/40 bg-[#7c3aed]/12 text-[#7c3aed]' : 'border-border bg-background/60 text-foreground/65'}`}>
           <span className="text-sm leading-none">📖</span><span>Rationale</span>
         </button>
-        <button type="button" aria-label="Dispute this question" onClick={(e) => { e.stopPropagation(); setShowDispute(true); }}
-          className={`${act} border-border bg-background/60 text-foreground/65`}>
+        <button type="button" aria-label="Dispute this question" disabled={q.kind === 'multiple'} title={q.kind === 'multiple' ? 'Corrections are not available for multiple-answer questions yet' : undefined} onClick={(e) => { e.stopPropagation(); setShowDispute(true); }}
+          className={`${act} border-border bg-background/60 text-foreground/65 ${q.kind === 'multiple' ? 'opacity-40' : ''}`}>
           <span className="text-sm leading-none">⚖️</span><span>{q.fix ? 'Fixed' : 'Dispute'}</span>
           {disputeDot && <span className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full ${disputeDot}`} aria-hidden="true" />}
         </button>

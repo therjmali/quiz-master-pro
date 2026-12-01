@@ -1,4 +1,5 @@
 import { QuizQuestion, QuizResult, ScoreResult } from '../types/quiz';
+import { questionMarks } from '../question/answers';
 
 /**
  * Derive the correct percentage from netScore and maxScore.
@@ -70,17 +71,20 @@ export function calculateScore(
   userAnswers: (string | null)[],
   marksPerQuestion: number,
   negativeMarking: boolean,
-  negativeMarks: number
+  negativeMarks: number,
+  opts?: { partialMarking?: boolean },
 ): ScoreResult {
-  let correct = 0, wrong = 0, skipped = 0;
+  let correct = 0, wrong = 0, skipped = 0, penalised = 0, partialShare = 0;
   quizData.forEach((q, i) => {
-    const u = userAnswers[i];
-    if (u === null || u === undefined) skipped++;
-    else if (u === q.correctAnswer || q.correctAnswers?.includes(u)) correct++;
-    else wrong++;
+    const m = questionMarks(q, userAnswers[i], !!opts?.partialMarking);
+    if (m.status === 'skipped') skipped++;
+    else if (m.status === 'correct') correct++;
+    else { wrong++; if (m.penalize) penalised++; partialShare += m.fraction; }
   });
-  const gain = correct * marksPerQuestion;
-  const penalty = negativeMarking ? parseFloat((wrong * negativeMarks).toFixed(2)) : 0;
+  // Only a part-correct answer (multiple / match / sequence with part marks on) earns a share of the marks; for
+  // everything else this is exactly the old rule: right answers x marks, wrong answers x negative marks.
+  const gain = parseFloat(((correct + partialShare) * marksPerQuestion).toFixed(2));
+  const penalty = negativeMarking ? parseFloat((penalised * negativeMarks).toFixed(2)) : 0;
   const netScore = Math.max(0, parseFloat((gain - penalty).toFixed(2)));
   const maxScore = quizData.length * marksPerQuestion;
   const percentage = maxScore > 0 ? Math.max(0, Math.min(100, Math.round((netScore / maxScore) * 100))) : 0;

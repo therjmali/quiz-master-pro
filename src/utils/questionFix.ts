@@ -135,7 +135,7 @@ export function revertQuestion(q: QuizQuestion): { question: QuizQuestion; answe
 
 /* ───────── scoring ───────── */
 
-export interface Scoring { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number }
+export interface Scoring { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number; partialMarking?: boolean }
 
 /**
  * The marking rules an attempt was scored with. New attempts carry them; for older ones they are worked out from the
@@ -155,7 +155,7 @@ export type Rescored = Pick<QuizResult, 'correct' | 'wrong' | 'skipped' | 'gain'
 
 /** New score numbers for an attempt (its questions / answers as given). The input is not changed. */
 export function rescoreResult(r: Pick<QuizResult, 'quizData' | 'userAnswers'>, scoring: Scoring): Rescored {
-  const s: ScoreResult = calculateScore(r.quizData, r.userAnswers, scoring.marksPerQuestion, scoring.negativeMarking, scoring.negativeMarks);
+  const s: ScoreResult = calculateScore(r.quizData, r.userAnswers, scoring.marksPerQuestion, scoring.negativeMarking, scoring.negativeMarks, { partialMarking: scoring.partialMarking });
   return { ...s, score: s.netScore };
 }
 

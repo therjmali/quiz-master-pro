@@ -64,14 +64,16 @@ export default function NegativeMarkingPanel({
     if (!isNaN(n) && n >= 0 && n <= 10) setNegMarks(n);
   }, []);
 
+  // The attempt was scored with part marks on? Keep that rule while the negative marking is simulated.
+  const partialMarking = !!(originalResult as { scoring?: { partialMarking?: boolean } } | undefined)?.scoring?.partialMarking;
   const simResult = useMemo(() =>
-    calculateScore(quizData, userAnswers, marksPerQ, true, negMarks),
-    [quizData, userAnswers, marksPerQ, negMarks]
+    calculateScore(quizData, userAnswers, marksPerQ, true, negMarks, { partialMarking }),
+    [quizData, userAnswers, marksPerQ, negMarks, partialMarking]
   );
 
   const origRecalc = useMemo(() =>
-    calculateScore(quizData, userAnswers, marksPerQ, false, 0),
-    [quizData, userAnswers, marksPerQ]
+    calculateScore(quizData, userAnswers, marksPerQ, false, 0, { partialMarking }),
+    [quizData, userAnswers, marksPerQ, partialMarking]
   );
 
   const pctDiff = simResult.percentage - origRecalc.percentage;

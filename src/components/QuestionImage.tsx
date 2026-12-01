@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
+import ImageViewer from './ImageViewer';
 
 interface Props {
   url: string;
@@ -30,15 +31,17 @@ export default function QuestionImage({ url, maxHeight = '200px', className = ''
             <Loader2 className="w-5 h-5 text-foreground/30 animate-spin" />
           </div>
         )}
-        <img
-          key={url}
-          src={url}
-          alt="Question image"
-          onError={() => { setFailed(true); setLoading(false); }}
-          onLoad={() => setLoading(false)}
-          className={`rounded-xl border border-border/30 object-contain shadow-sm ${loading ? 'absolute opacity-0' : ''}`}
-          style={{ maxHeight, maxWidth: '100%' }}
-        />
+        <ImageViewer url={url}>
+          <img
+            key={url}
+            src={url}
+            alt="Question image"
+            onError={() => { setFailed(true); setLoading(false); }}
+            onLoad={() => setLoading(false)}
+            className={`rounded-xl border border-border/30 object-contain shadow-sm ${loading ? 'absolute opacity-0' : ''}`}
+            style={{ maxHeight, maxWidth: '100%' }}
+          />
+        </ImageViewer>
       </div>
     </div>
   );

@@ -1,0 +1,415 @@
+/**
+ * The text importer: one parser for every kind of question.
+ *
+ * The classic format keeps working exactly as before:
+ *
+ *   Q1(E). Which vitamin is essential for blood clotting?
+ *   (a) Vitamin A    (b) Vitamin C    (c) Vitamin K    (d) Vitamin D
+ *   Answer - (c) Vitamin K
+ *   • Vitamin K is required for clotting factors II, VII, IX and X.        (or:  Rationale -  /  📖 - ...)
+ *
+ * Everything new is written with extra lines that can sit anywhere before the answer:
+ *   Type - MULTIPLE_CORRECT | TRUE_FALSE | ASSERTION_REASON | STATEMENT_BASED | MATCH_FOLLOWING | SEQUENCE |
+ *          CASE_BASED | IMAGE_BASED | FILL_BLANK_MCQ | NEGATIVE_MCQ | NUMERICAL_MCQ | CLINICAL_PRIORITY | MATRIX | EXTENDED_MATCHING
+ *   Assertion (A): ...   Reason (R): ...        Column A: / Column B: lists        1. 2. 3. numbered statements / items
+ *   Image - [IMAGE_001]                         CASE 1 - title (shared scenario, closed by END CASE)
+ *   EMQ 1 - theme with shared options (a)..(j)  (closed by END EMQ)
+ * Without a Type line the kind is recognised from the content (two or more answers = multiple, Column A/B = match, ...).
+ *
+ * A block that is not valid is never silently skipped: it is reported with its question number, line and the
+ * exact reason, and only the valid blocks become questions.
+ */
+import type { QuestionKind, QuestionParts, QuizQuestion } from '../types/quiz';
+import { cleanExplanationText } from '../lib/rationaleFormat';
+import { encodeSet, matchPairs, sequenceOf } from './answers';
+import { KIND_IDS, KIND_META, kindFromType } from './kinds';
+import { resolveImageSpec } from './images';
+
+export interface McqIssue {
+  /** Question label as written, e.g. "Q4" (or "CASE 1") */
+  label: string;
+  /** 1-based line number where the block starts */
+  line: number;
+  reason: string;
+}
+
+export interface McqParseResult {
+  questions: QuizQuestion[];
+  issues: McqIssue[];
+  /** Questions whose text repeats an earlier one, e.g. "Q7 repeats Q2" */
+  duplicates: string[];
+  /** How many of each kind were read (single is counted too) */
+  kinds: Partial<Record<QuestionKind, number>>;
+  /** Pictures that are named in the text but not attached yet: the question waits for them */
+  needsImages: { label: string; ref: string }[];
+}
+
+const LETTERS = 'abcdefghij'.split('');
+const DIFF: Record<string, QuizQuestion['difficulty']> = { E: 'easy', M: 'medium', H: 'hard' };
+
+export const Q_LINE = /^Q(\d+)\s?\(([EMH])\)\.\s*(.*)$/;
+const Q_ATTEMPT = /^Q\s*[.:]?\s*\d+/i;
+const OPT_LINE = /^\(([a-j])\)\s*(\S.*)$/;
+const UPPER_OPT = /^\(([A-J])\)\s*\S/;
+const ANS_LINE = /^Answer\s*[-–—:]\s*(\S.*)$/i;
+const TYPE_LINE = /^Type\s*[-–—:]\s*(\S.*)$/i;
+const TYPE_VALUE = /^[A-Za-z_\s/-]{2,40}$/;
+const IMAGE_LINE = /^Image\s*[-–—:]\s*(\S.*)$/i;
+const RAT_LINE = /^Rationale\s*[-–—:]\s*(.*)$/i;
+const BULLET_LINE = /^(?:•|📖\uFE0F?)\s*(?:[-–—]\s*)?(\S.*)$/;
+const ASSERTION_LINE = /^Assertion\s*(?:\(\s*A\s*\))?\s*[:\-–—]\s*(\S.*)$/i;
+const REASON_LINE = /^Reason\s*(?:\(\s*R\s*\))?\s*[:\-–—]\s*(\S.*)$/i;
+const COL_A = /^Column\s*A\s*[:\-–—]?\s*$/i;
+const COL_B = /^Column\s*B\s*[:\-–—]?\s*$/i;
+const NUMBERED = /^(\d{1,2})[.)]\s+(\S.*)$/;
+const LETTERED = /^([A-J])[.)]\s+(\S.*)$/;
+const CASE_HDR = /^CASE\s+(\d+)\s*(?:[-–—:]\s*(.*))?$/i;
+const EMQ_HDR = /^EMQ\s+(\d+)\s*(?:[-–—:]\s*(.*))?$/i;
+const END_HDR = /^END\s+(?:CASE|EMQ|GROUP)\s*$/i;
+const SEQ_WORDS = /\b(?:arrange|sequence|order|steps?)\b/i;
+
+const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
+const cleanLine = (l: string): string => l.replace(/[\u00A0\u2007\u202F\t]/g, ' ').replace(/ {2,}/g, ' ').trim();
+const short = (s: string): string => (s.length > 40 ? s.slice(0, 37) + '…' : s);
+const isBoundary = (t: string): boolean => Q_ATTEMPT.test(t) || CASE_HDR.test(t) || EMQ_HDR.test(t) || END_HDR.test(t);
+
+interface Row { text: string; idx: number }
+interface Group { type: 'case' | 'emq'; num: number; id: string; title: string; label: string; passage: string[]; options: string[]; imageSpec?: string; line: number; attempts: number }
+
+/**
+ * "(c) Vitamin K" -> letter c. "(a), (c), (d)" or "(a) Vitamin A, (c) Vitamin D" -> a, c, d.
+ * A further letter only counts when it follows a comma, "and", "&" or another letter; a "(b)" that is part of an
+ * option's own wording ("Vitamin (B) complex") is text, not an answer.
+ */
+function parseAnswerLine(s: string): { letters: string[]; rest: string } {
+  const letters: string[] = [];
+  const re = /(?:^|[,;&]|\band\b|\))\s*\(\s*([a-j])\s*\)/gi; let m: RegExpExecArray | null;
+  while ((m = re.exec(s))) letters.push(m[1].toLowerCase());
+  return { letters, rest: s.replace(/^\(\s*[a-j]\s*\)\s*/i, '').trim() };
+}
+
+const ordinal = (i: number): string => `(${LETTERS[i]})`;
+
+function checkNumbering(nums: number[], what: string): string | null {
+  for (let i = 0; i < nums.length; i++) if (nums[i] !== i + 1) return `${what} must be numbered 1, 2, 3 … in order (found ${nums.join(', ')})`;
+  return null;
+}
+
+type BlockOut = { q?: QuizQuestion; reason?: string; needImage?: string };
+
+function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<string, string>): BlockOut {
+  const qm = rows[0].text.match(Q_LINE);
+  if (!qm) return { reason: 'question line must look like "Q1(E). Question text"' };
+
+  // the text after "Q1(E)." is read like any other line of the question
+  const work: string[] = [];
+  if (qm[3]) work.push(qm[3]);
+
+  const stem: string[] = [];                // every line of the question, in order (this becomes the question text)
+  const lead: string[] = [];                // only the free-text lines
+  const items: { n: number; text: string }[] = [];
+  const colA: { n: number; text: string }[] = [];
+  const colB: { l: string; text: string }[] = [];
+  let assertion: string | undefined; let reasonText: string | undefined;
+  let colMode: '' | 'A' | 'B' = ''; let sawColA = false; let sawColB = false;
+  const options: string[] = [];
+  let explicit: string | undefined; let imageSpec: string | undefined;
+  let ans: { letters: string[]; rest: string } | undefined;
+  let phase: 'stem' | 'opt' | 'tail' = 'stem';
+  const bullets: string[] = [];
+
+  const rest = rows.slice(1).map(r => r.text);
+  const lines = [...work, ...rest];
+  for (const t of lines) {
+    let m: RegExpMatchArray | null;
+    if ((m = t.match(TYPE_LINE)) && TYPE_VALUE.test(m[1].trim())) { explicit = m[1]; continue; }
+    if ((m = t.match(IMAGE_LINE))) { imageSpec = m[1].trim(); continue; }
+
+    if (phase === 'stem' || phase === 'opt') {
+      if ((m = t.match(OPT_LINE))) {
+        const want = LETTERS[options.length];
+        if (m[1] !== want) return { reason: `missing option (${want})` };
+        options.push(m[2].trim()); phase = 'opt'; continue;
+      }
+      if (UPPER_OPT.test(t)) return { reason: 'options must use lowercase letters: (a), (b), (c), (d)' };
+      if ((m = t.match(ANS_LINE))) { ans = parseAnswerLine(m[1]); phase = 'tail'; continue; }
+      if (phase === 'opt' && (RAT_LINE.test(t) || BULLET_LINE.test(t))) return { reason: 'missing answer line "Answer - (x) option text"' };
+      if (phase === 'opt') return { reason: `unexpected line "${short(t)}" between the options and the answer` };
+
+      // ── still in the question ──
+      if ((m = t.match(ASSERTION_LINE))) { assertion = m[1].trim(); stem.push(t); continue; }
+      if ((m = t.match(REASON_LINE))) { reasonText = m[1].trim(); stem.push(t); continue; }
+      if (COL_A.test(t)) { colMode = 'A'; sawColA = true; stem.push(t); continue; }
+      if (COL_B.test(t)) { colMode = 'B'; sawColB = true; stem.push(t); continue; }
+      if (colMode === 'B' && (m = t.match(LETTERED))) { colB.push({ l: m[1], text: m[2].trim() }); stem.push(t); continue; }
+      if ((m = t.match(NUMBERED))) {
+        if (colMode === 'A') colA.push({ n: Number(m[1]), text: m[2].trim() });
+        else items.push({ n: Number(m[1]), text: m[2].trim() });
+        stem.push(t); continue;
+      }
+      lead.push(t); stem.push(t);
+      continue;
+    }
+
+    // ── after the answer: rationale ──
+    if (ANS_LINE.test(t)) return { reason: 'more than one answer line' };
+    if ((m = t.match(RAT_LINE))) {
+      const inline = m[1].replace(/^(?:•|📖\uFE0F?)\s*(?:[-–—]\s*)?/, '').trim();
+      if (inline) { const c = cleanExplanationText(inline); if (c) bullets.push(c); }
+      continue;
+    }
+    if ((m = t.match(BULLET_LINE))) { const c = cleanExplanationText(m[1]); if (c) bullets.push(c); continue; }
+    return { reason: 'explanation lines must start with "•" or "📖" (or follow "Rationale -")' };
+  }
+
+  // ── the options ──
+  const emqShared = group?.type === 'emq';
+  if (emqShared && options.length > 0) return { reason: 'a question inside an EMQ uses the shared options of its EMQ header; do not repeat (a), (b) ...' };
+  const opts = emqShared ? [...group!.options] : options;
+
+  // ── which kind ──
+  let kind: QuestionKind;
+  if (explicit !== undefined) {
+    const k = kindFromType(explicit);
+    if (!k) return { reason: `unknown question type "${short(explicit)}". Use one of: ${KIND_IDS.join(', ')}` };
+    kind = k;
+  } else {
+    const text = stem.join('\n');
+    const letters = ans?.letters.length ?? 0;
+    const tf = opts.length === 2 && new Set(opts.map(norm)).size === 2 && opts.every(o => ['true', 'false'].includes(norm(o)));
+    if (emqShared) kind = 'emq';
+    else if (assertion !== undefined && reasonText !== undefined) kind = 'assertion_reason';
+    else if (sawColA && sawColB) kind = 'match';
+    else if (letters > 1) kind = 'multiple';
+    else if (imageSpec || group?.imageSpec) kind = 'image';
+    else if (items.length >= 2 && SEQ_WORDS.test(text)) kind = 'sequence';
+    else if (items.length >= 2) kind = 'statement';
+    else if (tf) kind = 'true_false';
+    else if (group?.type === 'case') kind = 'case';
+    else if (/_{3,}/.test(text)) kind = 'fill_blank';
+    else if (/\b(?:NOT|EXCEPT|INCORRECT)\b/.test(text)) kind = 'negative';
+    else kind = 'single';
+  }
+  const tag = KIND_META[kind].id;
+  if (kind === 'case' && group?.type !== 'case') return { reason: `${tag} question must sit under a "CASE 1 - …" header (close it with END CASE)` };
+  if (kind === 'emq' && !emqShared) return { reason: `${tag} question must sit under an "EMQ 1 - …" header with shared options (close it with END EMQ)` };
+
+  // ── option count, wording, duplicates ──
+  const n = opts.length;
+  if (kind === 'true_false') {
+    if (n !== 2 || !opts.every(o => ['true', 'false'].includes(norm(o))) || new Set(opts.map(norm)).size !== 2) return { reason: `${tag} needs exactly two options: (a) True and (b) False` };
+  } else if (kind === 'emq') {
+    if (n < 3) return { reason: 'the EMQ header needs at least three shared options (a), (b), (c) …' };
+  } else if (kind === 'multiple') {
+    if (n < 4) return { reason: `missing option ${ordinal(n)}` };
+    if (n > 6) return { reason: 'a multiple-answer question takes four to six options' };
+  } else {
+    if (n < 4) return { reason: `missing option ${ordinal(n)}` };
+    if (n > 4) return { reason: 'this question type takes exactly four options (a)–(d)' };
+  }
+  const seenOpt = new Map<string, number>();
+  for (let i = 0; i < opts.length; i++) {
+    const k = norm(opts[i]);
+    if (seenOpt.has(k)) return { reason: `options ${ordinal(seenOpt.get(k)!)} and ${ordinal(i)} are the same answer` };
+    seenOpt.set(k, i);
+  }
+
+  // ── the answer ──
+  if (!ans) return { reason: 'missing answer line "Answer - (x) option text"' };
+  if (ans.letters.length === 0) return { reason: 'the answer line must name the option letter, like "Answer - (b) text"' };
+  const idxs = ans.letters.map(l => LETTERS.indexOf(l));
+  for (const i of idxs) if (i < 0 || i >= n) return { reason: `answer (${LETTERS[i] ?? '?'}) is not one of the options (a)–(${LETTERS[n - 1]})` };
+  if (new Set(idxs).size !== idxs.length) return { reason: 'the answer lists the same option twice' };
+  if (kind === 'multiple') {
+    if (idxs.length >= n) return { reason: 'every option is marked correct; a multiple-answer question needs at least one wrong option' };
+  } else {
+    if (idxs.length > 1) return { reason: `the answer lists ${idxs.length} options but a ${KIND_META[kind].label.toLowerCase()} question has one correct answer (write "Type - MULTIPLE_CORRECT" if several are right)` };
+    if (ans.rest && norm(ans.rest) !== norm(opts[idxs[0]])) return { reason: `answer letter (${ans.letters[0]}) does not match its option text` };
+  }
+
+  // ── structure that each kind needs ──
+  const text = stem.join('\n').trim();
+  let parts: QuestionParts | undefined;
+  if (kind === 'assertion_reason') {
+    if (assertion === undefined || reasonText === undefined) return { reason: `${tag} needs both an "Assertion (A): …" line and a "Reason (R): …" line` };
+    parts = { raw: text, lead, assertion, reason: reasonText };
+  } else if (kind === 'statement') {
+    if (items.length < 2) return { reason: `${tag} needs at least two numbered statements (1. …, 2. …)` };
+    const bad = checkNumbering(items.map(i => i.n), 'statements'); if (bad) return { reason: bad };
+    parts = { raw: text, lead, statements: items.map(i => i.text) };
+  } else if (kind === 'match' || kind === 'matrix') {
+    if (!sawColA || !sawColB) return { reason: `${tag} needs "Column A:" and "Column B:" lists` };
+    if (colA.length < 2) return { reason: 'Column A needs at least two numbered items (1. …, 2. …)' };
+    if (colB.length < colA.length) return { reason: `Column B has ${colB.length} item${colB.length === 1 ? '' : 's'} but Column A has ${colA.length}: some pairs have nothing to match` };
+    const badA = checkNumbering(colA.map(i => i.n), 'Column A'); if (badA) return { reason: badA };
+    const wantLetters = colB.map((_, i) => String.fromCharCode(65 + i));
+    if (colB.some((b, i) => b.l !== wantLetters[i])) return { reason: `Column B must be lettered A, B, C … in order (found ${colB.map(b => b.l).join(', ')})` };
+    for (let i = 0; i < opts.length; i++) {
+      const pairs = matchPairs(opts[i]);
+      if (!pairs) return { reason: `option ${ordinal(i)} is not a list of pairs like "1-B, 2-D, 3-A, 4-C"` };
+      for (const [num, letter] of pairs) {
+        if (Number(num) < 1 || Number(num) > colA.length) return { reason: `option ${ordinal(i)} refers to item ${num}, but Column A has ${colA.length}` };
+        if (!wantLetters.includes(letter)) return { reason: `option ${ordinal(i)} refers to ${letter}, but Column B has ${wantLetters.join(', ')}` };
+      }
+      for (let k = 1; k <= colA.length; k++) if (!pairs.has(String(k))) return { reason: `option ${ordinal(i)} does not match item ${k} of Column A` };
+    }
+    parts = { raw: text, lead, columnA: colA.map(i => i.text), columnB: colB.map(i => i.text) };
+  } else if (kind === 'sequence') {
+    if (items.length < 2) return { reason: `${tag} needs at least two numbered items to put in order` };
+    const bad = checkNumbering(items.map(i => i.n), 'items'); if (bad) return { reason: bad };
+    for (let i = 0; i < opts.length; i++) {
+      const seq = sequenceOf(opts[i]);
+      if (!seq) return { reason: `option ${ordinal(i)} has no item numbers (like "2, 5, 1, 4, 3")` };
+      const tooBig = seq.find(v => v < 1 || v > items.length);
+      if (tooBig !== undefined) return { reason: `option ${ordinal(i)} lists item ${tooBig}, but there are only ${items.length} items` };
+      const dup = seq.find((v, k) => seq.indexOf(v) !== k);
+      if (dup !== undefined) return { reason: `option ${ordinal(i)} lists item ${dup} twice` };
+      if (seq.length !== items.length) { const missing = items.map((_, k) => k + 1).find(v => !seq.includes(v)); return { reason: `option ${ordinal(i)} leaves out item ${missing}` }; }
+    }
+    parts = { raw: text, lead, items: items.map(i => i.text) };
+  } else if (kind === 'fill_blank') {
+    if (!/_{2,}/.test(text)) return { reason: `${tag} needs a blank (_____) in the question` };
+  } else if (kind === 'numerical') {
+    const noNum = opts.findIndex(o => !/\d/.test(o));
+    if (noNum >= 0) return { reason: `option ${ordinal(noNum)} has no number (${tag} options are values)` };
+  }
+
+  if (!text) return { reason: 'question text is empty' };
+
+  // ── picture ──
+  const spec = imageSpec ?? group?.imageSpec;
+  let imageUrl: string | undefined;
+  if (spec) {
+    const r = resolveImageSpec(spec, extraImages);
+    if (r.url) imageUrl = r.url;
+    else if (r.ref) return { reason: `picture ${r.ref} is not attached yet`, needImage: r.ref };
+    else return { reason: 'the "Image -" line is empty' };
+  } else if (kind === 'image') {
+    return { reason: `${tag} needs an "Image - [IMAGE_001]" line` };
+  }
+
+  // ── explanation ──
+  if (bullets.length < 1) return { reason: 'missing explanation (• bullet, 📖 line or "Rationale - …")' };
+  if (bullets.length > 6) return { reason: 'more than 6 explanation lines' };
+
+  const q: QuizQuestion = {
+    question: text,
+    options: opts,
+    correctAnswer: opts[idxs[0]],
+    difficulty: DIFF[qm[2]],
+    rationale: bullets.join('\n'),
+    rationaleBullets: bullets,
+  };
+  if (kind !== 'single') q.kind = kind;
+  if (kind === 'multiple') { const set = idxs.map(i => opts[i]); q.correctSet = [...set].sort((a, b) => opts.indexOf(a) - opts.indexOf(b)); q.correctAnswer = encodeSet(opts, set); }
+  if (parts) q.parts = parts;
+  if (imageUrl) q.imageUrl = imageUrl;
+  if (group) {
+    q.passage = group.passage.join('\n').trim();
+    q.caseId = group.id;
+    q.caseTitle = group.title;
+  }
+  return { q };
+}
+
+/** Read the lines that follow a CASE / EMQ header up to the first question. */
+function readGroupHeader(lines: string[], start: number): { group: Group; next: number } | null {
+  const first = lines[start];
+  const cm = first.match(CASE_HDR); const em = first.match(EMQ_HDR);
+  const m = cm ?? em; if (!m) return null;
+  const type: Group['type'] = cm ? 'case' : 'emq';
+  const num = Number(m[1]);
+  const heading = (m[2] ?? '').trim();
+  const g: Group = {
+    type, num, id: `${type}-${num}-${start + 1}`,
+    title: type === 'case' ? `Case ${num}${heading ? ' · ' + heading : ''}` : `Extended matching ${num}${heading ? ' · ' + heading : ''}`,
+    label: `${type === 'case' ? 'CASE' : 'EMQ'} ${num}`, passage: [], options: [], line: start + 1, attempts: 0,
+  };
+  let i = start + 1;
+  for (; i < lines.length; i++) {
+    const t = lines[i];
+    if (!t) continue;
+    if (isBoundary(t)) break;
+    let om: RegExpMatchArray | null;
+    if ((om = t.match(IMAGE_LINE))) { g.imageSpec = om[1].trim(); continue; }
+    if (type === 'emq' && (om = t.match(OPT_LINE)) && om[1] === LETTERS[g.options.length]) { g.options.push(om[2].trim()); continue; }
+    g.passage.push(t);
+  }
+  return { group: g, next: i };
+}
+
+/** Parse pasted text. Only valid questions are returned; every problem is reported with its question number. */
+export function parseQuestions(text: string, extraImages?: Record<string, string>): McqParseResult {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(cleanLine);
+  const questions: QuizQuestion[] = [];
+  const issues: McqIssue[] = [];
+  const duplicates: string[] = [];
+  const kinds: Partial<Record<QuestionKind, number>> = {};
+  const needsImages: { label: string; ref: string }[] = [];
+  const seen = new Map<string, string>();
+  let group: Group | null = null;
+
+  const closeGroup = (): void => {
+    if (!group) return;
+    if (group.attempts === 0) issues.push({ label: group.label, line: group.line, reason: 'has no questions under it' });
+    group = null;
+  };
+
+  let i = 0;
+  while (i < lines.length) {
+    const t = lines[i];
+    if (!t) { i++; continue; }
+    if (CASE_HDR.test(t) || EMQ_HDR.test(t)) {
+      closeGroup();
+      const g = readGroupHeader(lines, i)!;
+      group = g.group; i = g.next;
+      if (group.type === 'case' && group.passage.length === 0) issues.push({ label: group.label, line: group.line, reason: 'has no scenario text; write the case after the header' });
+      if (group.type === 'emq' && group.options.length < 3) issues.push({ label: group.label, line: group.line, reason: 'needs at least three shared options (a), (b), (c) … after the header' });
+      continue;
+    }
+    if (END_HDR.test(t)) { closeGroup(); i++; continue; }
+    if (!Q_ATTEMPT.test(t)) { i++; continue; }
+
+    // a question block runs to the next question / header / END
+    const rows: Row[] = [];
+    let j = i;
+    for (; j < lines.length; j++) {
+      if (j > i && isBoundary(lines[j])) break;
+      if (lines[j]) rows.push({ text: lines[j], idx: j });
+    }
+    const label = 'Q' + (t.match(/\d+/)?.[0] || '');
+    // A block that declares a type of its own (and is not a case / EMQ question) ends the open case, so a
+    // forgotten END CASE cannot hang a scenario on an unrelated question.
+    if (group) {
+      const declared = rows.slice(1).map(r => r.text.match(TYPE_LINE)).find(m => m && TYPE_VALUE.test(m[1].trim()));
+      const k = declared ? kindFromType(declared[1]) : null;
+      if (k && k !== (group as Group).type && !(k === 'case' && (group as Group).type === 'case') && !(k === 'emq' && (group as Group).type === 'emq')) closeGroup();
+    }
+    if (group) group.attempts++;
+    const brokenGroup = group && ((group.type === 'case' && group.passage.length === 0) || (group.type === 'emq' && group.options.length < 3));
+    if (brokenGroup) {
+      issues.push({ label, line: i + 1, reason: `belongs to ${group!.label}, which is incomplete (see the ${group!.label} message)` });
+    } else {
+      const out = parseBlock(rows, group, extraImages);
+      if (out.q) {
+        const key = norm(out.q.question + (out.q.passage ? '\u0001' + out.q.passage : ''));
+        const prev = seen.get(key);
+        if (prev) duplicates.push(`${label} repeats ${prev}`); else seen.set(key, label);
+        questions.push(out.q);
+        const k = out.q.kind ?? 'single';
+        kinds[k] = (kinds[k] ?? 0) + 1;
+      } else {
+        issues.push({ label, line: i + 1, reason: out.reason || 'Not in the required format' });
+        if (out.needImage) needsImages.push({ label, ref: out.needImage });
+      }
+    }
+    i = j;
+  }
+  closeGroup();
+  return { questions, issues, duplicates, kinds, needsImages };
+}
+
+/** True when the text contains at least one line that starts a question in the required format. */
+export function looksLikeQuestions(text: string): boolean {
+  return String(text || '').split(/\r?\n/).some(l => Q_LINE.test(cleanLine(l)));
+}

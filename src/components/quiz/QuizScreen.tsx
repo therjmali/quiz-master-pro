@@ -63,6 +63,10 @@ interface Props {
   adaptiveDifficulty?: string;
 }
 
+import QuestionBody, { needsQuestionBody } from './QuestionBody';
+import ImageViewer from '../ImageViewer';
+import { correctOptionsOf, decodeSet, encodeSet, isAnswerCorrect } from '../../question/answers';
+
 /* ────────── Question Text ────────── */
 function QuestionText({ text }: { text: string }) {
   return (
@@ -311,7 +315,7 @@ export default function QuizScreen({
     return userAnswers.map((ua, i) => {
       if (ua === null) return null;
       const q = quizData[i];
-      return ua === q?.correctAnswer || q?.correctAnswers?.includes(ua) || false;
+      return q ? isAnswerCorrect(q, ua) : false;
     });
   }, [isLiveMode, userAnswers, quizData]);
 
@@ -351,8 +355,34 @@ export default function QuizScreen({
     setImgLoading(!!nextQ?.imageUrl);
   }, [currentIndex]); // eslint-disable-line
 
+  // Multiple-answer questions: in instant-feedback mode the ticks are kept here until "Check answer" is pressed.
+  const isMulti = q?.kind === 'multiple';
+  const [pending, setPending] = useState<string[]>([]);
+  useEffect(() => { setPending([]); }, [currentIndex]);
+  const storedSet = useMemo(() => decodeSet(userAnswers[currentIndex]), [userAnswers, currentIndex]);
+  const shownSet = isMulti ? (isLiveMode && !answered ? pending : storedSet) : [];
+
+  const checkMulti = useCallback(() => {
+    if (!q || !pending.length || isForced || answered) return;
+    const enc = encodeSet(q.options, pending);
+    hapticTap();
+    onAnswer(currentIndex, enc);
+    setFeedbackAnswer(enc);
+    if (isAnswerCorrect(q, enc)) hapticSuccess(); else hapticError();
+  }, [q, pending, isForced, answered, currentIndex, onAnswer]);
+
   const handleOptionClick = useCallback((opt: string, idx: number) => {
     if (isForced) return;
+    if (isMulti) {
+      if (isLiveMode && (feedbackAnswer !== null || answered)) return;
+      hapticTap();
+      const base = isLiveMode ? pending : storedSet;
+      const next = base.includes(opt) ? base.filter(o => o !== opt) : [...base, opt];
+      if (isLiveMode) { setPending(next); return; }
+      onAnswer(currentIndex, next.length ? encodeSet(q.options, next) : null);
+      if (!next.length) onConfidenceChange?.(currentIndex, null);
+      return;
+    }
     if (isLiveMode && (feedbackAnswer !== null || answered)) return;
     // Tap the selected option again to clear it (exam mode; instant-feedback answers are final).
     if (!isLiveMode && userAnswers[currentIndex] === opt) {
@@ -367,15 +397,15 @@ export default function QuizScreen({
     onAnswer(currentIndex, opt);
     if (isLiveMode) {
       setFeedbackAnswer(opt);
-      if (opt === q.correctAnswer || q.correctAnswers?.includes(opt)) hapticSuccess(); else hapticError();
+      if (isAnswerCorrect(q, opt)) hapticSuccess(); else hapticError();
     }
-  }, [isForced, isLiveMode, feedbackAnswer, answered, currentIndex, onAnswer, onConfidenceChange, userAnswers, q?.correctAnswer]);
+  }, [isForced, isMulti, isLiveMode, feedbackAnswer, answered, currentIndex, onAnswer, onConfidenceChange, userAnswers, q, pending, storedSet]);
 
   const handleFeedbackNext = () => { setFeedbackAnswer(null); onNext(); };
 
   const getOptClass = useCallback((opt: string): string => {
-    const isSelected = userAnswers[currentIndex] === opt;
-    const isCorrectOpt = opt === q.correctAnswer || q.correctAnswers?.includes(opt) || false;
+    const isSelected = isMulti ? shownSet.includes(opt) : userAnswers[currentIndex] === opt;
+    const isCorrectOpt = isMulti ? correctOptionsOf(q).includes(opt) : (opt === q.correctAnswer || q.correctAnswers?.includes(opt) || false);
     if (isLiveMode && answered) {
       if (isCorrectOpt) return 'prem-opt-correct';
       if (isSelected && !isCorrectOpt) return 'prem-opt-incorrect';
@@ -387,7 +417,7 @@ export default function QuizScreen({
     }
     if (isSelected) return 'prem-opt-selected';
     return '';
-  }, [userAnswers, currentIndex, q?.correctAnswer, isLiveMode, answered, isForced]);
+  }, [userAnswers, currentIndex, q, isMulti, shownSet, isLiveMode, answered, isForced]);
 
   const handleKey = (e: KeyboardEvent) => {
     // Allow arrow navigation even when feedback is active (clears feedback + advances)
@@ -536,7 +566,7 @@ export default function QuizScreen({
           onFinish={handleSubmitAll}
           onExit={() => { doPause(); setShowExitDialog(true); }}
           onEditSettings={onEditSettings}
-          onEditQuestion={onEditQuestion ? () => { doPause(); setEditingQuestionIdx(currentIndex); } : undefined}
+          onEditQuestion={onEditQuestion && q?.kind !== 'multiple' ? () => { doPause(); setEditingQuestionIdx(currentIndex); } : undefined}
           currentDifficulty={q?.difficulty}
           navOpen={navOpen}
           onToggleNav={() => setNavOpen(o => !o)}
@@ -588,7 +618,7 @@ export default function QuizScreen({
               {/* ─── QUESTION CARD ─── */}
               <div className="prem-question-card animate-slide-in">
                 {/* Question text */}
-                <QuestionText text={q.question} />
+                {needsQuestionBody(q) ? <QuestionBody q={q} size="quiz" /> : <QuestionText text={q.question} />}
 
                 {/* Image */}
                 {q.imageUrl && (
@@ -599,40 +629,51 @@ export default function QuizScreen({
                           <div className="qmp-spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
                         </div>
                       )}
-                      <img
-                        src={q.imageUrl}
-                        alt="Question"
-                        className={`rounded-xl object-contain transition-opacity duration-200 ${imgLoading ? 'opacity-0' : 'opacity-100'}`}
-                        style={{
-                          transform: `scale(${imgZoom.scale})`,
-                          transformOrigin: 'center center',
-                          transition: 'transform 0.2s ease',
-                          maxWidth: imgZoom.scale <= 1 ? '100%' : undefined,
-                          maxHeight: imgZoom.scale <= 1 ? '280px' : undefined,
-                        }}
-                        onLoad={() => setImgLoading(false)}
-                        onError={() => setImgLoading(false)}
-                      />
+                      <ImageViewer url={q.imageUrl}>
+                        <img
+                          src={q.imageUrl}
+                          alt="Question"
+                          className={`rounded-xl object-contain transition-opacity duration-200 mx-auto ${imgLoading ? 'opacity-0' : 'opacity-100'}`}
+                          style={{
+                            transform: `scale(${imgZoom.scale})`,
+                            transformOrigin: 'center center',
+                            transition: 'transform 0.2s ease',
+                            maxWidth: imgZoom.scale <= 1 ? '100%' : undefined,
+                            maxHeight: imgZoom.scale <= 1 ? '280px' : undefined,
+                          }}
+                          onLoad={() => setImgLoading(false)}
+                          onError={() => setImgLoading(false)}
+                        />
+                      </ImageViewer>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* ─── ANSWER OPTIONS ─── */}
-              <div className="space-y-3 mt-5 pb-2" role="radiogroup" aria-label={`Options for Q${currentIndex + 1}`}>
+              <div
+                className={q.kind === 'true_false' && opts.length === 2 ? 'grid grid-cols-2 gap-3 mt-5 pb-2' : 'space-y-3 mt-5 pb-2'}
+                role={isMulti ? 'group' : 'radiogroup'} aria-label={`Options for Q${currentIndex + 1}`} data-testid="options" data-kind={q.kind ?? 'single'}
+              >
                 {opts.map((opt, i) => {
-                  const isSelected = userAnswers[currentIndex] === opt;
+                  const isSelected = isMulti ? shownSet.includes(opt) : userAnswers[currentIndex] === opt;
                   const optClass = getOptClass(opt);
+                  const tf = q.kind === 'true_false' && opts.length === 2;
+                  const tfMark = tf ? (opt.trim().toLowerCase() === 'true' ? '✅ ' : opt.trim().toLowerCase() === 'false' ? '❌ ' : '') : '';
                   return (
                     <button
                       key={`${currentIndex}-${i}`}
                       onClick={() => handleOptionClick(opt, i)}
                       disabled={paused || isForced || (isLiveMode && (feedbackAnswer !== null || answered))}
-                      role="radio"
+                      role={isMulti ? 'checkbox' : 'radio'}
                       aria-checked={isSelected}
                       aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
-                      className={`prem-option-btn ${optClass} ${rippleIdx === i ? 'prem-ripple' : ''}`}
+                      data-testid="option"
+                      className={`prem-option-btn ${optClass} ${tf ? 'prem-opt-tf' : ''} ${rippleIdx === i ? 'prem-ripple' : ''}`}
                     >
+                      {isMulti
+                        ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
+                        : null}
                       <span className={`prem-option-letter ${
                         optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
                         optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
@@ -641,12 +682,22 @@ export default function QuizScreen({
                         {String.fromCharCode(97 + i)}
                       </span>
                       <span className="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold">
-                        {opt}
+                        {tfMark}{opt}
                       </span>
                     </button>
                   );
                 })}
               </div>
+
+              {/* Multiple answers, instant feedback: the answer is locked only when the student presses Check */}
+              {isMulti && isLiveMode && !answered && feedbackAnswer === null && (
+                <button
+                  type="button" data-testid="check-multi" onClick={checkMulti} disabled={!pending.length || paused || isForced}
+                  className="mt-3 w-full rounded-2xl bg-primary px-5 py-3.5 text-sm font-black text-primary-foreground shadow-lg shadow-primary/25 transition-all active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
+                >
+                  {pending.length ? `Check answer (${pending.length} selected)` : 'Select all that apply'}
+                </button>
+              )}
 
               {/* Inline Feedback (Live mode) */}
               {isLiveMode && feedbackAnswer !== null && (

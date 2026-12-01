@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import QuizPreview from './QuizPreview';
+import ImageAttachPanel from './ImageAttachPanel';
+import { KIND_META, questionImageVersion, subscribeQuestionImages } from '../../question';
 import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePersistedState } from '../../hooks/usePersistedState';
@@ -365,13 +367,17 @@ export default function SetupScreen({
     const t = setTimeout(() => setDebouncedText(text), 300);
     return () => clearTimeout(t);
   }, [text]);
+  // A question that names a picture waits for it: attaching the picture re-reads the text.
+  const [imgVersion, setImgVersion] = useState(questionImageVersion());
+  useEffect(() => subscribeQuestionImages(() => setImgVersion(questionImageVersion())), []);
+  const [showAllIssues, setShowAllIssues] = useState(false);
   const detection = useMemo(() => {
     const raw = debouncedText;
     if (raw.trim().length <= 20) return null;
-    const { questions, issues, duplicates } = parseMcqText(raw);
+    const { questions, issues, duplicates, kinds, needsImages } = parseMcqText(raw);
     const words = (raw.trim().match(/\S+/g) || []).length;
-    return { total: questions.length, questions, issues, duplicates, words, pending: raw !== text };
-  }, [debouncedText, text]);
+    return { total: questions.length, questions, issues, duplicates, kinds, needsImages, words, pending: raw !== text };
+  }, [debouncedText, text, imgVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Auto-detect Topic & Subject from pasted text ──
   const autoDetectedForTextRef = useRef('');
@@ -915,15 +921,25 @@ export default function SetupScreen({
                     <span>Notes detected · {detection.words.toLocaleString()} words — AI will generate questions from your text</span>
                   )}
                 </div>
-                {bad > 0 && (
-                  <div className="pl-6 space-y-0.5 text-amber-400 font-semibold">
-                    <p>⚠ {bad} question{bad !== 1 ? 's' : ''} skipped — not in the required format:</p>
-                    {detection.issues.slice(0, 5).map(iss => (
-                      <p key={iss.line} className="text-[10px] text-amber-400/80">{iss.label}: {iss.reason} <span className="opacity-60">(line {iss.line})</span></p>
+                {isMcq && Object.keys(detection.kinds).length > 0 && (Object.keys(detection.kinds).length > 1 || !detection.kinds.single) && (
+                  <div className="pl-6 flex flex-wrap gap-1.5" data-testid="detect-kinds">
+                    {(Object.entries(detection.kinds) as [keyof typeof KIND_META, number][]).map(([k, n]) => (
+                      <span key={k} data-testid={`detect-kind-${k}`} className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/[0.07] px-2 py-0.5 text-[10.5px] font-black text-primary">
+                        <span aria-hidden>{KIND_META[k].emoji}</span>{n} {KIND_META[k].label}
+                      </span>
                     ))}
-                    {bad > 5 && <p className="text-[10px] text-amber-400/60">…and {bad - 5} more</p>}
                   </div>
                 )}
+                {bad > 0 && (
+                  <div className="pl-6 space-y-0.5 text-amber-700 dark:text-amber-400 font-semibold" data-testid="detect-issues">
+                    <p>⚠ {bad} question{bad !== 1 ? 's' : ''} not loaded — fix {bad !== 1 ? 'these' : 'this'}:</p>
+                    {(showAllIssues ? detection.issues : detection.issues.slice(0, 5)).map(iss => (
+                      <p key={`${iss.label}-${iss.line}`} data-testid="detect-issue" className="text-[10px] text-amber-700/90 dark:text-amber-400/80">{iss.label}: {iss.reason} <span className="opacity-60">(line {iss.line})</span></p>
+                    ))}
+                    {bad > 5 && <button type="button" data-testid="detect-issues-toggle" onClick={() => setShowAllIssues(v => !v)} className="text-[10px] font-black text-amber-400 underline" style={{ minHeight: 0, minWidth: 0 }}>{showAllIssues ? 'Show fewer' : `Show all ${bad}`}</button>}
+                  </div>
+                )}
+                <ImageAttachPanel needs={detection.needsImages} />
                 {detection.duplicates.length > 0 && (
                   <div className="pl-6 space-y-0.5 text-amber-400 font-semibold">
                     <p>⚠ Duplicate question{detection.duplicates.length !== 1 ? 's' : ''}: {detection.duplicates.slice(0, 5).join(' · ')}{detection.duplicates.length > 5 ? ' …' : ''}</p>
