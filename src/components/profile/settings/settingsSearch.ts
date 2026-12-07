@@ -49,6 +49,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'reportWhere', section: 'reports', title: 'Where reports are saved', hint: 'Downloads / R.J QUIZ', keywords: ['downloads', 'folder', 'storage', 'location', 'pdf', 'file'] },
   // Appearance
   { id: 'theme', section: 'appearance', title: 'Display Mode', hint: 'Light or Dark. Styles the whole app, quiz and reports', keywords: ['theme', 'dark mode', 'light mode', 'night', 'black', 'colour scheme', 'skin', 'appearance'] },
+  { id: 'quizSkin', section: 'appearance', title: 'Quiz skin', hint: 'The look of the quiz screen: glow, accent and option tint. Works in Light and Dark', keywords: ['skin', 'look', 'theme', 'colour', 'color', 'style', 'aurora', 'royal', 'emerald', 'sunset', 'ocean', 'mono', 'classic', 'quiz screen', 'design', 'appearance'] },
   { id: 'fontSize', section: 'appearance', title: 'Text size', hint: 'Make text smaller or larger across the app', keywords: ['font', 'readability', 'large text'] },
   // Accessibility
   { id: 'performance', section: 'accessibility', title: 'Smoothness', hint: 'Full glass or a lighter mode for slower phones', keywords: ['lag', 'slow', 'stutter', 'fps', 'performance', 'battery', 'blur', 'glass', 'fast', 'smooth', 'freeze', 'hang'] },

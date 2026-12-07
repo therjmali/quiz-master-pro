@@ -4,6 +4,7 @@ import { OPEN_UPDATES_EVENT, hasUpdate, scheduleUpdateCheck, useUpdateState } fr
 import { requestOpenSettingsSection } from './components/cloud/CloudGate';
 import { initReportNotificationTap, pruneMissingReports } from './platform/reportFiles';
 import { nextOpenIndex, prevOpenIndex, canEnterQuestion } from './utils/quizNav';
+import type { ClockPolicy } from './utils/quizReconfig';
 import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense, startTransition } from 'react';
 import { BrowserRouter, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from 'zitejs/auth';
@@ -271,7 +272,6 @@ function AppScreens({
   const [flashcardInitFilter, setFlashcardInitFilter] = useState<'all' | 'known' | 'review' | 'unmarked'>('all');
   const [detailLoading, setDetailLoading] = useState(false);
   const swipeRef = useRef<HTMLDivElement>(null);
-  const [editingActiveQuiz, setEditingActiveQuiz] = useState(false);
   const reportPreviewOriginRef = useRef<Screen>('results');
   const screenRef = useRef<Screen>('dashboard');
   // lets platform code (e.g. the reload after remote data) know when the person is in the middle of a quiz
@@ -649,21 +649,16 @@ function AppScreens({
     toast.success('✅ Refreshed!');
   }, [refreshHistory, userRef]);
 
-  // ── Edit Settings mid-quiz ──
-  const handleEditQuizSettings = useCallback(() => {
-    quiz.saveSessionToStorage('quiz');
-    if (quiz.timerRef.current) clearInterval(quiz.timerRef.current);
-    setEditingActiveQuiz(true);
-    quiz.setHasSavedSession(true);
-    navigateTo('setup');
-    toast('⚙️ Edit your settings — then return to your quiz', { duration: 3000 });
-  }, [quiz, navigateTo]);
-
-  const handleResumeAfterEdit = useCallback(() => {
-    quiz.handleResumeSession();
-    setEditingActiveQuiz(false);
-    setScreen('quiz');
-  }, [quiz, setScreen]);
+  // ── Change the settings / mode of the quiz that is running, then carry on (with Undo) ──
+  const applyRunningSettings = useCallback((next: QuizSettings, policy: ClockPolicy) => {
+    const res = quiz.reconfigureRunning(next, policy);
+    setSettings(res.settings);
+    const notes = res.notes.length ? res.notes.join(' ') : 'Your answers and position are kept.';
+    toast.success('⚙️ Settings updated — quiz continues', {
+      description: notes, duration: 6000,
+      action: { label: 'Undo', onClick: () => { setSettings(quiz.restoreRunning(res.before)); toast('↩️ Back to the previous settings'); } },
+    });
+  }, [quiz, setSettings]);
 
   const handleHistoryChanged = useCallback(async () => {
     if (!userRef.current) return;
@@ -921,12 +916,11 @@ function AppScreens({
               settings={settings} onSettingsChange={setSettings}
               onStartQuiz={(qs, folderId) => { if (folderId) quiz.setTargetFolderId(folderId); markCreatedQuiz(qs); quiz.startQuiz(qs); setScreen('quiz'); }}
               history={history} hasSavedSession={quiz.hasSavedSession}
-              onResumeSession={editingActiveQuiz ? handleResumeAfterEdit : () => { quiz.handleResumeSession(); setScreen('quiz'); }}
-              onDiscardSession={() => { quiz.discardSession(); setEditingActiveQuiz(false); }}
+              onResumeSession={() => { quiz.handleResumeSession(); setScreen('quiz'); }}
+              onDiscardSession={() => { quiz.discardSession(); }}
               aiPrefs={aiPrefs} onAiPrefsChange={setAiPrefs}
               rationalePrefs={rationalePrefs} onRationalePrefsChange={setRationalePrefs}
               onReportHelperChange={handleReportHelperChange}
-              isEditingActiveQuiz={editingActiveQuiz} onReturnToQuiz={handleResumeAfterEdit}
               featureVisibility={profile.featureVisibility}
               onOpenTemplates={() => { screenMetaRef.current = { ...screenMetaRef.current, settingsView: 'templates' }; navigateTo('settings'); }}
               onOpenApiKeys={() => { screenMetaRef.current = { ...screenMetaRef.current, settingsView: 'apikeys' }; navigateTo('settings'); }}
@@ -1058,8 +1052,8 @@ function AppScreens({
               onToggleFlag={quiz.handleToggleFlag}
               onExitQuiz={() => { quiz.handleExitQuiz(); navigateTo('dashboard'); }}
               isPaused={quiz.isPaused} onPauseChange={quiz.setIsPaused}
-              onSettingsChange={s => { setSettings(s); toast.success('⚙️ Settings updated! Quiz continues.'); }}
-              onEditSettings={handleEditQuizSettings}
+              onApplySettings={applyRunningSettings}
+              studyStreak={streak}
               confidenceLevels={quiz.confidenceLevels}
               onConfidenceChange={(idx, level) => quiz.setConfidenceLevels(prev => { const n = [...prev]; n[idx] = level; return n; })}
               onEditQuestion={(idx, updated) => {

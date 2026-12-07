@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.19.0] - 2026-12-07
+
+Live quiz controls: a 🔥 streak chip, seven quiz skins, and editing the settings or the mode of a quiz that is already running. See `docs/LIVE_QUIZ.md`.
+
+### Added
+- **🔥 streak chip in the quiz header**: correct answers in a row while feedback is instant; your daily study streak (`🔥 12d`) in exam mode, where showing a run would give the answers away. Tap it for the current run, the best run of this quiz and the study streak. Every 5 in a row pulses, vibrates and shows one toast.
+- **Quiz settings on the running quiz** (⋯ → Quiz settings): feedback style, auto-next delay, no going back, timer (off / each question / whole quiz), marks, negative marking, part marks, pass mark, name and subject, all in one sheet over the quiz. It lists every change before **Apply & continue**, pauses the quiz while open, keeps your answers, flags and position, saves the session and draft at once, and a toast offers **Undo**.
+- **Switch mode while running** (⋯ → Switch mode): flip only Instant ⇄ Exam, or load a template (Default, Practice, Exam, yours). What will change is shown first.
+- **Quiz skins**: Classic, Aurora, Royal, Emerald, Sunset, Ocean and Mono, each with a light and a dark tone. Pick in the quiz (⋯ → Quiz skin), in the quiz settings, on Create → Settings & Rules, or in Settings → Appearance. Light and Dark are still the only two display modes; a skin repaints the quiz screen only. Synced, backed up and reset with the other preferences.
+- Clock rules for a changed timer (`utils/quizReconfig.ts`): expired questions stay locked, "keep time used" or "restart clocks", never below 10 s per question / 60 s for the quiz.
+
+### Fixed
+- The old "Quiz settings" menu entry sent you to the Create screen and the quiz then resumed with its **old** saved settings, so edits were lost (the earlier fix "a resumed quiz uses its own saved settings" overrode them); the unused settings sheet was never connected. Settings are now changed in place.
+- Turning a timer on for a quiz that started without one would have left every question with 0 seconds (all locked at once); the clocks are now re-seeded.
+
+### Changed
+- The quiz header menu has separators and a scroll limit, so it fits short landscape phones.
+- On very narrow phones (320 px) the header row is a little tighter so the title keeps its room next to the new chip.
+
+### Tests
+- `tests/quizStreak.test.ts` (8), `tests/quizReconfig.test.ts` (14), `tests/quizSkins.test.ts` (5): streak rules, clock re-seeding and its floors, the change list, the palette's contrast in both modes, junk storage values.
+- `scripts/ui-qa-v319.mjs` (`npm run test:ui:v319`) in real Chrome: the chip in both styles (no leak in exam), header fit from 320 px phones to tablet landscape, the settings sheet (pause, Cancel, Apply, session saved, clocks valid, Undo, scored with the new marks), switching mode both ways with answers kept, every skin in Light and Dark with measured contrast, the pickers on Create and in Settings.
+- `verify-repo` contracts for all of it.
+
 ## [3.18.0] - 2026-11-28
 
 Multi-format question engine: 15 kinds of question through one parser, one answer and marks engine, and one set of screens. Classic quizzes are untouched.

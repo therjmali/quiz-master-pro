@@ -29,7 +29,7 @@ const OWNED_PREFIXES = ['qmp_', 'idb_', 'rjquiz:'];
 const PREFERENCE_KEYS = new Set<string>([
   'qmp_api_keys', 'qmp_theme', 'qmp_accent_hsl', 'qmp_accent_hex', 'qmp_font_size',
   'qmp_glass_intensity', 'qmp_settings', 'qmp_ai_prefs', 'qmp_rationale_prefs',
-  'qmp_haptics', 'qmp_quiz_skins', 'qmp_quiz_skin', 'qmp_preferred_email',
+  'qmp_haptics', 'qmp_quiz_skins', 'qmp_quiz_skin', 'qmp_quiz_skin_v2', 'qmp_preferred_email',
   'qmp_onboarding_done', 'qmp_gestures_seen', 'qmp_install_dismissed',
   'qmp_profile', 'rjquiz:profile', 'qmp_exam_dates', 'qmp_notes_config',
   'qmp_weekly_email', 'qmp_study_reminders', 'qmp_user_subjects',

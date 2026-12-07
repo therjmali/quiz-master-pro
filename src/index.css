@@ -3817,3 +3817,118 @@ button.qmp-result-nav__centre:hover { border-color: hsl(var(--primary) / 0.45); 
 .prem-option-btn.prem-opt-tf .prem-option-letter { display: none; }
 .prem-check { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; border: 2px solid hsl(var(--foreground) / 0.25); color: transparent; font-size: 13px; font-weight: 900; transition: all 0.15s ease; flex-shrink: 0; }
 .prem-check-on { background: hsl(var(--primary)); border-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   QUIZ SKINS (v3.19) — the look of the quiz screen, in Light and Dark.
+   Numbers come from src/utils/quizSkinStore.ts as --qs-* variables on the element; Classic sets none.
+   `--primary` is overridden only inside the skinned element, so the rest of the app keeps its one accent.
+   ═══════════════════════════════════════════════════════════════════════════ */
+[data-qskin] { --primary: var(--qs-p-l); --primary-foreground: var(--qs-f-l); }
+.app-dark [data-qskin] { --primary: var(--qs-p-d); --primary-foreground: var(--qs-f-d); }
+
+.quiz-screen-card.glass-card[data-qskin] {
+  background-color: var(--qs-card-l);
+  background-image:
+    radial-gradient(120% 55% at 0% 0%, hsl(var(--qs-ga-l) / 0.16), transparent 62%),
+    radial-gradient(100% 50% at 100% 100%, hsl(var(--qs-gb-l) / 0.12), transparent 62%);
+}
+.app-dark .quiz-screen-card.glass-card[data-qskin] {
+  background-color: var(--qs-card-d);
+  background-image:
+    radial-gradient(120% 55% at 0% 0%, hsl(var(--qs-ga-d) / 0.24), transparent 62%),
+    radial-gradient(100% 50% at 100% 100%, hsl(var(--qs-gb-d) / 0.18), transparent 62%);
+}
+.quiz-screen-card[data-qskin] .premium-quiz-header {
+  border-bottom-color: hsl(var(--primary) / 0.28);
+  box-shadow: 0 8px 28px -14px hsl(var(--primary) / 0.55);
+}
+.quiz-screen-card[data-qskin] .prem-option-btn:not(.prem-opt-selected):not(.prem-opt-correct):not(.prem-opt-incorrect):not(.prem-opt-dimmed) {
+  border-color: hsl(var(--primary) / 0.28);
+  background-color: hsl(var(--primary) / 0.05);
+}
+.quiz-screen-card[data-qskin] .prem-option-letter { border-color: hsl(var(--primary) / 0.5); color: hsl(var(--primary)); }
+.quiz-screen-card[data-qskin] .prem-question-card { position: relative; padding-left: 1rem; }
+.quiz-screen-card[data-qskin] .prem-question-card::before {
+  content: ''; position: absolute; left: 0; top: 1rem; bottom: 1rem; width: 3px; border-radius: 3px;
+  background: linear-gradient(180deg, hsl(var(--qs-ga-l)), hsl(var(--qs-gb-l)));
+}
+.app-dark .quiz-screen-card[data-qskin] .prem-question-card::before { background: linear-gradient(180deg, hsl(var(--qs-ga-d)), hsl(var(--qs-gb-d))); }
+.quiz-screen-card.qs-serif .quiz-content-scroll,
+.quiz-screen-card.qs-serif .prem-option-btn { font-family: Georgia, 'Times New Roman', serif; }
+
+/* Skin picker tiles */
+.qs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 520px) { .qs-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.qs-tile {
+  position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 10px; text-align: left;
+  border-radius: 18px; border: 1.5px solid hsl(var(--foreground) / 0.12); background: hsl(var(--card));
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent; min-height: 0 !important; min-width: 0 !important;
+}
+.qs-tile:active { transform: scale(0.96); }
+.qs-tile[data-qskin] {
+  background-color: var(--qs-card-l);
+  background-image: radial-gradient(120% 70% at 0% 0%, hsl(var(--qs-ga-l) / 0.18), transparent 62%), radial-gradient(100% 60% at 100% 100%, hsl(var(--qs-gb-l) / 0.14), transparent 62%);
+}
+.app-dark .qs-tile[data-qskin] {
+  background-color: var(--qs-card-d);
+  background-image: radial-gradient(120% 70% at 0% 0%, hsl(var(--qs-ga-d) / 0.26), transparent 62%), radial-gradient(100% 60% at 100% 100%, hsl(var(--qs-gb-d) / 0.2), transparent 62%);
+}
+.qs-tile.is-active { border-color: hsl(var(--primary)); box-shadow: 0 0 0 3px hsl(var(--primary) / 0.2); }
+.qs-mini { display: flex; flex-direction: column; gap: 4px; padding: 7px; border-radius: 12px; background: hsl(var(--foreground) / 0.04); border: 1px solid hsl(var(--foreground) / 0.06); }
+.qs-mini-bar { height: 5px; width: 46%; border-radius: 3px; background: hsl(var(--primary)); }
+.qs-mini-line { height: 4px; width: 90%; border-radius: 2px; background: hsl(var(--foreground) / 0.35); }
+.qs-mini-line.is-short { width: 60%; }
+.qs-mini-opt { height: 9px; border-radius: 5px; border: 1px solid hsl(var(--primary) / 0.35); background: hsl(var(--primary) / 0.06); }
+.qs-mini-opt.is-sel { background: hsl(var(--primary) / 0.28); border-color: hsl(var(--primary)); }
+.qs-tile-name { font-size: 12px; font-weight: 900; color: hsl(var(--foreground)); line-height: 1.15; }
+.qs-tile-desc { font-size: 10px; font-weight: 600; color: hsl(var(--foreground) / 0.5); line-height: 1.2; }
+.qs-tile-check { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+@media (prefers-reduced-motion: reduce) { .qs-tile { transition: none; } }
+
+/* 🔥 streak chip in the quiz header */
+.qh-streak {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; height: 34px; padding: 0 9px; border-radius: 12px;
+  font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap;
+  color: #c2410c; border: 1px solid rgb(249 115 22 / 0.3); background: linear-gradient(180deg, rgb(249 115 22 / 0.16), rgb(239 68 68 / 0.1));
+  -webkit-tap-highlight-color: transparent; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, background 0.25s ease;
+}
+.app-dark .qh-streak { color: #fdba74; }
+.qh-streak:active { transform: scale(0.92); }
+.qh-streak.is-zero { color: hsl(var(--foreground) / 0.5); border-color: hsl(var(--foreground) / 0.1); background: hsl(var(--foreground) / 0.04); }
+.qh-streak.is-zero .qh-flame { filter: grayscale(1); opacity: 0.55; }
+.qh-streak.is-hot { box-shadow: 0 0 0 1px rgb(249 115 22 / 0.35), 0 6px 18px -6px rgb(249 115 22 / 0.55); }
+.qh-streak.is-blaze { color: #fff; border-color: transparent; background: linear-gradient(135deg, #f97316, #dc2626); box-shadow: 0 6px 20px -6px rgb(220 38 38 / 0.65); }
+.qh-flame { display: inline-block; transform-origin: 50% 85%; font-size: 1.05em; }
+.qh-flame.is-pop { animation: qh-flame-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes qh-flame-pop { 0% { transform: scale(0.6) rotate(-12deg); } 55% { transform: scale(1.4) rotate(6deg); } 100% { transform: scale(1) rotate(0); } }
+.qh-streak-unit { font-size: 0.78em; font-weight: 800; opacity: 0.8; }
+@media (min-width: 640px) { .qh-streak { height: 40px; padding: 0 12px; font-size: 14px; border-radius: 12px; } }
+@media (max-width: 419px) { .qh-streak { height: 32px; padding: 0 7px; font-size: 12px; border-radius: 10px; gap: 2px; } }
+@media (prefers-reduced-motion: reduce) { .qh-flame.is-pop { animation: none; } .qh-streak { transition: none; } }
+.qh-pop {
+  position: absolute; left: 8px; right: 8px; top: 100%; margin-top: 6px; max-width: 340px; z-index: 80; padding: 14px;
+  border-radius: 18px; background: hsl(var(--card)); border: 1px solid hsl(var(--foreground) / 0.1);
+  box-shadow: 0 22px 50px -16px rgb(0 0 0 / 0.55); animation: qmp-pop-in 0.16s ease-out;
+}
+@media (min-width: 640px) { .qh-pop { left: 16px; } }
+.qh-pop-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid hsl(var(--foreground) / 0.07); }
+.qh-pop-row:last-child { border-bottom: 0; }
+.qh-pop-k { font-size: 12px; font-weight: 700; color: hsl(var(--foreground) / 0.6); }
+.qh-pop-v { font-size: 15px; font-weight: 900; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; }
+.qh-pop-note { margin-top: 8px; font-size: 11px; font-weight: 600; line-height: 1.4; color: hsl(var(--foreground) / 0.5); }
+.qh-menu { max-height: calc(var(--qmp-app-h, 100dvh) - 96px); overflow-y: auto; }
+.qh-menu-item .qh-menu-tag { margin-left: auto; font-size: 10px; font-weight: 900; padding: 2px 8px; border-radius: 8px; color: hsl(var(--primary)); background: hsl(var(--primary) / 0.12); white-space: nowrap; }
+.qh-menu-sep { height: 1px; margin: 4px 8px; background: hsl(var(--foreground) / 0.08); }
+
+/* Very narrow phones (320 px): tighten the header a little so the title keeps room next to the 🔥 chip */
+@media (max-width: 359px) {
+  .qh-row { gap: 3px; padding-left: 6px; padding-right: 6px; }
+  .qh-ring, .premium-quiz-header .w-11 { width: 36px; height: 36px; }
+  .qh-actions { gap: 2px; }
+  .qh-btn { width: 29px; height: 29px; border-radius: 9px; }
+  .qh-streak { padding: 0 5px; font-size: 11px; height: 30px; }
+  .qh-pill { padding-left: 5px; padding-right: 5px; font-size: 11px; }
+}
+/* three-digit streaks on phones: keep the number (and "d"), drop the flame glyph so the title keeps its room */
+@media (max-width: 419px) { .qh-streak.is-long .qh-flame { display: none; } }

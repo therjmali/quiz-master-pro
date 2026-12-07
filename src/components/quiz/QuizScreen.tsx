@@ -12,6 +12,12 @@ import {
 import { QuizQuestion, QuizSettings } from '../../types/quiz';
 import { getMergedBadge } from '../../utils/difficultyBadge';
 import { getActiveSkin, getSkinById } from '../../utils/quizSkins';
+import { skinDef, skinVars, useQuizSkin } from '../../utils/quizSkinStore';
+import { quizStreak, isStreakMilestone } from '../../utils/quizStreak';
+import type { ClockPolicy } from '../../utils/quizReconfig';
+import QuizSettingsSheet from './QuizSettingsSheet';
+import ModeSheet from './ModeSheet';
+import { SkinSheet } from './SkinPicker';
 import { formatTimeColon } from '../../utils/scoring';
 import PremiumQuestionNav from './PremiumQuestionNav';
 import PremiumHeader from './PremiumHeader';
@@ -52,8 +58,10 @@ interface Props {
   onAdvanceAfterExpiry?: (idx: number) => void;
   onToggleFlag: (idx: number) => void;
   onExitQuiz: () => void;
-  onSettingsChange?: (s: QuizSettings) => void;
-  onEditSettings?: () => void;
+  /** Apply new settings to the running quiz (re-seeds the clocks, saves the session, offers Undo). */
+  onApplySettings?: (next: QuizSettings, policy: ClockPolicy) => void;
+  /** Daily study streak in days (shown in the 🔥 chip while no answers are revealed). */
+  studyStreak?: number;
   onEditQuestion?: (idx: number, updated: QuizQuestion) => void;
   isPaused?: boolean;
   saveSignal?: number;
@@ -213,7 +221,7 @@ export default function QuizScreen({
   timeLeftPerQ, totalTimeLeft, forcedNext, settings,
   rationaleCache = {}, getAiRationale,
   onAnswer, onNext, onPrev, onJump,
-  onFinish, onSubmitNow, onTimeExpired, onAdvanceAfterExpiry, onToggleFlag, onExitQuiz, onSettingsChange, onEditSettings,
+  onFinish, onSubmitNow, onTimeExpired, onAdvanceAfterExpiry, onToggleFlag, onExitQuiz, onApplySettings, studyStreak = 0,
   onEditQuestion,
   isPaused: externalPaused, onPauseChange,
   saveSignal,
@@ -241,6 +249,21 @@ export default function QuizScreen({
 
   const doPause = useCallback(() => { setIsPaused(true); onPauseChange?.(true); }, [onPauseChange]);
   const doResume = useCallback(() => { setIsPaused(false); onPauseChange?.(false); }, [onPauseChange]);
+
+  // Sheets opened from the ⋯ menu pause the quiz while open and put the pause back the way it was.
+  const [sheet, setSheet] = useState<null | 'settings' | 'mode' | 'skin'>(null);
+  const pausedBeforeSheetRef = useRef(false);
+  const openSheet = useCallback((which: 'settings' | 'mode' | 'skin') => {
+    pausedBeforeSheetRef.current = paused;
+    if (!paused) { setIsPaused(true); onPauseChange?.(true); }
+    setSheet(which);
+  }, [paused, onPauseChange]);
+  const closeSheet = useCallback(() => {
+    setSheet(null);
+    if (!pausedBeforeSheetRef.current) doResume();
+  }, [doResume]);
+  const skin = useQuizSkin();
+  const skinInfo = skinDef(skin);
 
   const q = quizData[currentIndex];
 
@@ -280,6 +303,22 @@ export default function QuizScreen({
   const isLast = currentIndex === quizData.length - 1;
   const isFlagged = flaggedQuestions[currentIndex];
   const isLiveMode = settings.mode === 'live';
+
+  // 🔥 Instant feedback: correct answers in a row. Exam: the daily streak (answers stay hidden until submit).
+  const streak = useMemo(() => quizStreak(quizData, userAnswers), [quizData, userAnswers]);
+  const bestRunRef = useRef(0);
+  bestRunRef.current = Math.max(bestRunRef.current, streak.best);
+  const [streakPulse, setStreakPulse] = useState(0);
+  const prevRunRef = useRef({ live: isLiveMode, run: streak.current });
+  useEffect(() => {
+    const prev = prevRunRef.current;
+    prevRunRef.current = { live: isLiveMode, run: streak.current };
+    if (!isLiveMode || prev.live !== isLiveMode) return; // nothing to celebrate after a mode switch or a resume
+    if (streak.current > prev.run) {
+      setStreakPulse(n => n + 1);
+      if (isStreakMilestone(prev.run, streak.current)) { hapticSuccess(); toast(`🔥 ${streak.current} in a row!`, { duration: 1800 }); }
+    }
+  }, [streak.current, isLiveMode]); // eslint-disable-line
 
   const perQTotal = settings.timerMode === 'per-question'
     ? settings.timerValue * (settings.timerUnit === 'min' ? 60 : 1) : 0;
@@ -534,12 +573,14 @@ export default function QuizScreen({
 
       {/* ── QUIZ CARD ── */}
       <div
-        className={`relative glass-card quiz-screen-card glass-liquid animate-fade-in ${activeSkin.bgClass}`}
+        className={`relative glass-card quiz-screen-card glass-liquid animate-fade-in ${activeSkin.bgClass} ${skinInfo.serif ? 'qs-serif' : ''}`}
+        data-qskin={skin === 'classic' ? undefined : skin}
+        data-testid="quiz-card"
         tabIndex={0}
         onKeyDown={handleKey}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        style={{ outline: 'none' }}
+        style={{ outline: 'none', ...(skinVars(skin) as React.CSSProperties) }}
       >
         {/* ═══ PREMIUM HEADER ═══ */}
         <PremiumHeader
@@ -565,7 +606,16 @@ export default function QuizScreen({
           onPause={doPause}
           onFinish={handleSubmitAll}
           onExit={() => { doPause(); setShowExitDialog(true); }}
-          onEditSettings={onEditSettings}
+          onEditSettings={onApplySettings ? () => openSheet('settings') : undefined}
+          onOpenMode={onApplySettings ? () => openSheet('mode') : undefined}
+          onOpenSkin={() => openSheet('skin')}
+          modeLabel={isLiveMode ? 'Instant' : settings.mockExamMode ? 'Mock exam' : 'Exam'}
+          skinLabel={`${skinInfo.emoji} ${skinInfo.name}`}
+          streakKind={isLiveMode ? 'run' : 'days'}
+          streakValue={isLiveMode ? streak.current : studyStreak}
+          streakBest={bestRunRef.current}
+          studyStreak={studyStreak}
+          streakPulse={streakPulse}
           onEditQuestion={onEditQuestion && q?.kind !== 'multiple' ? () => { doPause(); setEditingQuestionIdx(currentIndex); } : undefined}
           currentDifficulty={q?.difficulty}
           navOpen={navOpen}
@@ -761,6 +811,23 @@ export default function QuizScreen({
           onClose={() => { setEditingQuestionIdx(null); doResume(); }}
         />
       )}
+
+      {/* Sheets opened from the ⋯ menu */}
+      {sheet === 'settings' && onApplySettings && (
+        <QuizSettingsSheet
+          settings={settings} answeredCount={answeredCount} onClose={closeSheet}
+          run={{ questionCount: quizData.length, timeLeftPerQ, forcedNext, totalTimeLeft, accumulatedTime }}
+          onApply={(next, policy) => { onApplySettings(next, policy); closeSheet(); }}
+        />
+      )}
+      {sheet === 'mode' && onApplySettings && (
+        <ModeSheet
+          settings={settings} answeredCount={answeredCount} onClose={closeSheet}
+          run={{ questionCount: quizData.length, timeLeftPerQ, forcedNext, totalTimeLeft, accumulatedTime }}
+          onApply={(next, policy) => { onApplySettings(next, policy); closeSheet(); }}
+        />
+      )}
+      <SkinSheet open={sheet === 'skin'} onClose={closeSheet} />
 
       {/* Floating Zoom Control — fixed outside quiz card, above bottom nav */}
       <ZoomControl />

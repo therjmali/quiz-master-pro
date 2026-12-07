@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { totalTimerSeconds } from '../utils/examModes';
+import { reconfigure, type ClockPolicy } from '../utils/quizReconfig';
 import { QuizQuestion, QuizSettings, QuizResult, Screen } from '../types/quiz';
 import { calculateScore } from '../utils/scoring';
 import { canShuffleOptions, normalizeQuestion } from '../question/answers';
@@ -347,6 +348,43 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     return result;
   }, [settingsRef]);
 
+  /**
+   * Change the settings of the quiz that is running right now and carry on with the new ones.
+   * Re-seeds the clocks for the new timer (see utils/quizReconfig.ts), updates the settings ref the timer loop
+   * and the scorer read, and saves the session + draft at once so a crash or a resume keeps the new settings.
+   * Returns what the caller needs to show an Undo.
+   */
+  const reconfigureRunning = useCallback((next: QuizSettings, policy: ClockPolicy = 'keep') => {
+    const before = {
+      settings: { ...settingsRef.current } as QuizSettings,
+      timeLeftPerQ: [...timeLeftPerQRef.current],
+      totalTimeLeft: totalTimeLeftRef.current,
+    };
+    const res = reconfigure({
+      settings: settingsRef.current, questionCount: quizDataRef.current.length,
+      timeLeftPerQ: timeLeftPerQRef.current, forcedNext: forcedNextRef.current,
+      totalTimeLeft: totalTimeLeftRef.current, accumulatedTime: accTimeRef.current,
+    }, next, policy);
+    settingsRef.current = res.settings;
+    timeLeftPerQRef.current = res.timeLeftPerQ;
+    setTimeLeftPerQ(res.timeLeftPerQ);
+    totalTimeLeftRef.current = res.totalTimeLeft;
+    setTotalTimeLeft(res.totalTimeLeft);
+    saveSessionNow(true);
+    return { ...res, before };
+  }, [settingsRef, saveSessionNow]);
+
+  /** Put back exactly what `reconfigureRunning` returned in `before` (the Undo). */
+  const restoreRunning = useCallback((before: { settings: QuizSettings; timeLeftPerQ: number[]; totalTimeLeft: number }) => {
+    settingsRef.current = before.settings;
+    timeLeftPerQRef.current = before.timeLeftPerQ;
+    setTimeLeftPerQ(before.timeLeftPerQ);
+    totalTimeLeftRef.current = before.totalTimeLeft;
+    setTotalTimeLeft(before.totalTimeLeft);
+    saveSessionNow(true);
+    return before.settings;
+  }, [settingsRef, saveSessionNow]);
+
   /** Marks a question as expired (locked). Moving on is handled by QuizScreen so it also works after a resume. */
   const handleTimeExpired = useCallback((idx: number) => {
     setForcedNext(prev => { if (prev[idx]) return prev; const n = [...prev]; n[idx] = true; return n; });
@@ -367,7 +405,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     questionTimingsRef, questionStartAccRef, doFinishQuizRef,
     // Actions
     startQuiz, handleResumeSession, resumeFromDraft, saveDraftNow, handleExitQuiz, handleToggleFlag, markFinished,
-    handleTimeExpired, recordCurrentQuestionTime, buildResult,
+    handleTimeExpired, recordCurrentQuestionTime, buildResult, reconfigureRunning, restoreRunning,
     saveSessionToStorage, saveSessionNow, discardSession,
     SESSION_KEY,
     // Target folder

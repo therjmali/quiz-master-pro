@@ -73,6 +73,7 @@ const LS_SECTIONS: SectionInfo[] = [
   { key: 'qmp_glass_intensity', label: 'Glass intensity', group: 'preferences' },
   { key: 'qmp_quiz_skin', label: 'Quiz skin', group: 'preferences' },
   { key: 'qmp_quiz_skins', label: 'Quiz skins', group: 'preferences' },
+  { key: 'qmp_quiz_skin_v2', label: 'Quiz skin (look of the quiz screen)', group: 'preferences' },
   { key: 'qmp_profile', label: 'Profile', group: 'preferences' },
   { key: 'rjquiz:profile', label: 'Profile (display)', group: 'preferences' },
 ];

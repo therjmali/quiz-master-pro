@@ -1,139 +1,178 @@
-import { useState } from 'react';
-import Overlay, { OverlayFooter } from '../ui/Overlay';
-import { X, Settings2, ChevronDown, Target, Clock, Zap, Gauge, ZoomIn } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import Overlay, { OverlayHeader, OverlayBody, OverlayFooter } from '../ui/Overlay';
+import { Segmented } from '../profile/settings/controls';
 import { QuizSettings } from '../../types/quiz';
-import SettingsPanel from '../setup/SettingsPanel';
-import { getZoom, setZoom, ZOOM_PRESETS, ZOOM_DEFAULT } from '../../platform/zoom';
-import { toast } from 'sonner';
+import {
+  describeChanges, normalizeSettings, reconfigure, type ClockPolicy, type RunningState,
+} from '../../utils/quizReconfig';
+import { Chips, ChangeList, Row, SheetSection, Stepper, Switch } from './sheetControls';
+import SkinPicker from './SkinPicker';
 
 interface Props {
+  /** The quiz's current settings. */
   settings: QuizSettings;
-  open: boolean;
+  /** Clocks and question count (everything `reconfigure` needs besides the settings). */
+  run: Omit<RunningState, 'settings'>;
+  answeredCount: number;
   onClose: () => void;
-  onApply: (s: QuizSettings) => void;
+  onApply: (next: QuizSettings, policy: ClockPolicy) => void;
 }
 
-/** Collapsible section wrapper */
-function Section({ title, icon, badge, children, defaultOpen = false }: {
-  title: string; icon: React.ReactNode; badge?: string; children: React.ReactNode; defaultOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="border border-white/[0.07] rounded-xl overflow-hidden">
-      <button
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center gap-2.5 px-4 py-3.5 text-sm font-black text-foreground/80 hover:bg-foreground/[0.03] transition-colors"
-      >
-        {icon}
-        <span className="flex-1 text-left">{title}</span>
-        {badge && (
-          <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
-            {badge}
-          </span>
-        )}
-        <ChevronDown className={`w-4 h-4 text-foreground/30 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div className="px-4 pb-4 pt-1 border-t border-white/[0.05] animate-fade-in">
-          {children}
-        </div>
-      )}
-    </div>
+const DELAYS = [0, 2, 3, 5, 8] as const;
+const NEG_CHIPS = [0.25, 0.33, 0.5, 1] as const;
+const MARK_CHIPS = [1, 2, 3, 4] as const;
+const QSEC_CHIPS = [30, 45, 60, 90, 120] as const;
+const TOTAL_CHIPS = [15, 30, 60, 90, 120] as const;
+
+const secLabel = (s: number) => (s % 60 === 0 && s >= 60 ? `${s / 60} min` : `${s}s`);
+
+/**
+ * Edit the settings of the quiz that is running, right on top of it, then carry on.
+ * Nothing changes until "Apply & continue"; the clocks are re-seeded by utils/quizReconfig.ts and the
+ * quiz keeps its answers, flags, position and drafts.
+ */
+export default function QuizSettingsSheet({ settings, run, answeredCount, onClose, onApply }: Props) {
+  const [draft, setDraft] = useState<QuizSettings>(() => normalizeSettings(settings));
+  const [policy, setPolicy] = useState<ClockPolicy>('keep');
+  const set = (patch: Partial<QuizSettings>) => setDraft(d => normalizeSettings({ ...d, ...patch }));
+
+  const changes = useMemo(() => describeChanges(settings, draft, run.questionCount), [settings, draft, run.questionCount]);
+  const timerChanged = changes.some(c => c.key === 'timer');
+  const preview = useMemo(
+    () => reconfigure({ ...run, settings }, draft, policy),
+    [run, settings, draft, policy],
   );
-}
 
-export default function QuizSettingsSheet({ settings, open, onClose, onApply }: Props) {
-  const [draft, setDraft] = useState<QuizSettings>({ ...settings });
+  const perQSecs = draft.timerUnit === 'min' ? draft.timerValue * 60 : draft.timerValue;
+  const totalMins = draft.totalTimerUnit === 'min' ? draft.totalTimerValue : Math.max(1, Math.round(draft.totalTimerValue / 60));
+  const scaled = draft.timerMode === 'total' && (draft.totalMinutesPerQuestion ?? 0) > 0;
 
-  if (!open) return null;
-
-  const handleApply = () => {
-    onApply(draft);
-    onClose();
-  };
-
-  const hasChanges = JSON.stringify(draft) !== JSON.stringify(settings);
-  const set = (patch: Partial<QuizSettings>) => setDraft(d => ({ ...d, ...patch }));
+  const negIsPreset = (NEG_CHIPS as readonly number[]).includes(draft.negativeMarks);
+  const marksIsPreset = (MARK_CHIPS as readonly number[]).includes(draft.marksPerQuestion);
 
   return (
-    <Overlay open={open} onClose={onClose} kind="center" layer="sheet" className="max-w-3xl" labelledBy="quiz-settings-title" hideClose>
-      <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/15">
-            <Settings2 className="h-4 w-4 text-primary" />
-          </div>
-          <div className="min-w-0">
-            <h3 id="quiz-settings-title" className="truncate text-sm font-black text-foreground">Edit Quiz Settings</h3>
-            <p className="truncate text-[10px] font-medium text-foreground/35">Tap a section to expand · changes apply on resume</p>
-          </div>
-        </div>
-        <button onClick={onClose} className="qmp-panel-close-inline" aria-label="Close">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+    <Overlay open onClose={onClose} kind="sheet" layer="sheet" className="max-w-2xl" labelledBy="quiz-settings-title" hideClose>
+      <OverlayHeader
+        title="Quiz settings" subtitle={`${run.questionCount} questions · ${answeredCount} answered · your progress is kept`}
+        icon={<span aria-hidden="true">⚙️</span>} onClose={onClose} titleId="quiz-settings-title"
+      />
+      <OverlayBody>
+        <div className="space-y-3" data-testid="quiz-settings-sheet">
+          {/* ── what will change ── */}
+          <ChangeList rows={changes} testId="qs-changes" />
 
-      <div className="qmp-panel-body thin-scrollbar space-y-2.5 px-5 py-4">
-          <SettingsPanel settings={draft} onChange={setDraft} collapsible />
-
-          {/* ── Zoom Section ── */}
-          <Section title="Interface Zoom" icon={<ZoomIn className="w-4 h-4 text-amber-400/70" />} badge="persisted">
-            <div className="space-y-3">
-              <p className="text-[11px] text-foreground/30 font-medium px-0.5">
-                Scale the whole quiz screen — text, options, cards. Remembered on this device.
+          {/* ── feedback ── */}
+          <SheetSection icon="⚡" title="Feedback" hint="Instant feedback shows the answer after every question; exam keeps everything hidden until you submit." testId="qs-feedback">
+            <Segmented
+              label="Feedback style" value={draft.mode}
+              options={[{ value: 'live', label: '⚡ Instant' }, { value: 'submit', label: '📋 Submit at end' }]}
+              onChange={v => set({ mode: v })}
+            />
+            {draft.mode === 'live' ? (
+              <Row label="Auto-next" hint={(draft.instantFeedbackDelay ?? 0) === 0 ? 'You tap Next yourself' : `Moves on after ${draft.instantFeedbackDelay}s`}>
+                <Chips label="Auto-next delay" testId="qs-delay" value={draft.instantFeedbackDelay ?? 0} options={DELAYS} onChange={v => set({ instantFeedbackDelay: v })} format={v => (v === 0 ? 'Manual' : `${v}s`)} />
+              </Row>
+            ) : (
+              <Row label="No going back" hint="Mock exam: earlier questions are locked once you leave them">
+                <Switch label="No going back (mock exam)" testId="qs-mock" checked={!!draft.mockExamMode} onChange={v => set({ mockExamMode: v })} />
+              </Row>
+            )}
+            {draft.mode !== settings.mode && (
+              <p className="text-[11px] font-semibold leading-snug text-foreground/55" data-testid="qs-mode-note">
+                {draft.mode === 'live'
+                  ? `${answeredCount ? `The ${answeredCount} question${answeredCount > 1 ? 's' : ''} you already answered will show their answer when you go back to them. ` : ''}New answers are checked at once.`
+                  : 'From now on answers stay hidden until you submit. Answers you already saw can not be hidden again.'}
               </p>
-              <div className="grid grid-cols-5 gap-2">
-                {ZOOM_PRESETS.map(p => {
-                  const active = getZoom() === p.value;
-                  return (
-                    <button
-                      key={p.value}
-                      onClick={() => { setZoom(p.value); toast.success(`Zoom: ${p.label} (${p.value}%)`); }}
-                      aria-label={`Zoom: ${p.label}, ${p.value} percent`}
-                      aria-pressed={active}
-                      className={`relative flex flex-col items-center justify-center rounded-xl border px-2 py-3 transition-all active:scale-95 ${
-                        active
-                          ? 'bg-primary/15 border-primary/40 shadow-md shadow-primary/15'
-                          : 'bg-foreground/5 border-border text-foreground/40 hover:bg-foreground/10 hover:text-foreground/70'
-                      }`}
-                    >
-                      {active && (
-                        <div className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-primary rounded-full flex items-center justify-center">
-                          <div className="w-1.5 h-1.5 bg-white rounded-full" />
-                        </div>
-                      )}
-                      <span className={`text-lg font-black ${active ? 'text-primary' : 'text-foreground/50'}`}>
-                        {p.value}
-                      </span>
-                      <span className={`text-[9px] font-bold mt-0.5 ${active ? 'text-primary/80' : 'text-foreground/25'}`}>
-                        %
-                      </span>
-                      <span className="text-[9px] font-bold mt-1.5 text-foreground/30">{p.hint}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex items-center justify-between text-[10px] font-bold text-foreground/20 px-0.5">
-                <span>Min 70% · Max 150% · Step 5%</span>
-                <button
-                  onClick={() => { setZoom(ZOOM_DEFAULT); toast.success('Zoom reset to 100%'); }}
-                  className="text-amber-400/60 hover:text-amber-400 transition-colors"
-                >
-                  Reset to 100%
-                </button>
-              </div>
-            </div>
-          </Section>
-      </div>
+            )}
+          </SheetSection>
 
+          {/* ── timer ── */}
+          <SheetSection icon="⏱️" title="Timer" hint="Change it any time. Questions that already ran out of time stay locked." testId="qs-timer">
+            <Segmented
+              label="Timer" value={draft.timerMode}
+              options={[{ value: 'off', label: 'Off' }, { value: 'per-question', label: 'Each question' }, { value: 'total', label: 'Whole quiz' }]}
+              onChange={v => set({ timerMode: v })}
+            />
+            {draft.timerMode === 'per-question' && (
+              <>
+                <Row label="Time per question" hint={`${secLabel(perQSecs)} for each question`}>
+                  <Stepper label="seconds per question" testId="qs-perq" value={draft.timerValue} unit={draft.timerUnit === 'min' ? 'min' : 's'}
+                    min={draft.timerUnit === 'min' ? 1 : 5} max={draft.timerUnit === 'min' ? 30 : 600} step={draft.timerUnit === 'min' ? 1 : 5}
+                    onChange={v => set({ timerValue: v })} />
+                </Row>
+                <Chips label="Quick time per question" testId="qs-perq-chip" value={perQSecs} options={QSEC_CHIPS} format={secLabel}
+                  onChange={v => set(v % 60 === 0 && v >= 60 ? { timerUnit: 'min', timerValue: v / 60 } : { timerUnit: 'sec', timerValue: v })} />
+              </>
+            )}
+            {draft.timerMode === 'total' && (
+              <>
+                <Row label="Quiz time" hint={scaled ? `${draft.totalMinutesPerQuestion} min × questions — edit to set a fixed time` : `${totalMins} minutes for the whole quiz`}>
+                  <Stepper label="minutes for the quiz" testId="qs-total" value={totalMins} unit="min" min={1} max={600} step={5}
+                    onChange={v => set({ totalTimerUnit: 'min', totalTimerValue: v, totalMinutesPerQuestion: undefined })} />
+                </Row>
+                <Chips label="Quick quiz time" testId="qs-total-chip" value={scaled ? -1 : totalMins} options={TOTAL_CHIPS} format={v => (v >= 60 && v % 60 === 0 ? `${v / 60} h` : `${v} min`)}
+                  onChange={v => set({ totalTimerUnit: 'min', totalTimerValue: v, totalMinutesPerQuestion: undefined })} />
+              </>
+            )}
+            {timerChanged && draft.timerMode !== 'off' && (
+              <div className="space-y-2 rounded-xl border border-border bg-foreground/[0.03] p-3" data-testid="qs-clock">
+                <Segmented label="Clock after the change" value={policy} onChange={v => setPolicy(v as ClockPolicy)}
+                  options={[{ value: 'keep', label: 'Keep time used' }, { value: 'restart', label: 'Restart clocks' }]} />
+                <ul className="space-y-0.5 text-[11px] font-semibold leading-snug text-foreground/60" data-testid="qs-clock-notes">
+                  {preview.notes.map(n => <li key={n}>• {n}</li>)}
+                </ul>
+              </div>
+            )}
+          </SheetSection>
+
+          {/* ── marking ── */}
+          <SheetSection icon="🧮" title="Marking" hint="Applied to the whole quiz when you submit." testId="qs-marking">
+            <Row label="Marks per correct answer">
+              <Chips label="Marks per question" testId="qs-marks" value={draft.marksPerQuestion} options={marksIsPreset ? MARK_CHIPS : [...MARK_CHIPS, draft.marksPerQuestion]} onChange={v => set({ marksPerQuestion: v })} />
+            </Row>
+            <Row label="Negative marking" hint={draft.negativeMarking ? `−${draft.negativeMarks} for each wrong answer` : 'Wrong answers cost nothing'}>
+              <Switch label="Negative marking" testId="qs-neg" checked={draft.negativeMarking} onChange={v => set({ negativeMarking: v })} />
+            </Row>
+            {draft.negativeMarking && (
+              <Chips label="Marks lost per wrong answer" testId="qs-neg-chip" value={draft.negativeMarks} options={negIsPreset ? NEG_CHIPS : [...NEG_CHIPS, draft.negativeMarks]} format={v => `−${v}`} onChange={v => set({ negativeMarks: v })} />
+            )}
+            <Row label="Part marks" hint="Multiple-answer, match and sequence questions">
+              <Switch label="Part marks" testId="qs-partial" checked={!!draft.partialMarking} onChange={v => set({ partialMarking: v })} />
+            </Row>
+            <Row label="Pass mark" hint={`${draft.passMark}% needed to pass`}>
+              <Stepper label="pass mark percent" testId="qs-pass" value={draft.passMark} unit="%" min={0} max={100} step={5} onChange={v => set({ passMark: v })} />
+            </Row>
+          </SheetSection>
+
+          {/* ── details ── */}
+          <SheetSection icon="🏷️" title="Details" hint="Shown in History and reports." testId="qs-details">
+            <label className="block">
+              <span className="mb-1 block text-[10px] font-black uppercase tracking-widest text-foreground/40">Quiz name</span>
+              <input data-testid="qs-title" value={draft.quizTitle} maxLength={120} onChange={e => set({ quizTitle: e.target.value })}
+                className="w-full rounded-xl border border-border bg-foreground/[0.04] px-3 py-2.5 text-sm font-bold text-foreground outline-none focus:border-primary/60" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[10px] font-black uppercase tracking-widest text-foreground/40">Subject</span>
+              <input data-testid="qs-subject" value={draft.subject} maxLength={80} onChange={e => set({ subject: e.target.value })}
+                className="w-full rounded-xl border border-border bg-foreground/[0.04] px-3 py-2.5 text-sm font-bold text-foreground outline-none focus:border-primary/60" />
+            </label>
+          </SheetSection>
+
+          {/* ── look ── */}
+          <SheetSection icon="🎨" title="Quiz skin" hint="The look of the quiz screen. Applies at once, in Light and Dark." testId="qs-look">
+            <SkinPicker />
+          </SheetSection>
+        </div>
+      </OverlayBody>
       <OverlayFooter>
-        <div className="flex w-full gap-2">
-          <button onClick={onClose}
-            className="flex-1 py-3 rounded-xl border border-border bg-foreground/5 text-foreground/50 text-sm font-bold transition-all hover:bg-foreground/10">
-            Cancel
-          </button>
-          <button onClick={handleApply} disabled={!hasChanges}
-            className="flex-1 py-3 rounded-xl bg-primary hover:bg-primary/80 text-primary-foreground text-sm font-black transition-all disabled:opacity-40 disabled:cursor-not-allowed">
-            ✓ Apply & Resume
+        <div className="flex w-full items-center gap-2">
+          <button type="button" onClick={() => { setDraft(normalizeSettings(settings)); setPolicy('keep'); }} disabled={!changes.length} data-testid="qs-reset"
+            className="rounded-xl px-3 py-3 text-xs font-black text-foreground/50 transition-all hover:text-foreground disabled:opacity-30">Reset</button>
+          <button type="button" onClick={onClose} data-testid="qs-cancel"
+            className="flex-1 rounded-xl border border-border bg-foreground/5 py-3 text-sm font-bold text-foreground/60 transition-all hover:bg-foreground/10">Cancel</button>
+          <button type="button" onClick={() => onApply(draft, policy)} disabled={!changes.length} data-testid="qs-apply"
+            className="flex-[1.6] rounded-xl bg-primary py-3 text-sm font-black text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed">
+            {changes.length ? `Apply & continue · ${changes.length} change${changes.length > 1 ? 's' : ''}` : 'No changes'}
           </button>
         </div>
       </OverlayFooter>
