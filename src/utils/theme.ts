@@ -10,8 +10,8 @@ import type { AppTheme } from '../types/quiz';
 
 export const THEME_KEY = 'qmp_theme';
 export const DEFAULT_THEME: AppTheme = 'light';
-/** The one fixed accent (indigo). The accent palette picker was removed. */
-export const ACCENT_HSL = '239 84% 67%';
+/** The one fixed BitChord accent (Apple Music Crimson, AA >= 4.5:1 on light, OLED dark, and white). */
+export const ACCENT_HSL = '351 81% 49%';
 
 function systemPrefersDark(): boolean {
   try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; }
@@ -55,7 +55,7 @@ export function persistTheme(theme: AppTheme): void {
   } catch { /* ignore */ }
 }
 
-export const THEME_COLORS: Record<AppTheme, string> = { light: '#F6F1EA', dark: '#050508' };
+export const THEME_COLORS: Record<AppTheme, string> = { light: '#FFFFFF', dark: '#000000' };
 
 /** Apply a mode to <html>: CSS hooks, Tailwind `dark`, native colour-scheme and the browser / status-bar colour. */
 export function applyThemeToDocument(theme: AppTheme): void {

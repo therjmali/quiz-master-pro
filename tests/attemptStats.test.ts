@@ -143,7 +143,7 @@ test('StatusFilterBar: All + four emoji pills, each with its count; the active o
     for (const e of ['\u2705', '\u274C', '\u23ED\uFE0F', '\uD83D\uDD16']) assert.ok(html.includes(e), `emoji ${e}`);
     assert.ok(!/Mistakes<|Correct<|Skipped<|Bookmarked</.test(html), 'no text labels on the emoji pills');
   }
-  assert.match(bar('all'), /bg-indigo-600/);
+  assert.match(bar('all'), /bg-primary/);
   // several pills on at once
   const multi = bar(['correct', 'wrong', 'bookmarked']);
   assert.equal((multi.match(/aria-pressed="true"/g) || []).length, 3);

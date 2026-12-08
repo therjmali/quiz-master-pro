@@ -19,17 +19,17 @@ body {
   background-color: hsl(var(--background));
 }
 
-/* Soft ambient lighting creates subtle refraction beneath translucent cards */
+/* BitChord Liquid Glass ambient multi-stop Aurora lighting (Crimson + Apple Blue + Violet) */
 body::before {
   content: "";
   position: fixed;
   z-index: -1;
-  inset: -10vmax;
+  inset: -12vmax;
   pointer-events: none;
   background:
-    radial-gradient(38vmax 30vmax at 12% 8%, hsl(var(--primary) / 0.08), transparent 75%),
-    radial-gradient(34vmax 30vmax at 94% 24%, hsl(var(--accent) / 0.07), transparent 75%),
-    radial-gradient(44vmax 34vmax at 55% 100%, rgba(35, 91, 120, 0.08), transparent 75%);
+    radial-gradient(46vmax 38vmax at 10% 4%, rgba(250, 45, 72, 0.13), transparent 72%),
+    radial-gradient(42vmax 36vmax at 92% 14%, rgba(10, 132, 255, 0.11), transparent 72%),
+    radial-gradient(48vmax 38vmax at 52% 96%, rgba(191, 90, 242, 0.10), transparent 74%);
   opacity: 0.95;
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
@@ -45,16 +45,23 @@ body::before {
 
 .theme-mode-light,
 .app-light {
-  --qmp-glass-edge: rgba(255, 255, 255, 0.78);
-  --qmp-glass-highlight: rgba(255, 255, 255, 0.72);
-  --qmp-glass-shadow: 0 18px 48px rgba(42, 49, 74, 0.09);
+  --qmp-glass-edge: rgba(0, 0, 0, 0.08);
+  --qmp-glass-highlight: rgba(255, 255, 255, 0.92);
+  --qmp-glass-shadow: 0 22px 48px -22px rgba(0, 0, 0, 0.15);
 }
 
 .theme-mode-dark,
 .app-dark {
-  --qmp-glass-edge: rgba(255, 255, 255, 0.075);
-  --qmp-glass-highlight: rgba(255, 255, 255, 0.045);
-  --qmp-glass-shadow: 0 18px 54px rgba(0, 0, 0, 0.52);
+  --qmp-glass-edge: rgba(255, 255, 255, 0.11);
+  --qmp-glass-highlight: rgba(255, 255, 255, 0.14);
+  --qmp-glass-shadow: 0 26px 58px -20px rgba(0, 0, 0, 0.9);
+}
+
+.app-dark body::before {
+  background:
+    radial-gradient(46vmax 38vmax at 10% 4%, rgba(250, 45, 72, 0.16), transparent 72%),
+    radial-gradient(42vmax 36vmax at 92% 14%, rgba(94, 92, 230, 0.14), transparent 72%),
+    radial-gradient(48vmax 38vmax at 52% 96%, rgba(10, 132, 255, 0.12), transparent 74%);
 }
 
 /* Tactile liquid-glass cards */

@@ -156,9 +156,9 @@ function NavbarInner({
   return (
     <>
       <header className="sticky top-0 z-50 px-0 pt-1 pb-2 pointer-events-auto will-change-transform" style={{ transform: 'translateZ(0)' }}>
-        <div className="relative overflow-hidden rounded-[24px] sm:rounded-[28px] border border-white/10 bg-white/[0.03] dark:bg-black/[0.4] px-3 sm:px-4 py-2 shadow-[0_18px_48px_-26px_rgba(0,0,0,0.8)] backdrop-blur-md w-full">
-          <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent" />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.12),transparent_35%),radial-gradient(circle_at_bottom_right,rgba(167,139,250,0.10),transparent_30%)]" />
+        <div className="relative overflow-hidden rounded-[26px] sm:rounded-[28px] border border-black/[0.09] dark:border-white/[0.11] bg-white/75 dark:bg-[#0d0d0f]/78 px-3 sm:px-4 py-2 shadow-[0_14px_38px_-20px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_18px_48px_-24px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-xl w-full">
+          <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/70 dark:via-white/35 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(250,45,72,0.08),transparent_38%),radial-gradient(circle_at_bottom_right,rgba(10,132,255,0.07),transparent_34%)]" />
 
           <div className="relative flex items-center justify-between gap-2">
             {/* Left: App icon + Brand */}
@@ -275,8 +275,8 @@ function NavbarInner({
 
       <PopupShell open={themeOpen} onClose={() => setThemeOpen(false)} title="Display mode" subtitle="Light or Dark" icon={theme === 'light' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />} testId="popup-theme">
         <ChoiceList label="Display mode" value={theme} onSelect={v => { onThemeChange(v); setThemeOpen(false); }} options={[
-          { value: 'light', label: 'Light', hint: 'Warm paper, easy in daylight', icon: '☀️' },
-          { value: 'dark', label: 'Dark', hint: 'Deep black, easy at night', icon: '🌙' },
+          { value: 'light', label: 'Light', hint: 'Pure white BitChord Liquid Glass', icon: '☀️' },
+          { value: 'dark', label: 'Dark', hint: 'OLED pure black BitChord Glass', icon: '🌙' },
         ]} />
       </PopupShell>
     </>

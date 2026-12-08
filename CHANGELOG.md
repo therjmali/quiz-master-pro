@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.20.0] - 2026-12-08
+
+BitChord Liquid Glass design system across Light and OLED Dark modes.
+
+### Changed
+- **BitChord Liquid Glass palette (`Light` & `OLED Dark`)**: pure white (`#FFFFFF` / `#F7F7F9` / `#F2F2F7`) Light mode and true `#000000` OLED Dark (`#0D0D0F` / `#1C1C1E`) canvas, paired with BitChord Crimson (`#FA2D48` AA contrast-tuned `#E31A3B`), Apple Blue (`#0A84FF`) accents, and multi-stop Aurora glass ambiance.
+- **BitChord Liquid Glass chrome & controls**: `TopFadeBlur` translucent top bar, capsule floating bottom dock with glass specular highlights, `135°` rim lighting on `.glass-card` and `.glass-liquid`, and iOS Green (`#34C759`) toggle switches across Settings, quiz sheets, and popovers.
+
 ## [3.19.0] - 2026-12-07
 
 Live quiz controls: a 🔥 streak chip, seven quiz skins, and editing the settings or the mode of a quiz that is already running. See `docs/LIVE_QUIZ.md`.

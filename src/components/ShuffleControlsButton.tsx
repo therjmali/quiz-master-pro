@@ -23,7 +23,7 @@ function ToggleSwitch({ checked, onChange, id }: { checked: boolean; onChange: (
       role="switch"
       aria-checked={checked}
       className={`relative w-11 h-6 rounded-full border-2 transition-all flex-shrink-0 focus:outline-none cursor-pointer ${
-        checked ? 'bg-primary border-primary/60 shadow-md shadow-primary/25' : 'bg-foreground/10 border-foreground/20'
+        checked ? 'bg-[#34c759] border-[#34c759]/80 shadow-md shadow-[#34c759]/25' : 'bg-foreground/10 border-foreground/20'
       }`}
     >
       <span className={`absolute w-4 h-4 bg-white rounded-full top-[3px] shadow transition-all duration-200 ${checked ? 'left-[23px]' : 'left-[3px]'}`} />
