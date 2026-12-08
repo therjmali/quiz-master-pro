@@ -16,7 +16,7 @@ export type SectionId =
 
 export const SECTION_META: Record<SectionId, { title: string; desc: string }> = {
   updates:       { title: 'App updates',             desc: 'Download and install the latest version inside the app' },
-  appearance:    { title: 'Appearance',              desc: 'Light or Dark mode and text size' },
+  appearance:    { title: 'Appearance & Skins',      desc: 'Light or Dark mode, 7 full-app skins, auto-rotate and text size' },
   accessibility: { title: 'Accessibility',         desc: 'Zoom the whole app in or out' },
   reports:       { title: 'Reports & downloads',     desc: 'PDF layout, notifications and saved files' },
   quiz:          { title: 'Quiz & Study',            desc: 'Study targets, cards, exam dates and quiz features' },
@@ -31,7 +31,7 @@ export const SECTION_META: Record<SectionId, { title: string; desc: string }> = 
   cloud:         { title: 'Account & Cloud Sync',    desc: 'Sign in and sync across devices' },
   account:       { title: 'Profile',                 desc: 'Display name, avatar and preferences' },
   device:        { title: 'App Icon & Device',       desc: 'Install, custom icon and device info' },
-  advanced:      { title: 'Advanced & About',        desc: 'Platform badge and resetting preferences' },
+  advanced:      { title: 'Preferences & Reset',     desc: 'Reset sort, filter and view choices safely' },
 };
 
 export const SECTION_ORDER: SectionId[] = ['updates', 'appearance', 'accessibility', 'reports', 'quiz', 'ai', 'library', 'autobackup', 'data', 'notifications', 'reminders', 'integrations', 'gestures', 'cloud', 'account', 'device', 'advanced'];
@@ -46,10 +46,11 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'reportUserAnswer', section: 'reports', title: 'Show your answer in reports', hint: 'Adds your answer under each answer', keywords: ['pdf', 'answer', 'report', 'mistakes'] },
   { id: 'reportBrand', section: 'reports', title: 'Report footer name', hint: 'Name printed on every page', keywords: ['brand', 'footer', 'watermark', 'name', 'pdf'] },
   { id: 'reportNotify', section: 'reports', title: 'Report saved notification', hint: 'Notify when a download finishes', keywords: ['notification', 'download', 'pdf', 'saved', 'alert'] },
-  { id: 'reportWhere', section: 'reports', title: 'Where reports are saved', hint: 'Downloads / R.J QUIZ', keywords: ['downloads', 'folder', 'storage', 'location', 'pdf', 'file'] },
+  { id: 'reportWhere', section: 'reports', title: 'Where reports are saved', hint: 'Downloads / RJ QUIZ', keywords: ['downloads', 'folder', 'storage', 'location', 'pdf', 'file'] },
   // Appearance
   { id: 'theme', section: 'appearance', title: 'Display Mode', hint: 'Light or Dark. Styles the whole app, quiz and reports', keywords: ['theme', 'dark mode', 'light mode', 'night', 'black', 'colour scheme', 'skin', 'appearance'] },
-  { id: 'quizSkin', section: 'appearance', title: 'Quiz skin', hint: 'The look of the quiz screen: glow, accent and option tint. Works in Light and Dark', keywords: ['skin', 'look', 'theme', 'colour', 'color', 'style', 'aurora', 'royal', 'emerald', 'sunset', 'ocean', 'mono', 'classic', 'quiz screen', 'design', 'appearance'] },
+  { id: 'quizSkin', section: 'appearance', title: 'App & Quiz skin', hint: 'Colors the entire app and active quiz screen (Light & Dark)', keywords: ['skin', 'look', 'theme', 'colour', 'color', 'style', 'aurora', 'royal', 'emerald', 'sunset', 'ocean', 'mono', 'classic', 'quiz screen', 'entire app', 'design', 'appearance'] },
+  { id: 'skinAutoRotate', section: 'appearance', title: 'Auto-change skin on open', hint: 'Automatically pick a fresh skin each time RJ QUIZ launches', keywords: ['auto', 'rotate', 'random', 'open', 'launch', 'automatic', 'skin'] },
   { id: 'fontSize', section: 'appearance', title: 'Text size', hint: 'Make text smaller or larger across the app', keywords: ['font', 'readability', 'large text'] },
   // Accessibility
   { id: 'performance', section: 'accessibility', title: 'Smoothness', hint: 'Full glass or a lighter mode for slower phones', keywords: ['lag', 'slow', 'stutter', 'fps', 'performance', 'battery', 'blur', 'glass', 'fast', 'smooth', 'freeze', 'hang'] },
@@ -105,8 +106,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'avatar', section: 'account', title: 'Avatar', hint: 'Emoji shown next to your name', keywords: ['emoji', 'picture', 'icon', 'profile photo'] },
   { id: 'autoCloudBackup', section: 'account', title: 'Auto cloud backup', hint: 'Keep your quiz data synced to the cloud automatically', keywords: ['sync', 'cloud', 'backup', 'automatic'] },
   { id: 'allowCloudRestore', section: 'account', title: 'Allow cloud restore', hint: 'Let this device restore from cloud backups', keywords: ['restore', 'cloud', 'recover'] },
-  // Advanced
-  { id: 'hideBadge', section: 'advanced', title: 'Hide platform badge', hint: 'Hide the "Made with Zite" badge', keywords: ['zite', 'watermark', 'branding', 'logo'] },
+  // Preferences
   { id: 'resetAll', section: 'advanced', title: 'Reset all preferences', hint: 'Reset sort, filter and view choices — your quizzes are kept', keywords: ['reset', 'defaults', 'clear', 'factory'] },
 ];
 

@@ -50,7 +50,7 @@ const doc = buildQuestionDoc([result], {
   rationaleCache: Object.fromEntries(Array.from(new Set((result.quizData ?? []).map(q => q.question))).map((q, i) => [q, `AI note ${i + 1}`])),
   scope: 'quiz',
 });
-const style = styleFor('all', { columns: 2, fontSize: 'md', paper: 'a4', brand: 'R.J QUIZ', showUserAnswer: true });
+const style = styleFor('all', { columns: 2, fontSize: 'md', paper: 'a4', brand: 'RJ QUIZ', showUserAnswer: true });
 const fonts = await createReportFonts([doc.title, ...(doc.items ?? []).flatMap(i => [i.question, ...i.options, i.book ?? '', i.ai ?? ''])], nodeFontSource);
 const report = layoutMasterReport(doc, style, fonts.set);
 

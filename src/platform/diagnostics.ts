@@ -136,7 +136,7 @@ export async function collectDiagnostics(): Promise<DiagnosticsReport> {
 export function formatDiagnostics(report: DiagnosticsReport): string {
   const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
   const lines = [
-    `R.J QUIZ diagnostics - v${report.appVersion}`,
+    `RJ QUIZ diagnostics - v${report.appVersion}`,
     `When: ${report.generatedAt}`,
     `Platform: ${report.platform}${report.native ? ' (installed app)' : ''} · ${report.displayMode}`,
     `Device: ${report.screen} @${report.devicePixelRatio}x · ${report.cores ?? '?'} cores · ${report.deviceMemoryGb ?? '?'} GB RAM`,

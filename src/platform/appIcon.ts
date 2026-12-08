@@ -140,7 +140,7 @@ export function applyAppIcon(): void {
 
   const origin = window.location.origin;
   const manifest = {
-    name: 'R.J QUIZ - Quiz Master Pro', short_name: 'R.J QUIZ', description: 'Offline-first quiz, flashcard and revision app.',
+    name: 'RJ QUIZ - Quiz Master Pro', short_name: 'RJ QUIZ', description: 'Offline-first quiz, flashcard and revision app.',
     start_url: `${origin}${BASE}`, scope: `${origin}${BASE}`, id: `${origin}${BASE}`,
     display: 'standalone', orientation: 'any', background_color: '#0a0a10', theme_color: '#0a0a10',
     icons: [
@@ -164,7 +164,7 @@ export function nativeIconSupported(): boolean {
 }
 
 /** Ask Android to pin a home-screen shortcut that uses the custom icon. Resolves false outside the APK. */
-export async function pinIconShortcut(pngDataUrl: string, label = 'R.J QUIZ'): Promise<boolean> {
+export async function pinIconShortcut(pngDataUrl: string, label = 'RJ QUIZ'): Promise<boolean> {
   if (!nativeIconSupported()) return false;
   try { return (await QmNative.pinShortcut({ icon: pngDataUrl.split(',')[1] ?? '', label })).pinned; } catch { return false; }
 }

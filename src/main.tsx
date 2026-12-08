@@ -29,14 +29,16 @@ import { applyPerfMode, currentMode, subscribePerf, watchFrameRate } from './pla
 import { installDiagnostics, recordError } from './platform/diagnostics';
 import { initBackButton } from './platform/backButton';
 import { loadTheme, applyThemeToDocument } from './utils/theme';
+import { rotateSkinOnOpen } from './utils/quizSkinStore';
 import { initNativeInsets } from './platform/insets';
 import App from "./App";
 import { ErrorBoundary } from 'react-error-boundary';
 import { HammerIcon } from 'lucide-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// Paint the saved mode before React mounts (no flash of the wrong theme)
+// Paint the saved display mode and skin (auto-rotating if enabled) before React mounts
 applyThemeToDocument(loadTheme());
+rotateSkinOnOpen();
 
 const queryClient = new QueryClient();
 
@@ -63,9 +65,7 @@ function RuntimeErrorFallback(props: { error: Error }) {
           Issue rendering app
         </h3>
         <p className="mb-4 text-sm text-gray-600">
-          {allowAiFix
-            ? 'Try asking Zite to fix the issue or find a workaround.'
-            : 'Something went wrong while loading this app. You can try reloading the page.'}
+          Something went wrong while loading RJ QUIZ. Your saved data is safe on this device — reload to continue.
         </p>
 
         <pre className="overflow-auto rounded border-l-4 border-red-500 bg-red-50 p-4 font-mono text-sm text-red-900">

@@ -73,7 +73,7 @@ const doc = buildQuestionDoc([result], {
   kind: 'all', order: 'original', difficulty: 'all',
   rationale: { showBook: true, showAi: true }, rationaleCache: {},
 });
-const style = styleFor('all', { columns: 2, fontSize: 'md', paper: 'a4', brand: 'R.J QUIZ', showUserAnswer: true });
+const style = styleFor('all', { columns: 2, fontSize: 'md', paper: 'a4', brand: 'RJ QUIZ', showUserAnswer: true });
 
 const out = 'artifacts';
 mkdirSync(out, { recursive: true });

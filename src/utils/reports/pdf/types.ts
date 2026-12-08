@@ -69,7 +69,7 @@ export interface ReportStyle {
   examNumbers?: boolean;
 }
 
-export const DEFAULT_STYLE: ReportStyle = { template: 'master', columns: 2, fontSize: 'md', answers: 'inline', showUserAnswer: true, paper: 'a4', brand: 'R.J QUIZ', header: true };
+export const DEFAULT_STYLE: ReportStyle = { template: 'master', columns: 2, fontSize: 'md', answers: 'inline', showUserAnswer: true, paper: 'a4', brand: 'RJ QUIZ', header: true };
 
 /* ───────── layout output ───────── */
 export type Op =

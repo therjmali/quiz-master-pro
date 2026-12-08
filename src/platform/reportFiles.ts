@@ -1,6 +1,6 @@
 /**
  * Saving reports the user asked for - fully offline.
- *  - Installed Android app: written to Downloads/R.J QUIZ through MediaStore (no storage permission), then a system
+ *  - Installed Android app: written to Downloads/RJ QUIZ through MediaStore (no storage permission), then a system
  *    notification "Report saved" that opens the file when tapped. Falls back to the share sheet if that is unavailable.
  *  - Browser / PWA: a normal download (+ a notification when the browser allows it).
  * The last saved reports are remembered (name, size, where) so they can be opened or shared again later, offline.

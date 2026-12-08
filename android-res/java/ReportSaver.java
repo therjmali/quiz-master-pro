@@ -20,13 +20,13 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 /**
- * Saves reports the user asked for into the public Downloads folder (Downloads/R.J QUIZ) - no storage permission needed on
+ * Saves reports the user asked for into the public Downloads folder (Downloads/RJ QUIZ) - no storage permission needed on
  * Android 10+ - and opens / shares / checks / deletes them again. Everything is local; nothing is uploaded.
  */
 final class ReportSaver {
     private ReportSaver() {}
 
-    static final String FOLDER = "R.J QUIZ";
+    static final String FOLDER = "RJ QUIZ";
 
     private static String result(boolean ok, String uri, String where, String error) {
         try {

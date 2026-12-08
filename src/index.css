@@ -3750,6 +3750,44 @@ button.qmp-result-nav__centre:hover { border-color: hsl(var(--primary) / 0.45); 
    ═══════════════════════════════════════════════════════════════════════════ */
 [data-qskin] { --primary: var(--qs-p-l); --primary-foreground: var(--qs-f-l); }
 .app-dark [data-qskin] { --primary: var(--qs-p-d); --primary-foreground: var(--qs-f-d); }
+html[data-qskin] .app-light { --primary: var(--qs-p-l); --primary-foreground: var(--qs-f-l); }
+html[data-qskin] .app-dark { --primary: var(--qs-p-d); --primary-foreground: var(--qs-f-d); }
+
+/* Whole-app skin theming (Light & Dark modes adapt automatically) */
+html[data-qskin] .app-light.qmp-app-root {
+  background-color: var(--qs-card-l);
+  background-image:
+    radial-gradient(60vmax 42vmax at 8% 0%, hsl(var(--qs-ga-l) / 0.14), transparent 62%),
+    radial-gradient(54vmax 38vmax at 94% 12%, hsl(var(--qs-gb-l) / 0.11), transparent 60%);
+}
+html[data-qskin] .app-dark.qmp-app-root {
+  background-color: var(--qs-card-d);
+  background-image:
+    radial-gradient(60vmax 42vmax at 8% 0%, hsl(var(--qs-ga-d) / 0.22), transparent 62%),
+    radial-gradient(54vmax 38vmax at 94% 12%, hsl(var(--qs-gb-d) / 0.16), transparent 60%);
+}
+html[data-qskin] .app-light .glass-card,
+html[data-qskin] .app-light .glass-liquid {
+  border-color: hsl(var(--qs-p-l) / 0.14);
+}
+html[data-qskin] .app-dark .glass-card,
+html[data-qskin] .app-dark .glass-liquid {
+  border-color: hsl(var(--qs-p-d) / 0.18);
+}
+html[data-qskin] .app-light .qmp-dock-bar,
+html[data-qskin] .app-light .glass-header {
+  border-color: hsl(var(--qs-p-l) / 0.16);
+}
+html[data-qskin] .app-dark .qmp-dock-bar,
+html[data-qskin] .app-dark .glass-header {
+  border-color: hsl(var(--qs-p-d) / 0.22);
+}
+html.qs-serif .qmp-app-root {
+  font-family: Georgia, 'Times New Roman', serif !important;
+}
+
+/* Always hide platform watermark badges */
+[data-zite-badge], .zite-badge, [class*="zite-badge"] { display: none !important; }
 
 .quiz-screen-card.glass-card[data-qskin] {
   background-color: var(--qs-card-l);

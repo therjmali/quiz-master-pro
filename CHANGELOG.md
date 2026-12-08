@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.22.0] - 2026-12-08
+
+Full-app Skins with auto-change on open, RJ QUIZ rebrand, Zite badge removal, and RJ Study Tracker–style categorized Settings & Profile.
+
+### Changed
+- **Full-app & quiz skins (`Classic, Aurora, Royal, Emerald, Sunset, Ocean, Mono`)**: extended skins from quiz cards only across the entire app, automatically adapting between Light and Dark tones based on the active display mode.
+- **Auto-change skin on open toggle**: added an ON/OFF switch in **Settings → Appearance & Skins** (and the in-quiz Skin sheet) to automatically pick a fresh skin every time **RJ QUIZ** launches.
+- **Settings & Profile reorganization**: grouped all settings into clean **Account, Study & Quiz, App & Display, and Data & Support** shelves with tree-indented sub-categories, matching features unified in the same shelf, and quick-filter chips mirroring RJ Study Tracker.
+- **RJ QUIZ rebrand & platform badge cleanup**: renamed **R.J QUIZ / R.J Quiz** cleanly to **RJ QUIZ** (app name, Android widgets, clocks, PDF reports, `Downloads/RJ QUIZ`), removed the **Hide platform badge** toggle, and suppressed any Zite watermark unconditionally.
+
 ## [3.21.0] - 2026-12-08
 
 Zero-lag 60/120Hz smoothness engine, dynamic scroll-fling GPU shedding, and Android WebView OOM crash protection.

@@ -117,10 +117,10 @@ export default function SettingsScreen({ history, rationaleCache, theme, onTheme
           <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-black text-foreground/35 uppercase tracking-[0.12em]">Account</p>
-          <h2 className="text-xl font-black text-foreground leading-tight">Settings</h2>
+          <p className="text-[10px] font-black text-primary uppercase tracking-[0.16em]">RJ QUIZ</p>
+          <h2 className="text-xl font-black text-foreground leading-tight">Profile &amp; Settings</h2>
         </div>
-        <span className="text-[10px] font-black px-2.5 py-1 rounded-full border border-border bg-card/60 text-foreground/50">v{upd.current}</span>
+        <span className="text-[10px] font-black px-2.5 py-1 rounded-full border border-primary/20 bg-primary/10 text-primary">v{upd.current}</span>
       </div>
 
       {/* Account card */}

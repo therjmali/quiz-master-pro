@@ -36,17 +36,17 @@ export default createEndpoint({
     await Email.send({
       to: context.user!.email,
       ...(process.env.BACKUP_REPORT_CC ? { cc: [process.env.BACKUP_REPORT_CC] } : {}),
-      subject: `📊 Your R.J QUIZ Backup Report — ${date}`,
+      subject: `📊 Your RJ QUIZ Backup Report — ${date}`,
       logo: {
         url: 'https://images.fillout.com/orgid-834569/flowpublicid-atbirpeh2j/widgetid-default/qHdonmhwjvhwxVYHGeZeEU/image_10fbdf93.png',
         width: 120, height: 40,
       },
       body: [
-        { type: 'text', content: `Hi ${name} 👋\n\nHere is your <strong>R.J QUIZ</strong> backup report generated on <strong>${date}</strong>. Your quiz data is safely stored in the cloud.` },
+        { type: 'text', content: `Hi ${name} 👋\n\nHere is your <strong>RJ QUIZ</strong> backup report generated on <strong>${date}</strong>. Your quiz data is safely stored in the cloud.` },
         { type: 'divider' },
         { type: 'text', content: `<strong>📊 Lifetime Statistics</strong>\n\n🎯 Total Quizzes Attempted: <strong>${totalQuizzes}</strong>\n💯 Average Score: <strong>${avgScore}%</strong>\n🏆 Overall Accuracy: <strong>${accuracy}%</strong>\n✅ Total Correct Answers: <strong>${totalCorrect}</strong>\n❌ Total Wrong Answers: <strong>${totalWrong}</strong>\n📝 Total Questions Answered: <strong>${totalQ}</strong>\n➕ Total Gain: <strong>${totalGain.toFixed(2)}</strong>\n➖ Total Penalty: <strong>${totalPenalty.toFixed(2)}</strong>\n🔢 Net Score: <strong>${netScore.toFixed(2)}</strong>` },
         { type: 'spacer', height: 24 },
-        { type: 'button', label: '📱 Open R.J QUIZ', href: process.env.ZITE_APP_URL },
+        { type: 'button', label: '📱 Open RJ QUIZ', href: process.env.ZITE_APP_URL },
         { type: 'divider' },
         { type: 'text', content: `<strong>💡 Download Full Backup</strong>\n\nTo download your complete quiz data as JSON:\nOpen App → Profile → Overview → Data Management → Backup JSON\n\nKeep studying and stay sharp! 💪🧠` },
       ],

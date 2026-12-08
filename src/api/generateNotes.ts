@@ -148,7 +148,7 @@ REQUIRED OUTPUT STRUCTURE
 | 1 | [concept] | **[answer]** |
 
 ---
-> 📝 *R.J Quiz Study Notes · ${todayDate}*
+> 📝 *RJ QUIZ Study Notes · ${todayDate}*
 
 ═══════════════════════════════════════════════════
 ADDITIONAL RULES

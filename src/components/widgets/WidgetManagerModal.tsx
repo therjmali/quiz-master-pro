@@ -108,7 +108,7 @@ export default function WidgetManagerModal({
 
     // Fallback: prompt manual launcher add
     setShowManualGuide(true);
-    toast.info('To add widget: Long-press home screen → Widgets → R.J QUIZ PRO');
+    toast.info('To add widget: Long-press home screen → Widgets → RJ QUIZ PRO');
   };
 
   const progressPct = Math.min(100, Math.round((todayQuestions / (targetQuestions || 50)) * 100));
@@ -203,7 +203,7 @@ export default function WidgetManagerModal({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-5 h-5 rounded-full bg-primary/30 flex items-center justify-center text-[10px]">⚡</div>
-                  <span className="text-[11px] font-black text-white uppercase tracking-wider">R.J QUIZ PRO</span>
+                  <span className="text-[11px] font-black text-white uppercase tracking-wider">RJ QUIZ PRO</span>
                 </div>
                 <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#242B35] border border-[#3B4654] text-[#FB923C]">
                   🔥 {streakDays}d
@@ -473,7 +473,7 @@ export default function WidgetManagerModal({
                 </div>
                 <div className="flex items-start gap-2">
                   <span className="w-5 h-5 rounded-full bg-primary/15 text-primary text-[11px] font-black flex items-center justify-center shrink-0">2</span>
-                  <p>Tap <strong>Widgets</strong> and find <strong>R.J QUIZ</strong> in the list.</p>
+                  <p>Tap <strong>Widgets</strong> and find <strong>RJ QUIZ</strong> in the list.</p>
                 </div>
                 <div className="flex items-start gap-2">
                   <span className="w-5 h-5 rounded-full bg-primary/15 text-primary text-[11px] font-black flex items-center justify-center shrink-0">3</span>

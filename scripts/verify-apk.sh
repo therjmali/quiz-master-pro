@@ -28,7 +28,7 @@ check "package id is $WANT_PKG"        "grep -q \"package: name='$WANT_PKG'\" <<
 check "versionName is $WANT_NAME"      "grep -q \"versionName='$WANT_NAME'\" <<<\"\$BADGING\""
 check "versionCode is $WANT_CODE"      "grep -q \"versionCode='$WANT_CODE'\" <<<\"\$BADGING\""
 check "launchable activity declared"   "grep -q 'launchable-activity' <<<\"\$BADGING\""
-check "app label is R.J QUIZ"          "grep -q \"application-label:'R.J QUIZ'\" <<<\"\$BADGING\""
+check "app label is RJ QUIZ"          "grep -q \"application-label:'RJ QUIZ'\" <<<\"\$BADGING\""
 check "classes.dex present"            "grep -q '^classes.*\\.dex$' <<<\"\$LIST\""
 check "bundled web app: index.html"    "grep -qx 'assets/public/index.html' <<<\"\$LIST\""
 check "bundled web app: manifest"      "grep -qx 'assets/public/manifest.webmanifest' <<<\"\$LIST\""

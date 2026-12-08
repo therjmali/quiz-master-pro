@@ -108,7 +108,7 @@ function AnalogClock({ h, m, s }: { h: number; m: number; s: number }) {
 
         {/* Branding */}
         <text x="110" y="145" textAnchor="middle" fill={primaryColor} fontSize="7" fontWeight="700" fontFamily="var(--font-sans)" letterSpacing="0.1em" style={{ opacity: 0.3 }}>
-          R.J QUIZ
+          RJ QUIZ
         </text>
 
         {/* Hour hand */}
@@ -281,7 +281,7 @@ export default function LiveClockWidget({ streak, todayCount, avgScore }: Props)
           <p className="text-sm text-foreground/60 italic mt-4 leading-relaxed pr-6">
             &ldquo;{QUOTES[quoteIdx]}&rdquo;
           </p>
-          <p className="text-xs text-foreground/25 font-semibold mt-1.5">— R.J Quiz</p>
+          <p className="text-xs text-foreground/25 font-semibold mt-1.5">— RJ QUIZ</p>
 
           {/* Refresh */}
           <button

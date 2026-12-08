@@ -46,7 +46,7 @@ export const ReportsSection = memo(function ReportsSection({ open, onToggle }: S
       <SubHeading>Downloads</SubHeading>
       <SettingRow id="reportNotify" title="Notify when a report is saved" hint={native ? 'A notification opens the file when you tap it' : 'Shown by your browser when allowed'}
         control={<Toggle label="Notify when saved" checked={notify} onChange={v => { setNotify(v); setReportNotifyEnabled(v); }} />} />
-      <SettingRow id="reportWhere" title="Saved to" hint={native ? 'Downloads / R.J QUIZ on this phone. Works with no internet.' : 'Your browser’s download folder. Works with no internet.'} control={null} />
+      <SettingRow id="reportWhere" title="Saved to" hint={native ? 'Downloads / RJ QUIZ on this phone. Works with no internet.' : 'Your browser’s download folder. Works with no internet.'} control={null} />
 
       <SubHeading>Recently saved</SubHeading>
       {saved.length === 0 ? <p className="text-[12px] text-foreground/45 py-2">Nothing yet. Reports you download appear here.</p> : (

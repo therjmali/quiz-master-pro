@@ -168,7 +168,7 @@ function AnalogWatch({ now }: { now: Date }) {
 
           {/* Brand text */}
           <text x="100" y="62" textAnchor="middle" fill="hsl(var(--primary) / 0.75)" fontSize="4.5" fontWeight="800" letterSpacing="2" fontFamily="system-ui, sans-serif">
-            R.J QUIZ
+            RJ QUIZ
           </text>
           <text x="100" y="67" textAnchor="middle" fill="hsl(var(--muted-foreground) / 0.5)" fontSize="3" fontWeight="700" letterSpacing="1.5" fontFamily="system-ui, sans-serif">
             P R O

@@ -195,7 +195,7 @@ if (exists('.github/workflows/ci.yml')) {
   for (const m of ['saveReport', 'openReport', 'shareReport', 'reportExists', 'deleteReport']) {
     check(`MainActivity exposes ${m} for offline report downloads`, act.includes(` ${m}(`), 'missing');
   }
-  check('reports are saved to Downloads/R.J QUIZ through MediaStore', read('android-res/java/ReportSaver.java').includes('MediaStore.Downloads.EXTERNAL_CONTENT_URI'), 'ReportSaver changed');
+  check('reports are saved to Downloads/RJ QUIZ through MediaStore', read('android-res/java/ReportSaver.java').includes('MediaStore.Downloads.EXTERNAL_CONTENT_URI'), 'ReportSaver changed');
   const exp = read('src/utils/reports/htmlReportBuilder.ts');
   check('PDF export no longer uses a print window or the server', !/window\.open\(/.test(exp), 'old print-window export is back');
   const serverPdf = ui.filter(x => /(import[^;]*\b(revisionSheetPdf|generateReportPdf)\b|\b(revisionSheetPdf|generateReportPdf)\()/.test(x.t) && !/EmailReportButton|^src\/api\//.test(x.f)).map(x => x.f);

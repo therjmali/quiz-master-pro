@@ -5,7 +5,7 @@ import { useProfileStore, DEFAULT_VISIBILITY } from '../../../hooks/useProfileSt
 import type { AppTheme } from '../../../types/quiz';
 import ExamDatesManager from '../ExamDatesManager';
 import SkinPicker from '../../quiz/SkinPicker';
-import { setQuizSkin } from '../../../utils/quizSkinStore';
+import { setQuizSkin, setSkinAutoRotate } from '../../../utils/quizSkinStore';
 import FeatureVisibilitySettings from '../FeatureVisibilitySettings';
 import { SettingsSection, SettingRow, SubHeading, Toggle, Segmented } from './controls';
 import type { SectionId } from './settingsSearch';
@@ -31,6 +31,7 @@ export const AppearanceSection = memo(function AppearanceSection({ open, onToggl
   const reset = () => {
     onThemeChange('light');
     setQuizSkin('classic');
+    setSkinAutoRotate(false);
     setFontSize('medium'); applyFontSize('medium');
     toast.success('Appearance reset to defaults');
   };
@@ -55,8 +56,8 @@ export const AppearanceSection = memo(function AppearanceSection({ open, onToggl
             })}
           </div>
         } />
-      <SubHeading>Quiz screen</SubHeading>
-      <SettingRow id="quizSkin" title="Quiz skin" hint="The look of the quiz screen: glow, accent and option tint. Works in Light and Dark. Also in the quiz: ⋯ → Quiz skin" inline={false}
+      <SubHeading>Full-App &amp; Quiz Skins</SubHeading>
+      <SettingRow id="quizSkin" title="App &amp; Quiz skin" hint="Applies across the entire app and active quiz screens (adapts automatically to Light &amp; Dark mode)" inline={false}
         control={<SkinPicker />} />
       <SubHeading>Display</SubHeading>
       <SettingRow id="fontSize" title="Text size" hint="Make text smaller or larger across the app" inline={false}

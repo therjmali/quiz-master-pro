@@ -222,7 +222,7 @@ REQUIRED OUTPUT STRUCTURE:
 | 1 | [concept] | **[answer]** |
 
 ---
-> 📝 *R.J Quiz Study Notes · ${todayDate}*
+> 📝 *RJ QUIZ Study Notes · ${todayDate}*
 
 - ${input.noteType === 'detailed' ? 'DETAILED: Include values, doses, classifications, mnemonics where relevant in the 2 bullets.' : 'COMPACT: Keep bullets focused on the single most important fact per bullet.'}
 - NO markdown fences, NO preamble, NO HTML tags.

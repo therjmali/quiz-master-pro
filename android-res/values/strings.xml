@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">R.J QUIZ</string>
-    <string name="title_activity_main">R.J QUIZ</string>
+    <string name="app_name">RJ QUIZ</string>
+    <string name="title_activity_main">RJ QUIZ</string>
     <string name="package_name">com.rjmali.quizmaster</string>
     <string name="custom_url_scheme">com.rjmali.quizmaster</string>
     <string name="rj_widget_study_name">Quiz Master - Daily Practice &amp; Streak</string>

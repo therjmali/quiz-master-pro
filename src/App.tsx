@@ -278,10 +278,6 @@ function AppScreens({
   useEffect(() => { document.documentElement.dataset.qmpScreen = screen; }, [screen]);
   useImmersiveApp(screen === 'quiz'); // distraction-free: status bar hidden on every screen (Settings -> Hide status bar)
 
-  const [hideBadge, setHideBadge] = useState(() => {
-    try { return localStorage.getItem('qmp_hide_zite_badge') === 'true'; } catch { return false; }
-  });
-
   const [showOnboarding, setShowOnboarding] = useState(() => {
     try { return !localStorage.getItem('qmp_onboarding_done'); } catch { return false; }
   });
@@ -443,11 +439,6 @@ function AppScreens({
   useEffect(() => {
     if (screen === 'flashcards') { try { localStorage.setItem('qmp_used_flashcards', 'true'); } catch {} }
   }, [screen]);
-  useEffect(() => {
-    const handler = () => { setHideBadge(localStorage.getItem('qmp_hide_zite_badge') === 'true'); };
-    window.addEventListener('qmp-badge-change', handler);
-    return () => window.removeEventListener('qmp-badge-change', handler);
-  }, []);
 
   // Redirect guards
   useEffect(() => {
@@ -807,7 +798,6 @@ function AppScreens({
       className={`qmp-app-root ${bgTheme} ${theme === 'dark' ? 'app-dark' : 'app-light'} transition-colors duration-300 overflow-x-hidden`}
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
     >
-      {hideBadge && <style>{`[data-zite-badge], .zite-badge, [class*="zite-badge"] { display: none !important; }`}</style>}
       <Toaster position={screen === 'quiz' ? 'bottom-center' : 'top-center'} offset={screen === 'quiz' ? 96 : 56} mobileOffset={screen === 'quiz' ? 96 : 56} />
       <OfflineIndicator />
       <CloudGate onSignIn={openSignIn} />

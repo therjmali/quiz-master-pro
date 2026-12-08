@@ -41,7 +41,7 @@ public class QmNativePlugin extends Plugin {
             return;
         }
         String iconBase64 = call.getString("icon");
-        String label = call.getString("label", "R.J QUIZ");
+        String label = call.getString("label", "RJ QUIZ");
         if (iconBase64 == null || iconBase64.isEmpty()) {
             call.reject("icon is required");
             return;

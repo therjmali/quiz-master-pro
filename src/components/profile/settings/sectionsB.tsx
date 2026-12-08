@@ -315,18 +315,8 @@ export const AccountSection = memo(function AccountSection({ open, onToggle, mar
 
 /* ═════════ Advanced & About ═════════ */
 export const AdvancedSection = memo(function AdvancedSection({ open, onToggle }: SectionProps) {
-  const [hide, setHide] = useState(() => { try { return localStorage.getItem('qmp_hide_zite_badge') === 'true'; } catch { return false; } });
-  const apply = (v: boolean) => {
-    setHide(v);
-    try { localStorage.setItem('qmp_hide_zite_badge', String(v)); } catch {}
-    window.dispatchEvent(new Event('qmp-badge-change'));
-  };
   return (
-    <SettingsSection id="advanced" icon={<Settings2 className="w-4 h-4" />} open={open} onToggle={onToggle}
-      onReset={() => { apply(false); toast.success('Advanced reset to defaults'); }}>
-      <SubHeading>Display</SubHeading>
-      <SettingRow id="hideBadge" title="Hide platform badge" hint='Hide the "Made with Zite" badge'
-        control={<Toggle label="Hide platform badge" checked={hide} onChange={v => { apply(v); toast.success(v ? 'Badge hidden' : 'Badge visible'); }} />} />
+    <SettingsSection id="advanced" icon={<Settings2 className="w-4 h-4" />} open={open} onToggle={onToggle}>
       <SubHeading>Danger zone</SubHeading>
       <SettingRow id="resetAll" title="Reset all preferences" hint="Reset sort, filter and view choices — your quizzes are kept" inline={false}
         control={

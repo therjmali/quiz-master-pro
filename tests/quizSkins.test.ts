@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './setup';
-import { QUIZ_SKIN_DEFS, normalizeSkin, skinVars, skinDef, getQuizSkin, setQuizSkin, SKIN_KEY, DEFAULT_SKIN, type SkinTone } from '../src/utils/quizSkinStore';
+import {
+  QUIZ_SKIN_DEFS, VIBRANT_SKINS, normalizeSkin, skinVars, skinDef, getQuizSkin, setQuizSkin,
+  getSkinAutoRotate, setSkinAutoRotate, rotateSkinOnOpen, SKIN_KEY, SKIN_AUTO_ROTATE_KEY, DEFAULT_SKIN,
+  type SkinTone,
+} from '../src/utils/quizSkinStore';
 
 /* WCAG contrast of two `H S% L%` triplets / hsl() strings */
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
@@ -70,4 +74,23 @@ test('skins: the choice is stored, read back every time, and junk in storage is 
   assert.equal(getQuizSkin(), 'classic');
   setQuizSkin('nope' as never);
   assert.equal(getQuizSkin(), 'classic');
+});
+
+test('skins: auto-change on app open picks a vibrant skin different from the previous one when enabled', () => {
+  localStorage.removeItem(SKIN_AUTO_ROTATE_KEY);
+  setQuizSkin('royal');
+  assert.equal(getSkinAutoRotate(), false);
+  assert.equal(rotateSkinOnOpen(() => 0, true), 'royal', 'off -> keeps current skin');
+
+  setSkinAutoRotate(true);
+  assert.equal(getSkinAutoRotate(), true);
+  assert.equal(localStorage.getItem(SKIN_AUTO_ROTATE_KEY), '1');
+
+  const picked = rotateSkinOnOpen(() => 0.5, true);
+  assert.ok(VIBRANT_SKINS.includes(picked), 'rotated skin must be vibrant');
+  assert.notEqual(picked, 'royal', 'rotated skin never repeats previous skin immediately');
+  assert.equal(getQuizSkin(), picked);
+
+  setSkinAutoRotate(false);
+  assert.equal(localStorage.getItem(SKIN_AUTO_ROTATE_KEY), null);
 });

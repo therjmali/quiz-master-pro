@@ -27,7 +27,7 @@ const doc = (items: ReportItem[], summary = true) => ({
   items,
 });
 
-const style = styleFor('all', { columns: 2, brand: 'R.J QUIZ' });
+const style = styleFor('all', { columns: 2, brand: 'RJ QUIZ' });
 const flat = (pages: Page[], t: 'text' | 'rect' | 'circle') => pages.flatMap(p => p.ops).filter(o => o.t === t) as any[];
 
 test('master template: draws both columns, keeps every question, and numbers pages', () => {

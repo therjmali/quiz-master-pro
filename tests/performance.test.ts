@@ -134,7 +134,7 @@ test('diagnostics: a giant message is clipped, and a report is short and readabl
   assert.ok(['none', 'ok', 'session-orphan', 'unreadable'].includes(report.account.state));
 
   const text = diag.formatDiagnostics(report);
-  assert.match(text, /^R\.J QUIZ diagnostics/);
+  assert.match(text, /^RJ QUIZ diagnostics/);
   assert.match(text, /Performance:/);
   assert.match(text, /Account: (cloud sync|on this device)/);
   assert.match(text, /Recent problems \(1/);

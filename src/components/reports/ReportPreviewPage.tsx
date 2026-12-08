@@ -375,7 +375,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
                 <span className="flex-1"><span className="block text-sm font-black">Share PDF</span><span className="block text-[11px] opacity-80">WhatsApp, Drive, e-mail…</span></span>
               </button>
             </div>
-            <p className="mt-3 text-center text-[10px] text-foreground/40">Reports are created on your device and work offline. Saved to Downloads/R.J QUIZ on Android.</p>
+            <p className="mt-3 text-center text-[10px] text-foreground/40">Reports are created on your device and work offline. Saved to Downloads/RJ QUIZ on Android.</p>
           </div>
         </div>
       )}

@@ -238,7 +238,7 @@ test('markdown: headings, bullets, quotes, bold spans, tables', () => {
 });
 
 test('report prefs are sanitised', () => {
-  assert.deepEqual(sanitizePrefs({ columns: 7, fontSize: 'huge', paper: 'a3', brand: '   ', showUserAnswer: 'x' }), { columns: 2, fontSize: 'md', paper: 'a4', brand: 'R.J QUIZ', showUserAnswer: true, examNumbers: false });
+  assert.deepEqual(sanitizePrefs({ columns: 7, fontSize: 'huge', paper: 'a3', brand: '   ', showUserAnswer: 'x' }), { columns: 2, fontSize: 'md', paper: 'a4', brand: 'RJ QUIZ', showUserAnswer: true, examNumbers: false });
   assert.equal(sanitizePrefs({ examNumbers: true }).examNumbers, true);
   assert.equal(sanitizePrefs({ brand: 'A'.repeat(90) }).brand.length, 28);
   assert.equal(sanitizePrefs({ columns: 1, paper: 'letter', showUserAnswer: false }).showUserAnswer, false);

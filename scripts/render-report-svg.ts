@@ -79,7 +79,7 @@ const doc = buildQuestionDoc([result], {
   rationaleCache: Object.fromEntries(QUESTIONS.map((q, i) => [q, AI[i % AI.length]])),
   scope: 'quiz',
 });
-const style = styleFor('all', { columns: 2, fontSize: 'md', paper: 'a4', brand: 'R.J QUIZ', showUserAnswer: true });
+const style = styleFor('all', { columns: 2, fontSize: 'md', paper: 'a4', brand: 'RJ QUIZ', showUserAnswer: true });
 const fonts = await createReportFonts([doc.title, ...(doc.items ?? []).flatMap(i => [i.question, ...i.options, i.book ?? '', i.ai ?? ''])], nodeFontSource);
 const report = layoutMasterReport(doc, style, fonts.set);
 mkdirSync('artifacts', { recursive: true });

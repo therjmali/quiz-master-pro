@@ -134,7 +134,7 @@ public class MainActivity extends BridgeActivity {
             return p;
         }
 
-        /* ── Reports: save to Downloads/R.J QUIZ, open, share (all local) ── */
+        /* ── Reports: save to Downloads/RJ QUIZ, open, share (all local) ── */
         @JavascriptInterface
         public String saveReport(String name, String mime, String base64) {
             return ReportSaver.save(getApplicationContext(), name, mime, base64);
