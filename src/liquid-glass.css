@@ -24,22 +24,19 @@ body::before {
   content: "";
   position: fixed;
   z-index: -1;
-  inset: -12vmax;
+  inset: 0;
   pointer-events: none;
   background:
     radial-gradient(46vmax 38vmax at 10% 4%, rgba(250, 45, 72, 0.13), transparent 72%),
     radial-gradient(42vmax 36vmax at 92% 14%, rgba(10, 132, 255, 0.11), transparent 72%),
     radial-gradient(48vmax 38vmax at 52% 96%, rgba(191, 90, 242, 0.10), transparent 74%);
   opacity: 0.95;
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
-  will-change: auto;
 }
 
 @media (hover: none), (pointer: coarse) {
-  /* On touch/mobile devices, eliminate GPU blur overhead completely for buttery 120fps fling scrolling */
+  /* On touch/mobile devices, skip fixed fullscreen overlay layer for 120fps fling scrolling & low VRAM */
   body::before {
-    transform: translateZ(0);
+    display: none !important;
   }
 }
 
@@ -64,13 +61,11 @@ body::before {
     radial-gradient(48vmax 38vmax at 52% 96%, rgba(10, 132, 255, 0.12), transparent 74%);
 }
 
-/* Tactile liquid-glass cards */
+/* Tactile liquid-glass cards (no forced GPU layer promotion per card — prevents WebView FBO OOM) */
 .glass-card,
 .glass-liquid {
   border-color: var(--qmp-glass-edge);
   box-shadow: var(--qmp-glass-shadow), 0 1px 0 var(--qmp-glass-highlight) inset;
-  isolation: isolate;
-  transform: translateZ(0);
 }
 
 .glass-card {
@@ -83,16 +78,14 @@ body::before {
     linear-gradient(145deg, rgba(255,255,255,0.045), transparent 62%);
 }
 
-/* Floating bottom navigation — optimized 14px blur runs silky smooth at 120Hz */
+/* Floating bottom navigation — compositor-friendly translucent pill (blur shed during scroll via html.qmp-scrolling) */
 .glass-nav {
   border-color: var(--qmp-glass-edge);
   background: linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.025)),
-    hsl(var(--background) / 0.88);
-  box-shadow: 0 18px 48px rgba(0,0,0,0.3), 0 1px 0 var(--qmp-glass-highlight) inset;
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
-  transform: translateZ(0);
-  will-change: transform;
+    hsl(var(--background) / 0.90);
+  box-shadow: 0 16px 38px rgba(0,0,0,0.26), 0 1px 0 var(--qmp-glass-highlight) inset;
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(145%);
 }
 
 @media (prefers-reduced-motion: reduce) {

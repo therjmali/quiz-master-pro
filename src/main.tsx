@@ -1,5 +1,6 @@
-import { StrictMode, useEffect } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'framer-motion';
 import '@fontsource/plus-jakarta-sans/latin-400.css';
 import '@fontsource/plus-jakarta-sans/latin-500.css';
 import '@fontsource/plus-jakarta-sans/latin-600.css';
@@ -24,7 +25,7 @@ import './fonts.css';
 import './index.css';
 import './liquid-glass.css';
 import { initPlatform } from './platform/runtime';
-import { applyPerfMode, watchFrameRate } from './platform/perfMode';
+import { applyPerfMode, currentMode, subscribePerf, watchFrameRate } from './platform/perfMode';
 import { installDiagnostics, recordError } from './platform/diagnostics';
 import { initBackButton } from './platform/backButton';
 import { loadTheme, applyThemeToDocument } from './utils/theme';
@@ -115,13 +116,26 @@ initPlatform();
 initNativeInsets();
 initBackButton();
 
+function PerfMotionRoot() {
+  const [perf, setPerf] = useState<'high' | 'low'>(() => currentMode());
+  useEffect(() => {
+    setPerf(currentMode());
+    return subscribePerf(() => setPerf(currentMode()));
+  }, []);
+  return (
+    <MotionConfig reducedMotion={perf === 'low' ? 'always' : 'user'}>
+      <App />
+    </MotionConfig>
+  );
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary
       fallbackRender={props => <RuntimeErrorFallback error={props.error} />}
     >
       <QueryClientProvider client={queryClient}>
-        <App />
+        <PerfMotionRoot />
       </QueryClientProvider>
     </ErrorBoundary>
   </StrictMode>,

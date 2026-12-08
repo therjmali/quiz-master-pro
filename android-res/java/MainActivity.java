@@ -282,7 +282,32 @@ public class MainActivity extends BridgeActivity {
             } catch (InterruptedException ignored) {}
             return ref.get();
         }
+
+        /** Expose physical device RAM, low-RAM flag, and renderer crash recovery state to JS perf controller. */
+        @JavascriptInterface
+        public String getDevicePerfInfo() {
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                if (am != null) am.getMemoryInfo(mi);
+                long ramMb = mi.totalMem > 0 ? (mi.totalMem / (1024L * 1024L)) : 0L;
+                long availMb = mi.availMem > 0 ? (mi.availMem / (1024L * 1024L)) : 0L;
+                boolean lowRam = android.os.Build.VERSION.SDK_INT >= 19 && am != null && am.isLowRamDevice();
+                int cores = Runtime.getRuntime().availableProcessors();
+                return "{\"ramMb\":" + ramMb
+                    + ",\"availMb\":" + availMb
+                    + ",\"lowRam\":" + lowRam
+                    + ",\"lowMemory\":" + mi.lowMemory
+                    + ",\"cores\":" + cores
+                    + ",\"crashFallback\":" + recoveredRendererThisLaunch
+                    + ",\"sdk\":" + android.os.Build.VERSION.SDK_INT + "}";
+            } catch (Throwable e) {
+                return "{\"ramMb\":0,\"availMb\":0,\"lowRam\":false,\"lowMemory\":false,\"cores\":0,\"crashFallback\":" + recoveredRendererThisLaunch + ",\"sdk\":" + android.os.Build.VERSION.SDK_INT + "}";
+            }
+        }
     }
+
+    private boolean recoveredRendererThisLaunch = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -290,10 +315,44 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         ApkUpdater.cleanupStale(getApplicationContext());
 
+        android.content.SharedPreferences perfPrefs = getSharedPreferences("qmp_perf", Context.MODE_PRIVATE);
+        if (perfPrefs.getBoolean("perf_safe_fallback", false)) {
+            recoveredRendererThisLaunch = true;
+            perfPrefs.edit().putBoolean("perf_safe_fallback", false).apply();
+        }
+
         if (getBridge() != null && getBridge().getWebView() != null) {
+            android.webkit.WebView wv = getBridge().getWebView();
             NativeBridge bridge = new NativeBridge();
-            getBridge().getWebView().addJavascriptInterface(bridge, "RJNative");
-            getBridge().getWebView().addJavascriptInterface(bridge, "QmNative");
+            wv.addJavascriptInterface(bridge, "RJNative");
+            wv.addJavascriptInterface(bridge, "QmNative");
+            try {
+                wv.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
+                wv.setLayerType(android.view.View.LAYER_TYPE_NONE, null);
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    wv.setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                }
+                getBridge().addWebViewListener(new com.getcapacitor.WebViewListener() {
+                    @Override
+                    public boolean onRenderProcessGone(android.webkit.WebView webView, android.webkit.RenderProcessGoneDetail detail) {
+                        try {
+                            getSharedPreferences("qmp_perf", Context.MODE_PRIVATE)
+                                .edit()
+                                .putBoolean("perf_safe_fallback", true)
+                                .apply();
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!isFinishing() && !isDestroyed()) {
+                                        try { recreate(); } catch (Throwable ignored) {}
+                                    }
+                                }
+                            });
+                        } catch (Throwable ignored) {}
+                        return true;
+                    }
+                });
+            } catch (Throwable ignored) { /* best effort */ }
         }
 
         getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
@@ -314,5 +373,29 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         captureWidgetIntent(intent);
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        final boolean isCritical = level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE;
+        final boolean isLow = level == TRIM_MEMORY_RUNNING_LOW || isCritical || level >= TRIM_MEMORY_BACKGROUND;
+        if (!isLow) return;
+        try {
+            final android.webkit.WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+            if (wv != null) {
+                wv.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (isCritical) wv.clearCache(false);
+                            wv.evaluateJavascript(
+                                "window.dispatchEvent(new CustomEvent('qm:memory-pressure',{detail:{level:" + level + ",critical:" + isCritical + "}}));",
+                                null);
+                        } catch (Throwable ignored) {}
+                    }
+                });
+            }
+        } catch (Throwable ignored) {}
     }
 }

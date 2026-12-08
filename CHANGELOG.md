@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.21.0] - 2026-12-08
+
+Zero-lag 60/120Hz smoothness engine, dynamic scroll-fling GPU shedding, and Android WebView OOM crash protection.
+
+### Changed
+- **Eliminated per-card GPU FBO bloat & mask compositing**: removed heavy per-card `backdrop-filter: blur(...)`, `isolation`/`translateZ(0)` layer promotion, and multi-pass `mask-composite: exclude` pseudo-elements from `.glass-card`, `.glass-liquid`, and `.glass-prismatic`, preserving the BitChord specular frosted aesthetics via single-pass gradients and rim highlights.
+- **Dynamic runtime smoothness & active scroll shedder (`qmp-scrolling`)**: suspends fixed navbar/dock blur and card hover transitions only during active flings, drives dock auto-hide directly on the DOM without React re-renders during scroll, and enforces reactive `MotionConfig` reduced motion when low-end/memory-constrained mode engages.
+- **Android WebView OOM crash recovery & native RAM bridge**: configured `LAYER_TYPE_NONE`, `OVER_SCROLL_NEVER`, foreground `RENDERER_PRIORITY_IMPORTANT`, `WebViewListener.onRenderProcessGone` safe reload into low-VRAM mode, `onTrimMemory` cache relief, and continuous long-task/heap/FPS monitoring via `QmNative.getDevicePerfInfo()`.
+
 ## [3.20.0] - 2026-12-08
 
 BitChord Liquid Glass design system across Light and OLED Dark modes.

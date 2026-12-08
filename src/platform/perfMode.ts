@@ -16,25 +16,67 @@
  * override it in Settings -> Accessibility.
  */
 export const PERF_KEY = 'qmp-perf-mode-v1';
+export const AUTO_LOW_KEY = 'qmp-perf-auto-low-v1';
 
 export type PerfMode = 'auto' | 'high' | 'low';
+
+export interface NativePerfInfo {
+  ramMb?: number;
+  availMb?: number;
+  lowRam?: boolean;
+  lowMemory?: boolean;
+  cores?: number;
+  crashFallback?: boolean;
+  sdk?: number;
+}
+
+let cachedNativePerf: NativePerfInfo | null | undefined;
+function readNativePerfInfo(): NativePerfInfo | null {
+  if (cachedNativePerf !== undefined) return cachedNativePerf;
+  try {
+    const win = (typeof window !== 'undefined' ? window : null) as
+      | (Window & { QmNative?: { getDevicePerfInfo?: () => string }; RJNative?: { getDevicePerfInfo?: () => string } })
+      | null;
+    const raw = win?.QmNative?.getDevicePerfInfo?.() ?? win?.RJNative?.getDevicePerfInfo?.();
+    cachedNativePerf = raw ? (JSON.parse(raw) as NativePerfInfo) : null;
+  } catch {
+    cachedNativePerf = null;
+  }
+  return cachedNativePerf;
+}
 
 let explicit: PerfMode = 'auto';
 const listeners = new Set<() => void>();
 let applied: 'high' | 'low' | null = null;
 
-/** Signals that a device is likely to struggle: few cores, little RAM, data-saver, reduced motion. */
+/** Signals that a device is likely to struggle: few cores, little RAM, Android low-RAM/recovery, data-saver, reduced motion. */
 export function detectLowEnd(
   nav: { hardwareConcurrency?: number; deviceMemory?: number; connection?: { saveData?: boolean } } = (typeof navigator !== 'undefined' ? navigator as unknown as { hardwareConcurrency?: number; deviceMemory?: number; connection?: { saveData?: boolean } } : {}),
   reducedMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  nativeInfo: NativePerfInfo | null = readNativePerfInfo(),
 ): boolean {
   if (reducedMotion) return true;
   if (nav?.connection?.saveData === true) return true;
-  const cores = Number(nav?.hardwareConcurrency ?? 0);
+  if (nativeInfo?.crashFallback || nativeInfo?.lowRam || nativeInfo?.lowMemory) return true;
+  const nativeRamMb = Number(nativeInfo?.ramMb ?? 0);
+  if (nativeRamMb > 0 && nativeRamMb <= 4096) return true;
+  const navCores = Number(nav?.hardwareConcurrency ?? 0);
+  const cores = navCores > 0 ? navCores : Number(nativeInfo?.cores ?? 0);
   if (cores > 0 && cores <= 4) return true;
   const mem = Number(nav?.deviceMemory ?? 0);
   if (mem > 0 && mem <= 2) return true;
   return false;
+}
+
+function readAutoLow(): boolean {
+  try { return localStorage.getItem(AUTO_LOW_KEY) === '1'; } catch { return false; }
+}
+
+function writeAutoLow(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(AUTO_LOW_KEY, '1');
+    else localStorage.removeItem(AUTO_LOW_KEY);
+  } catch { /* ignore */ }
 }
 
 export function readStoredMode(): PerfMode {
@@ -51,7 +93,7 @@ export function resolveMode(stored: PerfMode, lowEndSignals: boolean): 'high' | 
 }
 
 export function currentMode(): 'high' | 'low' {
-  return applied ?? resolveMode(readStoredMode(), detectLowEnd());
+  return applied ?? resolveMode(readStoredMode(), detectLowEnd() || readAutoLow());
 }
 
 function paint(mode: 'high' | 'low'): void {
@@ -67,18 +109,27 @@ function paint(mode: 'high' | 'low'): void {
 /** Apply once at startup, before the first paint. */
 export function applyPerfMode(): 'high' | 'low' {
   explicit = readStoredMode();
-  const mode = resolveMode(explicit, detectLowEnd());
+  const nativeInfo = readNativePerfInfo();
+  if (explicit === 'auto' && nativeInfo?.crashFallback) {
+    writeAutoLow(true);
+  }
+  const mode = resolveMode(explicit, detectLowEnd(undefined, undefined, nativeInfo) || readAutoLow());
   paint(mode);
   return mode;
 }
 
-/** Settings switch. `auto` clears the override and re-detects. */
+/** Settings switch. `auto` clears the override + remembered runtime downgrade and re-detects. */
 export function setPerfMode(mode: PerfMode): 'high' | 'low' {
   explicit = mode;
   try {
-    if (mode === 'auto') localStorage.removeItem(PERF_KEY);
-    else localStorage.setItem(PERF_KEY, mode);
+    if (mode === 'auto') {
+      localStorage.removeItem(PERF_KEY);
+      localStorage.removeItem(AUTO_LOW_KEY);
+    } else {
+      localStorage.setItem(PERF_KEY, mode);
+    }
   } catch { /* storage blocked: this session still honours it */ }
+  longTaskTimestamps.length = 0;
   const next = resolveMode(mode, detectLowEnd());
   paint(next);
   return next;
@@ -93,9 +144,103 @@ export function subscribePerf(cb: () => void): () => void {
   return () => { listeners.delete(cb); };
 }
 
-/* ---- honesty pass: measure, then decide ---------------------------------------------------- */
+/* ---- runtime stabilization: scroll shedding, FPS sampling, longtask & memory pressure relief ---- */
 
 export const FPS_LOW = 45;
+
+let guardsInstalled = false;
+let scrollShedTimer: number | undefined;
+let scrollSampling = false;
+let scrollCooldownUntil = 0;
+const longTaskTimestamps: number[] = [];
+
+function downgradeToAutoLow(): void {
+  if (readStoredMode() !== 'auto' || currentMode() === 'low') return;
+  writeAutoLow(true);
+  paint('low');
+}
+
+function sampleActiveScroll(): void {
+  if (scrollSampling || readStoredMode() !== 'auto' || currentMode() === 'low' || document.hidden) return;
+  scrollSampling = true;
+  let frames = 0;
+  const start = performance.now();
+  const duration = 1200;
+  const tick = () => {
+    frames++;
+    const elapsed = performance.now() - start;
+    if (elapsed < duration && !document.hidden) {
+      requestAnimationFrame(tick);
+      return;
+    }
+    scrollSampling = false;
+    scrollCooldownUntil = performance.now() + 2600;
+    if (!document.hidden && !isPageIdleCheap() && shouldDowngrade(frames, elapsed)) {
+      downgradeToAutoLow();
+    }
+  };
+  requestAnimationFrame(tick);
+}
+
+function installRuntimeGuards(): void {
+  if (guardsInstalled || typeof window === 'undefined' || typeof document === 'undefined') return;
+  guardsInstalled = true;
+  const bootAt = performance.now();
+
+  if (typeof document.addEventListener === 'function') {
+    const onScroll = () => {
+      const root = document.documentElement;
+      if (root?.classList && !root.classList.contains('qmp-scrolling')) {
+        root.classList.add('qmp-scrolling');
+      }
+      if (scrollShedTimer !== undefined) window.clearTimeout(scrollShedTimer);
+      scrollShedTimer = window.setTimeout(() => {
+        document.documentElement?.classList?.remove('qmp-scrolling');
+        scrollShedTimer = undefined;
+      }, 140);
+
+      if (readStoredMode() === 'auto' && currentMode() === 'high' && !scrollSampling && performance.now() >= scrollCooldownUntil) {
+        sampleActiveScroll();
+      }
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  }
+
+  try {
+    if (typeof PerformanceObserver !== 'undefined') {
+      const obs = new PerformanceObserver((list) => {
+        if (readStoredMode() !== 'auto' || currentMode() === 'low' || document.hidden) return;
+        const now = performance.now();
+        if (now - bootAt < 4000) return;
+        for (const entry of list.getEntries()) {
+          if (entry.duration >= 110) longTaskTimestamps.push(now);
+        }
+        while (longTaskTimestamps.length && now - longTaskTimestamps[0] > 8000) {
+          longTaskTimestamps.shift();
+        }
+        if (longTaskTimestamps.length >= 3) {
+          longTaskTimestamps.length = 0;
+          downgradeToAutoLow();
+        }
+      });
+      obs.observe({ entryTypes: ['longtask'] });
+    }
+  } catch { /* longtask unsupported */ }
+
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('qm:memory-pressure', () => {
+      downgradeToAutoLow();
+    });
+  }
+
+  window.setInterval(() => {
+    if (readStoredMode() !== 'auto' || currentMode() === 'low' || document.hidden) return;
+    const mem = (performance as Performance & { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
+    if (mem && mem.jsHeapSizeLimit > 0 && mem.usedJSHeapSize / mem.jsHeapSizeLimit > 0.85) {
+      downgradeToAutoLow();
+    }
+  }, 15000);
+}
 
 /**
  * Should we drop to light mode after measuring real frames? Pure, so the rule is testable.
@@ -109,16 +254,15 @@ export function shouldDowngrade(frames: number, ms: number, sample: { minFps?: n
 }
 
 /**
- * Measure the real frame rate for ~1.6 s after the first screen is up. Device hints lie (a WebView
- * can claim 8 cores while a 60 Hz GPU drops every other frame), so the only trustworthy answer is
- * what the compositor actually delivered. Only applies while the mode is "auto" and never overrides
- * an explicit choice; the verdict is remembered so the cost is paid once per install.
+ * Measure the real frame rate for ~1.6 s after the first screen is up and monitor ongoing scrolling,
+ * main-thread long tasks, and native memory trim events.
  */
 export function watchFrameRate(
   onResult?: (fps: number, mode: 'high' | 'low') => void,
   opts: { delayMs?: number; durationMs?: number } = {},
 ): void {
   if (typeof window === 'undefined' || typeof requestAnimationFrame !== 'function') return;
+  installRuntimeGuards();
   if (readStoredMode() !== 'auto') return;              // the user already decided
   if (currentMode() === 'low') return;                  // already light
   const delay = opts.delayMs ?? 1800;
@@ -134,7 +278,7 @@ export function watchFrameRate(
       if (elapsed < duration) { requestAnimationFrame(tick); return; }
       const fps = Math.round((frames * 1000) / elapsed);
       const downgrade = shouldDowngrade(frames, elapsed) && !isPageIdleCheap();
-      if (downgrade) paint('low');
+      if (downgrade) downgradeToAutoLow();
       onResult?.(fps, downgrade ? 'low' : 'high');
     };
     requestAnimationFrame(tick);

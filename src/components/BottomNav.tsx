@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { LayoutDashboard, BookOpen, Plus, BarChart2, Gauge, type LucideIcon } from 'lucide-react';
 import { hapticTap } from '../utils/haptics';
 
@@ -22,45 +22,48 @@ function getActiveKey(screen: string): string {
   return '';
 }
 
-/** Auto-hide bottom nav on scroll down, show on scroll up */
-function useAutoHide() {
-  const [hidden, setHidden] = useState(false);
+/** Auto-hide bottom nav via direct DOM class toggle so scrolling never triggers React re-renders. */
+function useAutoHideRef(navRef: React.RefObject<HTMLElement | null>) {
+  const hiddenRef = useRef(false);
   const lastScrollY = useRef(0);
   const ticking = useRef(false);
 
   useEffect(() => {
+    document.documentElement.dataset.dockHidden = 'false';
+    const setHidden = (next: boolean) => {
+      if (hiddenRef.current === next) return;
+      hiddenRef.current = next;
+      navRef.current?.classList.toggle('qmp-dock-hidden', next);
+      document.documentElement.dataset.dockHidden = next ? 'true' : 'false';
+    };
+
     const onScroll = () => {
       if (ticking.current) return;
       ticking.current = true;
       requestAnimationFrame(() => {
         const y = window.scrollY;
         const delta = y - lastScrollY.current;
-        // Hide when scrolling down > 12px, show when scrolling up > 8px or near top
-        if (delta > 12 && y > 100) setHidden(true);
-        else if (delta < -8 || y < 60) setHidden(false);
+        if (delta > 14 && y > 110) setHidden(true);
+        else if (delta < -10 || y < 60) setHidden(false);
         lastScrollY.current = y;
         ticking.current = false;
       });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  return hidden;
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      delete document.documentElement.dataset.dockHidden;
+    };
+  }, [navRef]);
 }
 
 const ORDER = ['home', 'library', 'create', 'stats', 'profile'] as const;
 
 export default function BottomNav({ screen, onHome, onCreate, onLibrary, onStats, onProfile, quizCount, bookmarkCount }: Props) {
   const activeKey = getActiveKey(screen);
-  const hidden = useAutoHide();
+  const navRef = useRef<HTMLElement | null>(null);
+  useAutoHideRef(navRef);
   const activeIndex = ORDER.indexOf(activeKey as typeof ORDER[number]);
-
-  // Lets other bars (e.g. the Create screen's action bar) glide down when the dock tucks away.
-  useEffect(() => {
-    document.documentElement.dataset.dockHidden = hidden ? 'true' : 'false';
-    return () => { delete document.documentElement.dataset.dockHidden; };
-  }, [hidden]);
 
   const tabs: { key: typeof ORDER[number]; label: string; icon: LucideIcon; onClick: () => void; badge?: number; badgeTone?: 'primary' | 'accent' }[] = [
     { key: 'home',    label: 'Home',    icon: LayoutDashboard, onClick: () => { hapticTap(); onHome(); } },
@@ -72,7 +75,8 @@ export default function BottomNav({ screen, onHome, onCreate, onLibrary, onStats
 
   return (
     <nav
-      className={`qmp-dock ${hidden ? 'qmp-dock-hidden' : ''}`}
+      ref={navRef}
+      className="qmp-dock"
       role="navigation"
       aria-label="Main navigation"
     >

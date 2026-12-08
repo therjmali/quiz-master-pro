@@ -45,6 +45,11 @@ test('performance budget: honest low-end detection', () => {
   assert.equal(perf.detectLowEnd({ hardwareConcurrency: 16 }, true), true);
   // Unknown hardware must not be assumed slow (old WebViews report nothing).
   assert.equal(perf.detectLowEnd({}, false), false);
+  // Native bridge RAM, low-RAM flag, and renderer crash recovery trigger light mode safely.
+  assert.equal(perf.detectLowEnd({}, false, { ramMb: 4096, cores: 8 }), true);
+  assert.equal(perf.detectLowEnd({}, false, { ramMb: 6144, cores: 8 }), false);
+  assert.equal(perf.detectLowEnd({}, false, { lowRam: true, ramMb: 8192, cores: 8 }), true);
+  assert.equal(perf.detectLowEnd({}, false, { crashFallback: true, ramMb: 8192, cores: 8 }), true);
 });
 
 test('performance budget: the choice persists, and "auto" clears the override', () => {

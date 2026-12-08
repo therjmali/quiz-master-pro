@@ -202,80 +202,39 @@
    LIQUID GLASS PREMIUM DESIGN SYSTEM
    ═══════════════════════════════════════════════════════ */
 
-/* ── BitChord Liquid Glass Card — deep, fluid, specular rim ── */
+/* ── BitChord Liquid Glass Card — deep, fluid, single-pass specular rim (no FBO mask/blur thrash) ── */
 .glass-liquid {
   background: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.06) 0%, transparent 60%),
-              linear-gradient(165deg, rgba(18,18,20,0.88) 0%, rgba(13,13,15,0.95) 100%);
-  backdrop-filter: blur(28px) saturate(190%) brightness(1.04);
-  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.04);
+              linear-gradient(165deg, rgba(18,18,20,0.92) 0%, rgba(13,13,15,0.96) 100%);
   border: 1px solid rgba(255,255,255,0.10);
   border-radius: 1.5rem;
   box-shadow:
-    0 22px 54px -18px rgba(0,0,0,0.85),
+    0 18px 42px -18px rgba(0,0,0,0.80),
     0 0 0 0.5px rgba(255,255,255,0.08) inset,
-    0 1px 0 rgba(255,255,255,0.14) inset,
+    0 1px 0 rgba(255,255,255,0.16) inset,
     0 -0.5px 0 rgba(255,255,255,0.04) inset;
   position: relative;
   overflow: hidden;
 }
-.glass-liquid::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg,
-    rgba(255,255,255,0.12) 0%,
-    rgba(255,255,255,0.02) 30%,
-    rgba(255,255,255,0.02) 70%,
-    rgba(255,255,255,0.08) 100%);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  opacity: 0.6;
-}
-.glass-liquid::after {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle at 30% 20%, rgba(255,255,255,0.02) 0%, transparent 50%),
-              radial-gradient(circle at 70% 80%, rgba(167,139,250,0.025) 0%, transparent 40%);
-  pointer-events: none;
-  opacity: 0.4;
-}
 
 .app-light .glass-liquid {
-  background: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.75) 0%, transparent 60%),
-              linear-gradient(165deg, rgba(250,250,252,0.84) 0%, rgba(247,247,249,0.92) 100%);
-  backdrop-filter: blur(28px) saturate(190%) brightness(1.02);
-  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.02);
+  background: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.78) 0%, transparent 60%),
+              linear-gradient(165deg, rgba(250,250,252,0.92) 0%, rgba(247,247,249,0.96) 100%);
   border-color: rgba(0,0,0,0.08);
   box-shadow:
-    0 20px 46px -22px rgba(0,0,0,0.16),
+    0 16px 36px -20px rgba(0,0,0,0.14),
+    0 0 0 0.5px rgba(0,0,0,0.03) inset,
     0 1px 0 rgba(255,255,255,0.96) inset;
-}
-.app-light .glass-liquid::before {
-  background: linear-gradient(135deg,
-    rgba(255,255,255,0.95) 0%,
-    rgba(255,255,255,0.35) 35%,
-    rgba(0,0,0,0.05) 75%,
-    rgba(255,255,255,0.65) 100%);
-  opacity: 0.7;
 }
 
 .app-dark .glass-liquid {
   background: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.04) 0%, transparent 60%),
-              linear-gradient(165deg, rgba(18,18,20,0.84) 0%, rgba(13,13,15,0.92) 100%);
-  backdrop-filter: blur(28px) saturate(190%) brightness(1.02);
-  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.02);
+              linear-gradient(165deg, rgba(18,18,20,0.92) 0%, rgba(13,13,15,0.96) 100%);
   border-color: rgba(255,255,255,0.10);
   box-shadow:
-    0 24px 56px -18px rgba(0,0,0,0.92),
-    0 1px 0 rgba(255,255,255,0.14) inset;
+    0 20px 44px -18px rgba(0,0,0,0.88),
+    0 0 0 0.5px rgba(255,255,255,0.07) inset,
+    0 1px 0 rgba(255,255,255,0.15) inset;
 }
 
 /* ── Premium hover-lift for interactive cards ── */
@@ -351,57 +310,34 @@
    ═══════════════════════════════════════════════════════ */
 
 .glass-card {
-  background: rgba(18, 18, 20, var(--glass-opacity, 0.74));
-  backdrop-filter: blur(var(--glass-blur, 28px)) saturate(185%) brightness(1.03);
-  -webkit-backdrop-filter: blur(var(--glass-blur, 28px)) saturate(185%) brightness(1.03);
+  background: rgba(18, 18, 20, var(--glass-opacity, 0.88));
   border: 1px solid rgba(255, 255, 255, 0.10);
   border-radius: 1.5rem;
   box-shadow:
-    0 22px 52px -20px rgba(0, 0, 0, 0.78),
+    0 16px 38px -18px rgba(0, 0, 0, 0.74),
     0 0 0 0.5px rgba(255, 255, 255, 0.08) inset,
-    0 1px 0 rgba(255, 255, 255, 0.14) inset,
+    0 1px 0 rgba(255, 255, 255, 0.15) inset,
     0 -0.5px 0 rgba(255, 255, 255, 0.04) inset;
   position: relative;
 }
-.glass-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.06) 45%, rgba(255,255,255,0.02) 75%, rgba(255,255,255,0.16) 100%);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  opacity: 0.65;
-}
 
 .app-light .glass-card {
-  background: rgba(247, 247, 249, 0.76);
-  backdrop-filter: blur(26px) saturate(185%) brightness(1.02);
-  -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.02);
+  background: linear-gradient(165deg, rgba(252, 252, 254, 0.94) 0%, rgba(246, 246, 249, 0.90) 100%);
   border-color: rgba(0, 0, 0, 0.08);
   box-shadow:
-    0 20px 44px -22px rgba(0, 0, 0, 0.15),
-    0 4px 12px -4px rgba(0, 0, 0, 0.05),
-    0 1px 0 rgba(255, 255, 255, 0.94) inset;
-}
-.app-light .glass-card::before {
-  background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.4) 45%, rgba(0,0,0,0.05) 80%, rgba(255,255,255,0.6) 100%);
-  opacity: 0.72;
+    0 14px 32px -18px rgba(0, 0, 0, 0.14),
+    0 4px 10px -4px rgba(0, 0, 0, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.96) inset;
 }
 
 .app-dark .glass-card {
-  background: rgba(13, 13, 15, 0.80);
-  backdrop-filter: blur(26px) saturate(185%) brightness(1.02);
-  -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.02);
+  background: linear-gradient(165deg, rgba(20, 20, 23, 0.94) 0%, rgba(13, 13, 15, 0.92) 100%);
   border-color: rgba(255, 255, 255, 0.10);
   box-shadow:
-    0 24px 54px -20px rgba(0, 0, 0, 0.92),
-    0 1px 0 rgba(255, 255, 255, 0.14) inset;
+    0 18px 40px -18px rgba(0, 0, 0, 0.88),
+    0 0 0 0.5px rgba(255, 255, 255, 0.07) inset,
+    0 1px 0 rgba(255, 255, 255, 0.15) inset;
 }
-.app-dark .glass-card::before { opacity: 0.55; }
 
 /* ── Stat cards ── */
 .stat-card {
@@ -444,8 +380,8 @@
   bottom: 0; left: 0; right: 0;
   z-index: 100;
   background: rgba(10, 10, 15, 0.92);
-  backdrop-filter: blur(48px) saturate(200%);
-  -webkit-backdrop-filter: blur(48px) saturate(200%);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
   border-top: 1px solid rgba(255,255,255,0.05);
   padding-bottom: var(--qmp-inset-bottom);
   box-shadow: 0 -4px 24px rgba(0,0,0,0.25);
@@ -460,8 +396,8 @@
 
 .app-light .bottom-nav {
   background: rgba(255,255,255,0.7);
-  backdrop-filter: blur(40px) saturate(200%);
-  -webkit-backdrop-filter: blur(40px) saturate(200%);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
   border-top-color: rgba(0,0,0,0.06);
   box-shadow: 0 -4px 20px rgba(0,0,0,0.05);
 }
@@ -1052,15 +988,15 @@
 
 .premium-quiz-header {
   background: rgba(12, 12, 22, 0.85);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border-bottom: 1px solid rgba(255,255,255,0.06);
   box-shadow: 0 4px 20px rgba(0,0,0,0.2);
 }
 .app-light .premium-quiz-header {
   background: rgba(255,255,255,0.8);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border-bottom-color: rgba(0,0,0,0.06);
   box-shadow: 0 4px 20px rgba(0,0,0,0.04);
 }
@@ -1188,16 +1124,16 @@
 
 .premium-quiz-footer {
   background: rgba(12, 12, 22, 0.85);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border-top: 1px solid rgba(255,255,255,0.06);
   box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
   padding-bottom: max(0.75rem, var(--qmp-inset-bottom));
 }
 .app-light .premium-quiz-footer {
   background: rgba(255,255,255,0.8);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border-top-color: rgba(0,0,0,0.06);
   box-shadow: 0 -4px 20px rgba(0,0,0,0.04);
 }
@@ -1571,20 +1507,16 @@
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 .animate-fade-in {
-  animation: fadeInScale 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
+  animation: fadeInScale 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-/* Tab content transition — GPU-accelerated */
+/* Tab content transition */
 @keyframes tabFadeIn {
   from { opacity: 0; transform: translate3d(0, 6px, 0); }
   to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .animate-tab-content {
-  animation: tabFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
+  animation: tabFadeIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Screen transition — GPU-accelerated, no blur/filter */
@@ -1607,18 +1539,16 @@
 .perf-auto-contain { content-visibility: auto; contain-intrinsic-size: auto 800px; }
 .perf-auto-contain-sm { content-visibility: auto; contain-intrinsic-size: auto 200px; }
 
-/* GPU-accelerated scroll container */
+/* Native scroll container */
 .gpu-scroll {
   -webkit-overflow-scrolling: touch;
-  transform: translateZ(0);
-  will-change: scroll-position;
 }
 
 /* Prevent layout thrashing on animated elements */
 .contain-layout { contain: layout style; }
 
-/* GPU-accelerated container for smooth scroll */
-.gpu-layer { will-change: transform; transform: translateZ(0); }
+/* Lightweight containment without standing VRAM layer locks */
+.gpu-layer { contain: layout style paint; }
 
 /* Page slide transitions */
 @keyframes slideInFromRight {
@@ -1995,7 +1925,7 @@
    ═══════════════════════════════════════════════════════ */
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; scroll-behavior: smooth; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; scroll-behavior: auto; }
 .thin-scrollbar::-webkit-scrollbar { width: 3px; height: 3px; }
 .thin-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .thin-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 10px; }
@@ -2556,63 +2486,29 @@ button, .q-ball, .option-btn, .prem-option-btn, .pqn-btn { -webkit-user-select: 
    iOS GLASS PREMIUM ENHANCEMENTS
    ═══════════════════════════════════════════════════════ */
 
-/* Prismatic gradient card - for hero/featured content */
+/* Prismatic gradient card - single-pass rim without mask-composite FBO passes */
 .glass-prismatic {
-  background: rgba(12, 12, 22, 0.7);
-  backdrop-filter: blur(48px) saturate(220%) brightness(1.08);
-  -webkit-backdrop-filter: blur(48px) saturate(220%) brightness(1.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(155deg, rgba(18, 18, 28, 0.92), rgba(12, 12, 20, 0.96));
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  box-shadow:
+    0 18px 40px -18px rgba(0, 0, 0, 0.72),
+    0 1px 0 rgba(255, 255, 255, 0.16) inset;
   border-radius: 1.5rem;
   position: relative;
   overflow: hidden;
 }
-.glass-prismatic::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: linear-gradient(135deg, 
-    rgba(240,165,0,0.4) 0%, 
-    rgba(167,139,250,0.3) 25%, 
-    rgba(34,211,238,0.2) 50%, 
-    rgba(52,211,153,0.3) 75%, 
-    rgba(240,165,0,0.4) 100%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  animation: prismaticShift 6s ease infinite;
-}
-@keyframes prismaticShift {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 0.8; }
-}
 
 .app-light .glass-prismatic {
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(48px) saturate(200%) brightness(1.05);
-  -webkit-backdrop-filter: blur(48px) saturate(200%) brightness(1.05);
-  border-color: rgba(0, 0, 0, 0.08);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94), rgba(246, 246, 252, 0.92));
+  border-color: rgba(99, 102, 241, 0.22);
   box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.08),
-    0 1px 0 rgba(255, 255, 255, 0.9) inset;
-}
-.app-light .glass-prismatic::before {
-  background: linear-gradient(135deg,
-    rgba(99,102,241,0.35) 0%,
-    rgba(147,51,234,0.25) 25%,
-    rgba(14,165,233,0.2) 50%,
-    rgba(16,185,129,0.25) 75%,
-    rgba(99,102,241,0.35) 100%
-  );
-  opacity: 0.5;
+    0 12px 30px -12px rgba(0, 0, 0, 0.10),
+    0 1px 0 rgba(255, 255, 255, 0.96) inset;
 }
 
 .app-dark .glass-prismatic {
-  background: rgba(13, 13, 15, 0.84);
-  border-color: rgba(255, 255, 255, 0.11);
+  background: linear-gradient(155deg, rgba(16, 16, 22, 0.94), rgba(11, 11, 14, 0.97));
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 /* iOS-style active indicator pill */
@@ -2665,8 +2561,8 @@ button, .q-ball, .option-btn, .prem-option-btn, .pqn-btn { -webkit-user-select: 
 /* Colorful accent bottom nav */
 .bottom-nav-premium {
   background: rgba(10, 10, 15, 0.88);
-  backdrop-filter: blur(52px) saturate(220%);
-  -webkit-backdrop-filter: blur(52px) saturate(220%);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
   border-top: 1px solid rgba(255,255,255,0.06);
   box-shadow: 0 -4px 32px rgba(0,0,0,0.3), 0 -1px 0 rgba(255,255,255,0.03) inset;
 }
@@ -2929,10 +2825,10 @@ html:not(.app-dark) .text-destructive { color: color-mix(in srgb, hsl(var(--dest
   height: 68px;
   padding: 0 6px;
   border-radius: 9999px;
-  background: rgba(250, 250, 250, 0.80);
+  background: rgba(250, 250, 250, 0.84);
   border: 1px solid rgba(0, 0, 0, 0.09);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
   box-shadow: 0 20px 44px -18px rgb(0 0 0 / 0.28), 0 1px 0 rgba(255, 255, 255, 0.92) inset;
 }
 .app-dark .qmp-dock-bar {
@@ -3355,7 +3251,7 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
 .qmp-capsules {
   display: flex; flex-wrap: nowrap; align-items: center; gap: 0.5rem;
   overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scroll-behavior: smooth;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scroll-behavior: auto;
   scrollbar-width: none; -ms-overflow-style: none;
   padding: 0.25rem 0.75rem; margin-left: -0.75rem; margin-right: -0.75rem;
   position: relative; z-index: 10; pointer-events: auto; touch-action: pan-x pan-y;
@@ -3676,6 +3572,9 @@ html.qmp-scroll-locked [role="alertdialog"] { touch-action: pan-y; }
    per-component media queries.
    ─────────────────────────────────────────────────────────────────────────── */
 
+.qmp-perf-low *,
+.qmp-perf-low *::before,
+.qmp-perf-low *::after,
 .qmp-perf-low .glass-card,
 .qmp-perf-low .glass-liquid,
 .qmp-perf-low .glass-nav,
@@ -3686,11 +3585,11 @@ html.qmp-scroll-locked [role="alertdialog"] { touch-action: pan-y; }
 }
 
 /* Without the blur the tint must carry the surface: make the panels solid enough to read on. */
-.qmp-perf-low .glass-card { background-color: hsl(var(--card) / 0.94); }
+.qmp-perf-low .glass-card { background-color: hsl(var(--card) / 0.96); }
 .qmp-perf-low .glass-liquid { background: linear-gradient(165deg, hsl(var(--card)) 0%, hsl(var(--background)) 100%); }
 .qmp-perf-low .glass-header { background-color: hsl(var(--background) / 0.97); }
 .qmp-perf-low .glass-nav,
-.qmp-perf-low .qmp-dock-bar { background-color: hsl(var(--card) / 0.97); backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.qmp-perf-low .qmp-dock-bar { background-color: hsl(var(--card) / 0.98); backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
 /* Decorative-only motion: infinite loops cost a repaint every frame, forever. */
 .qmp-perf-low .qmp-decorative-motion,
@@ -3709,6 +3608,7 @@ html.qmp-scroll-locked [role="alertdialog"] { touch-action: pan-y; }
 
 /* The blurred gradient orbs in the hero backgrounds are the same story on a per-frame basis. */
 .qmp-perf-low .qmp-blur-orb { filter: none !important; opacity: 0.5; }
+.qmp-perf-low body::before { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .qmp-perf-low *,
@@ -3957,3 +3857,33 @@ button.qmp-result-nav__centre:hover { border-color: hsl(var(--primary) / 0.45); 
 }
 /* three-digit streaks on phones: keep the number (and "d"), drop the flame glyph so the title keeps its room */
 @media (max-width: 419px) { .qh-streak.is-long .qh-flame { display: none; } }
+
+/* Active-scroll GPU shedding: temporarily drops fixed chrome blur & card hover transitions during touch flings */
+html.qmp-scrolling .glass-header,
+html.qmp-scrolling .glass-nav,
+html.qmp-scrolling .qmp-dock-bar,
+html.qmp-scrolling .bottom-nav,
+html.qmp-scrolling .bottom-nav-premium,
+html.qmp-scrolling .premium-quiz-header,
+html.qmp-scrolling .premium-quiz-footer,
+html.qmp-scrolling [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.qmp-scrolling .glass-card,
+html.qmp-scrolling .glass-liquid,
+html.qmp-scrolling .premium-lift,
+html.qmp-scrolling .stat-card {
+  transition: none !important;
+}
+
+/* Compositor-only dock auto-hide */
+.qmp-dock {
+  will-change: transform;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+.qmp-dock.qmp-dock-hidden {
+  transform: translateY(calc(100% + 16px));
+  opacity: 0;
+  pointer-events: none;
+}

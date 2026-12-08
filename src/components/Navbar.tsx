@@ -155,8 +155,8 @@ function NavbarInner({
 
   return (
     <>
-      <header className="sticky top-0 z-50 px-0 pt-1 pb-2 pointer-events-auto will-change-transform" style={{ transform: 'translateZ(0)' }}>
-        <div className="relative overflow-hidden rounded-[26px] sm:rounded-[28px] border border-black/[0.09] dark:border-white/[0.11] bg-white/75 dark:bg-[#0d0d0f]/78 px-3 sm:px-4 py-2 shadow-[0_14px_38px_-20px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_18px_48px_-24px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-xl w-full">
+      <header className="sticky top-0 z-50 px-0 pt-1 pb-2 pointer-events-auto">
+        <div className="glass-header relative overflow-hidden rounded-[26px] sm:rounded-[28px] border border-black/[0.09] dark:border-white/[0.11] bg-white/82 dark:bg-[#0d0d0f]/84 px-3 sm:px-4 py-2 shadow-[0_12px_32px_-18px_rgba(0,0,0,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_16px_40px_-20px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-md w-full">
           <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/70 dark:via-white/35 to-transparent" />
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(250,45,72,0.08),transparent_38%),radial-gradient(circle_at_bottom_right,rgba(10,132,255,0.07),transparent_34%)]" />
 
