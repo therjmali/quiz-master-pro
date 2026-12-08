@@ -25,6 +25,18 @@ import ConfidenceChart from './ConfidenceChart';
 import PredictiveScoreCard from './PredictiveScoreCard';
 import SubjectFilterPopup from '../SubjectFilterPopup';
 import StreakTargetsModal from './StreakTargetsModal';
+import { isAnswerCorrect } from '../../question/answers';
+import { useHydratedResults } from '../../hooks/useHydratedResults';
+import {
+  computeMonthCalendarMetrics,
+  filterStatsByRange,
+  getLocalDateKey,
+  matchesDiffFilter,
+  normalizeTimestampMs,
+  resolveStatsRangeBounds,
+  safeAccuracy,
+  safeTimeTaken,
+} from '../../utils/statsHelpers';
 import DailyQuizLog from './DailyQuizLog';
 import { DailyQuizHubCard, SubjectReportSection, DistributionsGrid } from './RjChartsReport';
 
@@ -345,11 +357,13 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
     return () => clearTimeout(id);
   }, [calendarFocusNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sessionHistory = useMemo(() => filterBySession(history, sessionMode), [history, sessionMode]);
+  const rawSessionHistory = useMemo(() => filterBySession(history, sessionMode), [history, sessionMode]);
+  // Hydrate slim summaries (from IDB/cloud) so per-question difficulty, types, and mastery charts work reliably.
+  const { results: sessionHistory } = useHydratedResults(rawSessionHistory);
 
   const earliestTimestamp = useMemo(() => {
-    if (sessionHistory.length === 0) return undefined;
-    return Math.min(...sessionHistory.map(r => r.timestamp));
+    const valid = sessionHistory.map(r => normalizeTimestampMs(r.timestamp)).filter(t => t > 0);
+    return valid.length > 0 ? Math.min(...valid) : undefined;
   }, [sessionHistory]);
 
   // Extract unique subjects with counts
@@ -375,16 +389,21 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
     }
   }, [subjectOptions, subjectFilter]);
 
-  // Swipe on range tabs
+  // Swipe on range tabs (require deliberate horizontal gesture; avoid accidental switches during vertical scroll)
   const rangeSwipeRef = useRef<HTMLDivElement>(null);
   const rangeStartX = useRef(0);
+  const rangeStartY = useRef(0);
   useEffect(() => {
     const el = rangeSwipeRef.current;
     if (!el) return;
-    const onStart = (e: TouchEvent) => { rangeStartX.current = e.touches[0].clientX; };
+    const onStart = (e: TouchEvent) => {
+      rangeStartX.current = e.touches[0].clientX;
+      rangeStartY.current = e.touches[0].clientY;
+    };
     const onEnd = (e: TouchEvent) => {
       const dx = e.changedTouches[0].clientX - rangeStartX.current;
-      if (Math.abs(dx) < 50) return;
+      const dy = e.changedTouches[0].clientY - rangeStartY.current;
+      if (Math.abs(dx) < 65 || Math.abs(dy) > Math.abs(dx) * 0.45) return;
       setRange(prev => {
         const idx = RANGES.indexOf(prev);
         if (dx < 0) return RANGES[(idx + 1) % RANGES.length];
@@ -394,46 +413,25 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
     el.addEventListener('touchstart', onStart, { passive: true });
     el.addEventListener('touchend', onEnd, { passive: true });
     return () => { el.removeEventListener('touchstart', onStart); el.removeEventListener('touchend', onEnd); };
-  }, []);
+  }, [setRange]);
 
-  const filtered = useMemo(() => {
-    let result: QuizResult[];
-    if (range === 'custom') {
-      const from = customFrom ? parseLocalDateInput(customFrom) : 0;
-      const to = customTo ? parseLocalDateInputEnd(customTo) : Infinity;
-      result = sessionHistory.filter(r => r.timestamp >= from && r.timestamp <= to);
-    } else {
-      if (range === 'all') result = sessionHistory;
-      else if (range === 'today') {
-        result = sessionHistory.filter(r => isSameLocalDay(r.timestamp));
-      } else if (range === 'month') {
-        const [my, mm] = selectedMonth.split('-').map(Number);
-        const monthStart = new Date(my, mm - 1, 1, 0, 0, 0, 0).getTime();
-        const monthEnd = new Date(my, mm, 0, 23, 59, 59, 999).getTime();
-        result = sessionHistory.filter(r => r.timestamp >= monthStart && r.timestamp <= monthEnd);
-      } else if (range === 'week') {
-        const now = new Date();
-        const dow = now.getDay(); const diff = dow === 0 ? 6 : dow - 1;
-        const thisMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff);
-        const wkStart = new Date(thisMonday); wkStart.setDate(wkStart.getDate() - weekIndex * 7);
-        const wkEnd = new Date(wkStart); wkEnd.setDate(wkEnd.getDate() + 6);
-        const wFrom = wkStart.getTime();
-        const wTo = new Date(wkEnd.getFullYear(), wkEnd.getMonth(), wkEnd.getDate(), 23, 59, 59, 999).getTime();
-        result = sessionHistory.filter(r => r.timestamp >= wFrom && r.timestamp <= wTo);
-      } else {
-        const cutoff = Date.now() - RANGE_DAYS[range] * 86400000;
-        result = sessionHistory.filter(r => r.timestamp >= cutoff);
-      }
-    }
-    // Apply subject filter
-    if (subjectFilter !== 'all') {
-      result = result.filter(r => r.subject === subjectFilter);
-    }
-    if (diffFilter !== 'all') {
-      result = result.filter(r => r.quizData?.some(q => (q.difficulty || 'medium') === diffFilter));
-    }
+  // Subject + difficulty scoped history across ALL dates (never cleared when range='today', so Calendar & Daily Log always show full month data)
+  const scopedHistory = useMemo(() => {
+    let result = sessionHistory;
+    if (subjectFilter !== 'all') result = result.filter(r => r.subject === subjectFilter);
+    if (diffFilter !== 'all') result = result.filter(r => matchesDiffFilter(r, diffFilter));
     return result;
-  }, [sessionHistory, range, customFrom, customTo, subjectFilter, diffFilter, weekIndex, selectedMonth]);
+  }, [sessionHistory, subjectFilter, diffFilter]);
+
+  const syncedRange = useMemo(
+    () => (calendarSync ? resolveStatsRangeBounds(range, { weekIndex, selectedMonth, customFrom, customTo }) : null),
+    [calendarSync, range, weekIndex, selectedMonth, customFrom, customTo],
+  );
+
+  const filtered = useMemo(
+    () => filterStatsByRange(scopedHistory, range, { weekIndex, selectedMonth, customFrom, customTo }),
+    [scopedHistory, range, customFrom, customTo, weekIndex, selectedMonth],
+  );
 
   // Previous period for trend comparison
   const prevFiltered = useMemo(() => {
@@ -460,36 +458,39 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
       cutoffEnd = Date.now() - days * 86400000;
       cutoffStart = cutoffEnd - days * 86400000;
     }
-    let result = sessionHistory.filter(r => r.timestamp >= cutoffStart && r.timestamp < cutoffEnd);
-    if (subjectFilter !== 'all') result = result.filter(r => r.subject === subjectFilter);
-    if (diffFilter !== 'all') result = result.filter(r => r.quizData?.some(q => (q.difficulty || 'medium') === diffFilter));
-    return result;
-  }, [sessionHistory, range, filtered, subjectFilter, diffFilter, weekIndex, selectedMonth]);
+    return scopedHistory.filter(r => {
+      const ts = normalizeTimestampMs(r.timestamp);
+      return ts >= cutoffStart && ts < cutoffEnd;
+    });
+  }, [scopedHistory, range, filtered.length, weekIndex, selectedMonth]);
 
   // Streak counts ALL quiz attempts (main + practice) — any daily attempt keeps the streak alive
-  const streak = useMemo(() => calculateStreak(history.map(r => r.timestamp)), [history]);
-  const avgScore = useMemo(() => filtered.length > 0 ? Math.round(filtered.reduce((a, r) => a + r.percentage, 0) / filtered.length) : 0, [filtered]);
-  const prevAvgScore = useMemo(() => prevFiltered.length > 0 ? Math.round(prevFiltered.reduce((a, r) => a + r.percentage, 0) / prevFiltered.length) : 0, [prevFiltered]);
-  const bestScore = useMemo(() => filtered.reduce((a, r) => Math.max(a, r.percentage), 0), [filtered]);
-  const totalTime = useMemo(() => filtered.reduce((a, r) => a + r.timeTaken, 0), [filtered]);
-  const totCorrect = useMemo(() => filtered.reduce((a, r) => a + r.correct, 0), [filtered]);
-  const totWrong = useMemo(() => filtered.reduce((a, r) => a + r.wrong, 0), [filtered]);
-  const totSkipped = useMemo(() => filtered.reduce((a, r) => a + r.skipped, 0), [filtered]);
+  const streak = useMemo(() => calculateStreak(history.map(r => normalizeTimestampMs(r.timestamp)).filter(Boolean)), [history]);
+  const avgScore = useMemo(() => filtered.length > 0 ? Math.round(filtered.reduce((a, r) => a + (Number(r.percentage) || 0), 0) / filtered.length) : 0, [filtered]);
+  const prevAvgScore = useMemo(() => prevFiltered.length > 0 ? Math.round(prevFiltered.reduce((a, r) => a + (Number(r.percentage) || 0), 0) / prevFiltered.length) : 0, [prevFiltered]);
+  const bestScore = useMemo(() => filtered.reduce((a, r) => Math.max(a, Number(r.percentage) || 0), 0), [filtered]);
+  const totalTime = useMemo(() => filtered.reduce((a, r) => a + safeTimeTaken(r), 0), [filtered]);
+  const totCorrect = useMemo(() => filtered.reduce((a, r) => a + (Number(r.correct) || 0), 0), [filtered]);
+  const totWrong = useMemo(() => filtered.reduce((a, r) => a + (Number(r.wrong) || 0), 0), [filtered]);
+  const totSkipped = useMemo(() => filtered.reduce((a, r) => a + (Number(r.skipped) || 0), 0), [filtered]);
   const accuracy = (totCorrect + totWrong) > 0 ? Math.round((totCorrect / (totCorrect + totWrong)) * 100) : 0;
 
   const chartData = useMemo(() =>
     filtered.slice(0, 20).reverse().map((r, i) => ({
       name: r.quizTitle ? r.quizTitle.slice(0, 10) : `#${i + 1}`,
-      Score: r.percentage,
-      Accuracy: r.accuracy,
+      Score: Number(r.percentage) || 0,
+      Accuracy: safeAccuracy(r),
     })), [filtered]);
 
   const byDiff = useMemo(() => {
     const acc = { easy: { c: 0, t: 0 }, medium: { c: 0, t: 0 }, hard: { c: 0, t: 0 } };
-    filtered.filter(r => r.quizData?.length > 0).forEach(r => {
+    filtered.filter(r => Array.isArray(r.quizData) && r.quizData.length > 0).forEach(r => {
       r.quizData.forEach((q, i) => {
         const d = (q.difficulty || 'medium') as 'easy' | 'medium' | 'hard';
-        if (acc[d]) { acc[d].t++; if (r.userAnswers[i] === q.correctAnswer) acc[d].c++; }
+        if (acc[d]) {
+          acc[d].t++;
+          if (isAnswerCorrect(q, r.userAnswers?.[i] ?? null)) acc[d].c++;
+        }
       });
     });
     return acc;
@@ -720,7 +721,7 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
 
       {statsViewMode === 'daily' ? (
         <DailyQuizLog
-          history={filtered}
+          history={scopedHistory}
           selectedDate={dailyDate}
           onDateChange={setDailyDate}
           onOpenCalendar={() => {
@@ -735,6 +736,32 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
         />
       ) : (
         <>
+          {filtered.length === 0 && scopedHistory.length > 0 && range !== 'all' && (
+            <div className="glass-card p-3.5 flex items-center justify-between gap-2 flex-wrap border-amber-500/25 bg-amber-500/[0.06] animate-fade-in">
+              <div className="text-xs font-bold text-foreground/80">
+                0 quizzes in <span className="text-primary font-black">{RANGE_LABELS[range]}</span>
+                <span className="text-foreground/45 font-semibold"> · {scopedHistory.length} recorded</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {range !== 'month' && (
+                  <button
+                    type="button"
+                    onClick={() => setRange('month')}
+                    className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-primary/12 text-primary border border-primary/25 hover:bg-primary/20 transition-colors"
+                  >
+                    This Month
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRange('all')}
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-primary text-primary-foreground shadow-sm transition-all active:scale-95"
+                >
+                  All Time ({scopedHistory.length})
+                </button>
+              </div>
+            </div>
+          )}
 
       {/* ── Hero Summary Card (polished) ── */}
       <div className="glass-card p-5 relative overflow-hidden">
@@ -817,7 +844,7 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
           <SectionHeader icon="📊" title="Performance Overview" />
 
           {/* RJ Study Tracker Daily Hub (Time-of-day rhythm + window selector) */}
-          <DailyQuizHubCard history={sessionHistory} />
+          <DailyQuizHubCard history={scopedHistory} />
 
           {/* Gradient Stat Cards */}
           <div className="grid grid-cols-2 gap-3">
@@ -881,7 +908,12 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
                   const next = !calendarSync;
                   setCalendarSync(next);
                   localStorage.setItem('nursetrack-calendar-sync', String(next));
-                  if (!next) setCalendarViewDate(undefined);
+                  if (!next) {
+                    setCalendarViewDate(undefined);
+                  } else {
+                    const b = resolveStatsRangeBounds(range, { weekIndex, selectedMonth, customFrom, customTo });
+                    if (b && b.from > 0) setCalendarViewDate(new Date(b.from));
+                  }
                 }}
                 className={`flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 ${
                   calendarSync
@@ -894,11 +926,13 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
               </button>
             </div>
             <StudyCalendar
-              history={filtered}
+              history={scopedHistory}
               externalViewDate={calendarViewDate}
               synced={calendarSync}
+              syncedRange={syncedRange}
               subjectCountLabel={subjectFilter === 'all' ? `${subjectOptions.length}/${Math.max(subjectOptions.length, 1)} subjects` : subjectFilter}
               onOpenDailyDate={(d) => { setDailyDate(d); setStatsViewMode('daily'); }}
+              onViewResult={onViewResult}
             />
           </div>
 
@@ -913,6 +947,8 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
             filtered={filtered}
             prevFiltered={prevFiltered}
             range={range}
+            weekIndex={weekIndex}
+            selectedMonth={selectedMonth}
             customFrom={customFrom}
             customTo={customTo}
             open={analyticsOpen}
@@ -1148,13 +1184,13 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
 function QuestionTypePills({ history }: { history: QuizResult[] }) {
   const types = useMemo(() => {
     const map = new Map<string, { total: number; correct: number; hard: number; medium: number; easy: number }>();
-    history.filter(r => r.quizData?.length > 0).forEach(r => {
+    history.filter(r => Array.isArray(r.quizData) && r.quizData.length > 0).forEach(r => {
       r.quizData.forEach((q, i) => {
         const t = q.questionType;
         if (!t) return;
         const prev = map.get(t) || { total: 0, correct: 0, hard: 0, medium: 0, easy: 0 };
         prev.total++;
-        if (r.userAnswers[i] === q.correctAnswer) prev.correct++;
+        if (isAnswerCorrect(q, r.userAnswers?.[i] ?? null)) prev.correct++;
         if (q.difficulty === 'hard') prev.hard++;
         else if (q.difficulty === 'easy') prev.easy++;
         else prev.medium++;
@@ -1222,8 +1258,8 @@ function QuestionTypePills({ history }: { history: QuizResult[] }) {
   );
 }
 
-function AnalyticsReportSection({ filtered, prevFiltered, range, customFrom = '', customTo = '', open, onToggle }: {
-  filtered: QuizResult[]; prevFiltered: QuizResult[]; range: string; customFrom?: string; customTo?: string; open: boolean; onToggle: () => void;
+function AnalyticsReportSection({ filtered, prevFiltered, range, weekIndex = 0, selectedMonth = '', customFrom = '', customTo = '', open, onToggle }: {
+  filtered: QuizResult[]; prevFiltered: QuizResult[]; range: string; weekIndex?: number; selectedMonth?: string; customFrom?: string; customTo?: string; open: boolean; onToggle: () => void;
 }) {
   // Compute the date range label for display
   const dateRangeLabel = useMemo(() => {
@@ -1231,14 +1267,18 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, customFrom = ''
     const now = new Date();
     if (range === 'today') return fmt(now);
     if (range === 'week') {
-      const end = new Date(now);
-      const start = new Date(now);
-      start.setDate(start.getDate() - 6);
+      const dow = now.getDay();
+      const diff = dow === 0 ? 6 : dow - 1;
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff - weekIndex * 7);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
       return `${fmt(start)} – ${fmt(end)}, ${end.getFullYear()}`;
     }
     if (range === 'month') {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      const [my, mm] = selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)
+        ? selectedMonth.split('-').map(Number)
+        : [now.getFullYear(), now.getMonth() + 1];
+      const start = new Date(my, mm - 1, 1);
+      const end = new Date(my, mm, 0);
       return `${fmt(start)} – ${fmt(end)}, ${end.getFullYear()}`;
     }
     if (range === 'custom' && customFrom && customTo) {
@@ -1247,7 +1287,7 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, customFrom = ''
       return `${fmt(s)} – ${fmt(e)}, ${e.getFullYear()}`;
     }
     return '';
-  }, [range, customFrom, customTo]);
+  }, [range, weekIndex, selectedMonth, customFrom, customTo]);
 
   const chartData = useMemo(() => {
     if (filtered.length === 0) return [];
@@ -1260,20 +1300,20 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, customFrom = ''
         const h = d.getHours();
         return { key: `h${h}`, label: `${h}:00`, sortKey: h };
       }
-      // For week/month/custom, bucket by date string
+      // For week/month/custom, bucket by local date string
       if (range === 'week' || range === 'month' || range === 'custom') {
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+        const dateKey = getLocalDateKey(d);
         const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
         const label = `${d.getDate()} ${monthNames[d.getMonth()]}`;
         return { key: dateKey, label, sortKey: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() };
       }
-      // 'all' — weekly bucketing
+      // 'all' — weekly bucketing using local timezone key
       const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
       const weekStart = new Date(d);
       const dow = weekStart.getDay();
       weekStart.setDate(weekStart.getDate() - (dow === 0 ? 6 : dow - 1));
       const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 6);
-      const key = weekStart.toISOString().slice(0, 10);
+      const key = getLocalDateKey(weekStart);
       const sameMonth = weekStart.getMonth() === weekEnd.getMonth();
       const rangeLabel = sameMonth
         ? `${weekStart.getDate()}–${weekEnd.getDate()} ${monthNames[weekStart.getMonth()]}`
@@ -1282,11 +1322,13 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, customFrom = ''
     };
 
     filtered.forEach(r => {
-      const { key, label, sortKey } = getBucketKey(r.timestamp);
-      const prev = bucketMap.get(key) || { label, quizzes: 0, hours: 0, questions: 0, ts: r.timestamp, sortKey };
+      const ts = normalizeTimestampMs(r.timestamp);
+      if (!ts) return;
+      const { key, label, sortKey } = getBucketKey(ts);
+      const prev = bucketMap.get(key) || { label, quizzes: 0, hours: 0, questions: 0, ts, sortKey };
       prev.quizzes++;
-      prev.hours = Math.round((prev.hours * 10 + (r.timeTaken / 3600) * 10)) / 10;
-      prev.questions += r.totalQuestions;
+      prev.hours = Math.round((prev.hours * 10 + (safeTimeTaken(r) / 3600) * 10)) / 10;
+      prev.questions += Number(r.totalQuestions) || 0;
       bucketMap.set(key, prev);
     });
 
@@ -1298,21 +1340,27 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, customFrom = ''
       }
     } else if (range === 'week') {
       const now = new Date();
+      const dow = now.getDay();
+      const diff = dow === 0 ? 6 : dow - 1;
+      const wkStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff - weekIndex * 7);
       const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(wkStart.getFullYear(), wkStart.getMonth(), wkStart.getDate() + i);
+        const dateKey = getLocalDateKey(d);
         if (!bucketMap.has(dateKey)) {
           bucketMap.set(dateKey, { label: `${d.getDate()} ${mNames[d.getMonth()]}`, quizzes: 0, hours: 0, questions: 0, ts: 0, sortKey: d.getTime() });
         }
       }
     } else if (range === 'month') {
       const now = new Date();
+      const [my, mm] = selectedMonth && /^\d{4}-\d{2}$/.test(selectedMonth)
+        ? selectedMonth.split('-').map(Number)
+        : [now.getFullYear(), now.getMonth() + 1];
       const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const daysInMonth = new Date(my, mm, 0).getDate();
       for (let day = 1; day <= daysInMonth; day++) {
-        const d = new Date(now.getFullYear(), now.getMonth(), day);
-        const dateKey = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+        const d = new Date(my, mm - 1, day);
+        const dateKey = getLocalDateKey(d);
         if (!bucketMap.has(dateKey)) {
           bucketMap.set(dateKey, { label: `${day} ${mNames[d.getMonth()]}`, quizzes: 0, hours: 0, questions: 0, ts: 0, sortKey: d.getTime() });
         }

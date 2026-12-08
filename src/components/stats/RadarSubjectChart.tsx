@@ -46,19 +46,19 @@ export default function RadarSubjectChart({ history }: Props) {
               <stop offset="100%" stopColor="#6366F1" stopOpacity={0.1} />
             </radialGradient>
           </defs>
-          <PolarGrid stroke="rgba(255,255,255,0.07)" />
-          <PolarAngleAxis dataKey="subject" tick={{ fontSize: 9, fill: 'rgba(255,255,255,0.5)', fontWeight: 600 }} />
+          <PolarGrid stroke="hsl(var(--border))" />
+          <PolarAngleAxis dataKey="subject" tick={{ fontSize: 9, fill: 'hsl(var(--foreground) / 0.65)', fontWeight: 600 }} />
           <Radar name="Avg Score" dataKey="avg" stroke="#6366F1" fill="url(#radarFill)" strokeWidth={2}
             dot={{ r: 3, fill: '#6366F1', strokeWidth: 0 }} />
           <Tooltip
             formatter={(v: any) => [`${v}%`, 'Avg Score']}
-            contentStyle={{ background: '#12152a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, fontSize: 11, color: '#fff' }}
+            contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, fontSize: 11, color: 'hsl(var(--foreground))' }}
           />
         </RadarChart>
       </ResponsiveContainer>
 
       {/* Insights */}
-      <div className="grid grid-cols-2 gap-2 mt-2 pt-3 border-t border-white/5">
+      <div className="grid grid-cols-2 gap-2 mt-2 pt-3 border-t border-border">
         {topSubject && (
           <div className="bg-emerald-500/10 rounded-xl p-2.5 border border-emerald-500/15">
             <p className="text-[8px] text-emerald-400/60 uppercase font-bold tracking-widest mb-1">Strongest</p>

@@ -6,7 +6,8 @@ import {
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
 import { fmtDuration, formatTime } from '../../utils/scoring';
-import { isSameLocalDay } from '../../utils/dateFormat';
+import { formatDateDMY, isSameLocalDay } from '../../utils/dateFormat';
+import { normalizeTimestampMs, safeTimeTaken } from '../../utils/statsHelpers';
 
 interface Props {
   history: QuizResult[];
@@ -93,18 +94,26 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
 
   const dayQuizzes = useMemo(
     () => history
-      .filter(r => isSameLocalDay(r.timestamp, selectedDate))
-      .sort((a, b) => b.timestamp - a.timestamp),
+      .filter(r => {
+        const ts = normalizeTimestampMs(r.timestamp);
+        return ts > 0 && isSameLocalDay(ts, selectedDate);
+      })
+      .sort((a, b) => normalizeTimestampMs(b.timestamp) - normalizeTimestampMs(a.timestamp)),
     [history, selectedDate],
   );
 
-  const dayTotalSec = useMemo(() => dayQuizzes.reduce((s, r) => s + r.timeTaken, 0), [dayQuizzes]);
-  const dayTotalQs = useMemo(() => dayQuizzes.reduce((s, r) => s + r.totalQuestions, 0), [dayQuizzes]);
+  const latestQuizDate = useMemo(() => {
+    const valid = history.map(r => normalizeTimestampMs(r.timestamp)).filter(t => t > 0);
+    return valid.length > 0 ? new Date(Math.max(...valid)) : null;
+  }, [history]);
+
+  const dayTotalSec = useMemo(() => dayQuizzes.reduce((s, r) => s + safeTimeTaken(r), 0), [dayQuizzes]);
+  const dayTotalQs = useMemo(() => dayQuizzes.reduce((s, r) => s + (Number(r.totalQuestions) || 0), 0), [dayQuizzes]);
   const dayAvgPct = useMemo(
-    () => (dayQuizzes.length ? Math.round(dayQuizzes.reduce((s, r) => s + r.percentage, 0) / dayQuizzes.length) : 0),
+    () => (dayQuizzes.length ? Math.round(dayQuizzes.reduce((s, r) => s + (Number(r.percentage) || 0), 0) / dayQuizzes.length) : 0),
     [dayQuizzes],
   );
-  const dayTotalCorrect = useMemo(() => dayQuizzes.reduce((s, r) => s + r.correct, 0), [dayQuizzes]);
+  const dayTotalCorrect = useMemo(() => dayQuizzes.reduce((s, r) => s + (Number(r.correct) || 0), 0), [dayQuizzes]);
 
   const highQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage >= 75), [dayQuizzes]);
   const reviewQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage < 75), [dayQuizzes]);
@@ -136,9 +145,9 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
       { key: 'night', label: 'Night', icon: '🌙', sec: 0, count: 0 },
     ];
     dayQuizzes.forEach(r => {
-      const h = new Date(r.timestamp).getHours();
+      const h = new Date(normalizeTimestampMs(r.timestamp)).getHours();
       const idx = h >= 6 && h < 12 ? 0 : h >= 12 && h < 17 ? 1 : h >= 17 && h < 21 ? 2 : 3;
-      slots[idx].sec += r.timeTaken;
+      slots[idx].sec += safeTimeTaken(r);
       slots[idx].count += 1;
     });
     return slots.map(s => ({
@@ -284,11 +293,20 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
         </div>
 
         {visibleQuizzes.length === 0 ? (
-          <div className="py-6 text-center rounded-2xl bg-foreground/[0.02] border border-border/50">
-            <span className="text-2xl block mb-1.5">📭</span>
+          <div className="py-6 px-3 text-center rounded-2xl bg-foreground/[0.02] border border-border/50 space-y-2.5">
+            <span className="text-2xl block">📭</span>
             <p className="text-xs font-bold text-foreground/45">
               {dayQuizzes.length === 0 ? 'No quiz sessions recorded on this date' : 'No attempts match this filter'}
             </p>
+            {dayQuizzes.length === 0 && latestQuizDate && (
+              <button
+                type="button"
+                onClick={() => onDateChange(latestQuizDate)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/12 text-primary border border-primary/25 text-[11px] font-bold hover:bg-primary/20 transition-colors"
+              >
+                Jump to latest ({formatDateDMY(latestQuizDate)}) →
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-3.5">
@@ -321,9 +339,9 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
                           <div className="flex items-center gap-2 mt-0.5 text-[10px] font-semibold text-foreground/45">
                             <span>{r.correct}/{r.totalQuestions} correct</span>
                             <span>·</span>
-                            <span>⏱ {formatTime(r.timeTaken)}</span>
+                            <span>⏱ {formatTime(safeTimeTaken(r))}</span>
                             <span>·</span>
-                            <span>{formatClockTime(r.timestamp)}</span>
+                            <span>{formatClockTime(normalizeTimestampMs(r.timestamp))}</span>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 flex-shrink-0">

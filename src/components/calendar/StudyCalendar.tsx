@@ -2,15 +2,23 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, X, Flame, Save, CalendarRange, Calendar, Link2, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
-import { formatTime, calculateStreak } from '../../utils/scoring';
+import { formatTime } from '../../utils/scoring';
+import {
+  computeMonthCalendarMetrics,
+  normalizeTimestampMs,
+  safeAccuracy,
+  safeTimeTaken,
+} from '../../utils/statsHelpers';
 
 interface DayEntry { date: Date; key: string; quizzes: QuizResult[]; avgAcc: number; isStreakDay: boolean; totalTime: number; mood?: string; note?: string; }
 interface Props {
   history: QuizResult[];
   externalViewDate?: Date;
   synced?: boolean;
+  syncedRange?: { from: number; to: number; label: string } | null;
   subjectCountLabel?: string;
   onOpenDailyDate?: (date: Date) => void;
+  onViewResult?: (r: QuizResult) => void;
 }
 
 const DAYS   = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -38,6 +46,7 @@ function accBadge(acc: number) {
 }
 
 function fmtHours(secs: number) {
+  if (!Number.isFinite(secs) || secs <= 0) return '0m';
   if (secs < 60) return '<1m';
   const h = Math.floor(secs / 3600);
   const m = Math.floor((secs % 3600) / 60);
@@ -104,7 +113,7 @@ function MoodSelector({ value, onChange }: { value?: string; onChange: (m: strin
   );
 }
 
-export default function StudyCalendar({ history, externalViewDate, synced = true, subjectCountLabel, onOpenDailyDate }: Props) {
+export default function StudyCalendar({ history, externalViewDate, synced = false, syncedRange = null, subjectCountLabel, onOpenDailyDate, onViewResult }: Props) {
   const [viewDate, setViewDate] = useState(() => new Date());
 
   // Sync with external view date (from analytics filter sync)
@@ -203,17 +212,26 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
     return `${MONTHS_SHORT[s.getMonth()]} ${s.getDate()}–${s.getMonth() === e.getMonth() ? '' : MONTHS_SHORT[e.getMonth()] + ' '}${e.getDate()}`;
   }, [activeFilter]);
 
+  const effectiveRange = useMemo(() => {
+    if (filterRange) return { ...filterRange, label: filterBadgeLabel, isManual: true };
+    if (synced && syncedRange) return { ...syncedRange, isManual: false };
+    return null;
+  }, [filterRange, filterBadgeLabel, synced, syncedRange]);
+
   const filterStats = useMemo(() => {
-    if (!filterRange) return null;
-    const inRange = history.filter(r => r.timestamp >= filterRange.from && r.timestamp <= filterRange.to);
+    if (!effectiveRange) return null;
+    const inRange = history.filter(r => {
+      const ts = normalizeTimestampMs(r.timestamp);
+      return ts > 0 && ts >= effectiveRange.from && ts <= effectiveRange.to;
+    });
     if (inRange.length === 0) return { quizzes: 0, hours: 0, avgAcc: 0, best: 0 };
     return {
       quizzes: inRange.length,
-      hours: inRange.reduce((s, r) => s + r.timeTaken, 0) / 3600,
-      avgAcc: Math.round(inRange.reduce((s, r) => s + r.accuracy, 0) / inRange.length),
-      best: Math.max(...inRange.map(r => r.percentage)),
+      hours: inRange.reduce((s, r) => s + safeTimeTaken(r), 0) / 3600,
+      avgAcc: Math.round(inRange.reduce((s, r) => s + safeAccuracy(r), 0) / inRange.length),
+      best: Math.max(...inRange.map(r => Number(r.percentage) || 0)),
     };
-  }, [history, filterRange]);
+  }, [history, effectiveRange]);
 
   // Helper: is a date within the SELECTING range (live preview while picking)
   const isInSelectingRange = useCallback((date: Date) => {
@@ -231,7 +249,9 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
   const quizByDate = useMemo(() => {
     const map = new Map<string, QuizResult[]>();
     history.forEach(r => {
-      const k = new Date(r.timestamp).toDateString();
+      const ts = normalizeTimestampMs(r.timestamp);
+      if (ts <= 0) return;
+      const k = new Date(ts).toDateString();
       if (!map.has(k)) map.set(k, []);
       map.get(k)!.push(r);
     });
@@ -241,43 +261,28 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
   const streakDays = useMemo(() => {
     const set = new Set<string>();
     const toKey = (d: Date) => d.toDateString();
-    const daySet = new Set(history.map(r => toKey(new Date(r.timestamp))));
+    const daySet = new Set(Array.from(quizByDate.keys()));
     const check = new Date();
     if (!daySet.has(toKey(check))) check.setDate(check.getDate() - 1);
     while (daySet.has(toKey(check))) { set.add(toKey(check)); check.setDate(check.getDate() - 1); }
     return set;
-  }, [history]);
+  }, [quizByDate]);
 
-  const streak = useMemo(() => calculateStreak(history.map(r => r.timestamp)), [history]);
-
-  const bestStreak = useMemo(() => {
-    const uniq = Array.from(new Set(history.map(r => {
-      const d = new Date(r.timestamp);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    }))).sort();
-    let best = 0;
-    let cur = 0;
-    let prevTime: number | null = null;
-    for (const ds of uniq) {
-      const t = new Date(ds + 'T00:00:00').getTime();
-      if (prevTime !== null && Math.round((t - prevTime) / 86400000) === 1) cur++;
-      else cur = 1;
-      if (cur > best) best = cur;
-      prevTime = t;
-    }
-    return best;
-  }, [history]);
-
-  const weeklyConsistencyPct = useMemo(() => {
-    const daySet = new Set(history.map(r => new Date(r.timestamp).toDateString()));
-    let hit = 0;
-    const d = new Date();
-    for (let i = 0; i < 7; i++) {
-      if (daySet.has(d.toDateString())) hit++;
-      d.setDate(d.getDate() - 1);
-    }
-    return Math.round((hit / 7) * 100);
-  }, [history]);
+  const metrics = useMemo(
+    () => computeMonthCalendarMetrics(history, viewDate.getFullYear(), viewDate.getMonth()),
+    [history, viewDate],
+  );
+  const {
+    streak,
+    bestStreak,
+    weeklyConsistencyPct,
+    monthQuizzes: monthTotal,
+    monthSeconds: monthHours,
+    monthActiveDays,
+    monthElapsedDays,
+    avgDailySeconds: monthAvgDailySec,
+    bestDay: monthBestDay,
+  } = metrics;
 
   const moodMap = useMemo(() => {
     const map = new Map<string, { mood?: string; note?: string }>();
@@ -303,9 +308,9 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
       const date = new Date(year, month, d);
       const key = date.toDateString();
       const quizzes = quizByDate.get(key) || [];
-      const avgAcc = quizzes.length ? Math.round(quizzes.reduce((s, r) => s + r.accuracy, 0) / quizzes.length) : 0;
+      const avgAcc = quizzes.length ? Math.round(quizzes.reduce((s, r) => s + safeAccuracy(r), 0) / quizzes.length) : 0;
       const isStreakDay = streakDays.has(key);
-      const totalTime = quizzes.reduce((s, r) => s + r.timeTaken, 0);
+      const totalTime = quizzes.reduce((s, r) => s + safeTimeTaken(r), 0);
       const md = moodMap.get(key);
       result.push({ date, key, quizzes, avgAcc, isStreakDay, totalTime, mood: md?.mood, note: md?.note });
     }
@@ -315,36 +320,9 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
   const selectedQuizzes = useMemo(() => selectedKey ? (quizByDate.get(selectedKey) || []) : [], [selectedKey, quizByDate]);
   const today = new Date().toDateString();
   const totalDaysWithQuizzes = useMemo(() => quizByDate.size, [quizByDate]);
-  const monthQuizzes = calendarDays.filter(d => d && d.quizzes.length > 0) as DayEntry[];
-  const monthTotal = monthQuizzes.reduce((s, d) => s + d.quizzes.length, 0);
-  const monthHours = monthQuizzes.reduce((s, d) => s + d.totalTime, 0);
 
   const jumpToToday = () => setViewDate(new Date());
   const isCurrentMonth = viewDate.getMonth() === new Date().getMonth() && viewDate.getFullYear() === new Date().getFullYear();
-
-  const monthActiveDays = monthQuizzes.length;
-  const monthElapsedDays = useMemo(() => {
-    const now = new Date();
-    const totalMonthDays = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 0).getDate();
-    if (viewDate.getFullYear() === now.getFullYear() && viewDate.getMonth() === now.getMonth()) {
-      return now.getDate();
-    }
-    return totalMonthDays;
-  }, [viewDate]);
-
-  const monthAvgDailySec = monthActiveDays > 0 ? Math.round(monthHours / monthActiveDays) : 0;
-
-  const monthBestDay = useMemo(() => {
-    if (monthQuizzes.length === 0) return null;
-    const best = [...monthQuizzes].sort((a, b) => (b.totalTime - a.totalTime) || (b.quizzes.length - a.quizzes.length))[0];
-    const dd = String(best.date.getDate()).padStart(2, '0');
-    const mm = String(best.date.getMonth() + 1).padStart(2, '0');
-    return {
-      timeSec: best.totalTime,
-      quizzes: best.quizzes.length,
-      label: `${dd}/${mm}`,
-    };
-  }, [monthQuizzes]);
 
   const handleSelectDay = useCallback((key: string, isSelected: boolean) => {
     if (isSelected) { setSelectedKey(null); return; }
@@ -530,11 +508,13 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
           </div>
         )}
 
-        {/* Filter summary strip (when applied & filter mode is OFF) */}
-        {activeFilter && !filterMode && (
+        {/* Filter summary strip (when manual filter or Analytics Sync range is active) */}
+        {effectiveRange && !filterMode && (
           <div className="mb-3 flex items-center gap-2 flex-wrap px-2.5 py-2 rounded-xl bg-primary/8 border border-primary/20 animate-fade-in">
             <CalendarRange className="w-3 h-3 text-primary/60 flex-shrink-0" />
-            <span className="text-[10px] font-black text-primary/80">{filterBadgeLabel}</span>
+            <span className="text-[10px] font-black text-primary/80">
+              {effectiveRange.isManual ? effectiveRange.label : `Synced: ${effectiveRange.label}`}
+            </span>
             {filterStats && (
               <>
                 <span className="text-foreground/15">|</span>
@@ -544,9 +524,11 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
                 <span className="text-[10px] text-foreground/50 font-bold">🏆 {filterStats.best}%</span>
               </>
             )}
-            <button onClick={clearFilter} className="ml-auto text-[9px] font-bold text-destructive/60 hover:text-destructive transition-colors flex items-center gap-0.5">
-              <X className="w-3 h-3" /> Clear
-            </button>
+            {effectiveRange.isManual && (
+              <button onClick={clearFilter} className="ml-auto text-[9px] font-bold text-destructive/60 hover:text-destructive transition-colors flex items-center gap-0.5">
+                <X className="w-3 h-3" /> Clear
+              </button>
+            )}
           </div>
         )}
 
@@ -569,7 +551,8 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
                 const isSelected = selectedKey === day.key;
                 const hasQ = day.quizzes.length > 0;
                 const hasMood = !!day.mood;
-                const isDimmed = filterRange && !filterMode ? (day.date.getTime() < filterRange.from || day.date.getTime() > filterRange.to) : false;
+                const dayEndMs = new Date(day.date.getFullYear(), day.date.getMonth(), day.date.getDate(), 23, 59, 59, 999).getTime();
+                const isDimmed = effectiveRange && !filterMode ? (dayEndMs < effectiveRange.from || day.date.getTime() > effectiveRange.to) : false;
 
                 // Filter mode: highlight selecting range on main cells
                 const inPickRange = filterMode && isInSelectingRange(day.date);
@@ -590,7 +573,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
                     disabled={filterMode && isFuture}
                     className={`aspect-square flex flex-col items-center justify-center rounded-xl border text-xs transition-all relative overflow-hidden
                       ${filterMode && isFuture ? 'opacity-20 cursor-not-allowed' : ''}
-                      ${isDimmed ? 'opacity-25' : ''}
+                      ${isDimmed ? 'opacity-45' : ''}
                       ${/* Filter mode range highlighting */''}
                       ${isPickStart || isPickEnd ? 'bg-primary text-primary-foreground ring-2 ring-primary/50 shadow-lg shadow-primary/20 z-10 border-primary' : ''}
                       ${inPickRange && !isPickStart && !isPickEnd ? 'bg-primary/20 border-primary/30' : ''}
@@ -631,7 +614,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
                           </div>
                         ) : null}
                         {hasQ && (
-                          <span className="text-[6px] font-bold text-current/60 leading-none mt-0.5 whitespace-nowrap">
+                          <span className="text-[6px] font-bold opacity-75 leading-none mt-0.5 whitespace-nowrap">
                             {day.quizzes.length}q·{fmtHours(day.totalTime)}
                           </span>
                         )}
@@ -664,12 +647,12 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
 
         {/* 4 Bottom Calendar Summary Tiles (matching RJ Study Tracker) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
-          {activeFilter && filterStats ? (
+          {effectiveRange && filterStats ? (
             <>
               <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
                 <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">⏱ Range Time</div>
                 <div className="text-sm font-black text-foreground mt-0.5">{fmtHours(Math.round(filterStats.hours * 3600))}</div>
-                <div className="text-[10px] text-foreground/45">{filterBadgeLabel}</div>
+                <div className="text-[10px] text-foreground/45">{effectiveRange.label}</div>
               </div>
               <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
                 <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">✓ Quizzes</div>
@@ -777,7 +760,12 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
               </div>
               <div className="space-y-2 max-h-48 overflow-y-auto thin-scrollbar">
                 {selectedQuizzes.map((r, i) => (
-                  <div key={i} className="bg-foreground/5 rounded-xl p-3 border border-border">
+                  <button
+                    key={r.id || `${r.timestamp}-${i}`}
+                    type="button"
+                    onClick={() => onViewResult?.(r)}
+                    className="w-full text-left bg-foreground/5 hover:bg-foreground/10 rounded-xl p-3 border border-border transition-colors"
+                  >
                     <div className="flex justify-between items-start gap-2 mb-1">
                       <span className="text-xs font-bold text-foreground line-clamp-1">
                         {r.quizTitle || r.quizData?.[0]?.question?.slice(0, 45) || 'Quiz'}
@@ -791,9 +779,9 @@ export default function StudyCalendar({ history, externalViewDate, synced = true
                       <span className="text-red-500 font-bold">✗{r.wrong}</span>
                       <span className="text-amber-500 font-bold">⏭{r.skipped}</span>
                       {r.subject && <span className="text-primary">🏷 {r.subject}</span>}
-                      <span className="text-foreground/30 ml-auto">{formatTime(r.timeTaken)}</span>
+                      <span className="text-foreground/40 ml-auto">{formatTime(safeTimeTaken(r))}</span>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </>

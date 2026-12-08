@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { QuizResult } from '../../types/quiz';
+import { normalizeTimestampMs } from '../../utils/statsHelpers';
 
 interface Props { history: QuizResult[]; }
 
@@ -13,7 +14,9 @@ export default function TimeOfDayChart({ history }: Props) {
     const counts = new Array(24).fill(0);
     const periodArr = [0, 0, 0, 0];
     history.forEach(r => {
-      const h = new Date(r.timestamp).getHours();
+      const ts = normalizeTimestampMs(r.timestamp);
+      if (!ts) return;
+      const h = new Date(ts).getHours();
       counts[h]++;
       periodArr[getPeriod(h)]++;
     });
@@ -59,19 +62,19 @@ export default function TimeOfDayChart({ history }: Props) {
       {/* Period breakdown pills */}
       <div className="grid grid-cols-4 gap-1.5 mb-3">
         {PERIOD_LABELS.map((label, i) => (
-          <div key={i} className="text-center rounded-xl p-2 border border-white/5 bg-white/3">
+          <div key={i} className="text-center rounded-xl p-2 border border-border bg-foreground/[0.03]">
             <div className="text-sm font-black" style={{ color: PERIOD_COLORS[i] }}>{periodCounts[i]}</div>
-            <div className="text-[7px] text-foreground/30 mt-0.5">{label}</div>
+            <div className="text-[7px] text-foreground/50 mt-0.5">{label}</div>
           </div>
         ))}
       </div>
 
       <ResponsiveContainer width="100%" height={80}>
         <BarChart data={chartData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-          <XAxis dataKey="hour" tick={{ fontSize: 7, fill: 'rgba(255,255,255,0.25)' }} tickLine={false} axisLine={false} interval={3} />
+          <XAxis dataKey="hour" tick={{ fontSize: 7, fill: 'hsl(var(--foreground) / 0.45)' }} tickLine={false} axisLine={false} interval={3} />
           <Tooltip
             formatter={(v: any) => [v, 'Quizzes']}
-            contentStyle={{ background: '#12152a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 10 }}
+            contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 8, fontSize: 10, color: 'hsl(var(--foreground))' }}
           />
           <Bar dataKey="count" radius={[3, 3, 0, 0]}>
             {chartData.map((entry, i) => (

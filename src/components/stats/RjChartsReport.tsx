@@ -8,6 +8,7 @@ import {
 import { QuizResult } from '../../types/quiz';
 import { fmtDuration, formatTime } from '../../utils/scoring';
 import { formatDateDMY, parseLocalDateInput, parseLocalDateInputEnd } from '../../utils/dateFormat';
+import { getLocalDateKey, normalizeTimestampMs, safeAccuracy, safeTimeTaken } from '../../utils/statsHelpers';
 
 type HubWindow = 'month' | '7d' | '15d' | '30d' | 'all' | 'custom';
 
@@ -40,24 +41,27 @@ export function DailyQuizHubCard({ history }: { history: QuizResult[] }) {
     if (win === 'all') return history;
     if (win === 'month') {
       const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
-      return history.filter(r => r.timestamp >= start);
+      return history.filter(r => normalizeTimestampMs(r.timestamp) >= start);
     }
     if (win === 'custom') {
       const from = fromDate ? parseLocalDateInput(fromDate) : 0;
       const to = toDate ? parseLocalDateInputEnd(toDate) : Infinity;
-      return history.filter(r => r.timestamp >= from && r.timestamp <= to);
+      return history.filter(r => {
+        const ts = normalizeTimestampMs(r.timestamp);
+        return ts > 0 && ts >= from && ts <= to;
+      });
     }
     const days = win === '7d' ? 7 : win === '15d' ? 15 : 30;
     const start = now.getTime() - days * 86400000;
-    return history.filter(r => r.timestamp >= start);
+    return history.filter(r => normalizeTimestampMs(r.timestamp) >= start);
   }, [history, win, fromDate, toDate]);
 
   const stats = useMemo(() => {
-    const totalSec = scoped.reduce((s, r) => s + r.timeTaken, 0);
-    const totalQs = scoped.reduce((s, r) => s + r.totalQuestions, 0);
-    const activeDays = new Set(scoped.map(r => new Date(r.timestamp).toDateString())).size;
+    const totalSec = scoped.reduce((s, r) => s + safeTimeTaken(r), 0);
+    const totalQs = scoped.reduce((s, r) => s + (Number(r.totalQuestions) || 0), 0);
+    const activeDays = new Set(scoped.map(r => getLocalDateKey(normalizeTimestampMs(r.timestamp))).filter(Boolean)).size;
     const avgAcc = scoped.length
-      ? Math.round(scoped.reduce((s, r) => s + r.accuracy, 0) / scoped.length)
+      ? Math.round(scoped.reduce((s, r) => s + safeAccuracy(r), 0) / scoped.length)
       : 0;
 
     const slots = [
@@ -67,9 +71,9 @@ export function DailyQuizHubCard({ history }: { history: QuizResult[] }) {
       { id: 'night', label: 'Night', icon: '🌙', sec: 0, quizzes: 0 },
     ];
     scoped.forEach(r => {
-      const h = new Date(r.timestamp).getHours();
+      const h = new Date(normalizeTimestampMs(r.timestamp)).getHours();
       const idx = h >= 6 && h < 12 ? 0 : h >= 12 && h < 17 ? 1 : h >= 17 && h < 21 ? 2 : 3;
-      slots[idx].sec += r.timeTaken;
+      slots[idx].sec += safeTimeTaken(r);
       slots[idx].quizzes += 1;
     });
     const slotRows = slots.map(s => ({
@@ -329,14 +333,33 @@ export function DistributionsGrid({
       acc: byDiff[d.key].t > 0 ? Math.round((byDiff[d.key].c / byDiff[d.key].t) * 100) : 0,
       color: d.color,
     })).filter(i => i.value > 0);
-    return items;
-  }, [byDiff]);
+    if (items.length > 0) return items;
+
+    // Fallback for slim cloud-synced summaries before per-question hydration completes
+    const fallbackMap = new Map<string, { value: number; accSum: number; count: number }>();
+    data.forEach(r => {
+      const rawDiff = (r.difficulty || 'mixed').toLowerCase();
+      const key = rawDiff === 'easy' ? 'Easy' : rawDiff === 'hard' ? 'Hard' : rawDiff === 'medium' ? 'Medium' : 'Mixed';
+      const cur = fallbackMap.get(key) || { value: 0, accSum: 0, count: 0 };
+      cur.value += Number(r.totalQuestions) || 1;
+      cur.accSum += safeAccuracy(r);
+      cur.count += 1;
+      fallbackMap.set(key, cur);
+    });
+    const fallbackColors: Record<string, string> = { Easy: '#10b981', Medium: '#f59e0b', Hard: '#ef4444', Mixed: '#8b5cf6' };
+    return Array.from(fallbackMap.entries()).map(([name, v]) => ({
+      name,
+      value: v.value,
+      acc: v.count > 0 ? Math.round(v.accSum / v.count) : 0,
+      color: fallbackColors[name] || '#8b5cf6',
+    }));
+  }, [byDiff, data]);
 
   const timeSlices = useMemo(() => {
     const map = new Map<string, number>();
     data.forEach(r => {
       const subj = (r.subject || 'General').trim() || 'General';
-      map.set(subj, (map.get(subj) || 0) + Math.max(r.timeTaken, 1));
+      map.set(subj, (map.get(subj) || 0) + Math.max(safeTimeTaken(r), 1));
     });
     const sorted = Array.from(map.entries())
       .map(([name, value], i) => ({ name, value, color: SUBJECT_PALETTE[i % SUBJECT_PALETTE.length] }))

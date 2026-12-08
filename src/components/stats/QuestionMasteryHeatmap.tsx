@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Dumbbell } from 'lucide-react';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
+import { isAnswerCorrect } from '../../question/answers';
 
 interface Props {
   history: QuizResult[];
@@ -50,8 +51,9 @@ export default function QuestionMasteryHeatmap({ history, onPractice }: Props) {
       r.quizData.forEach((q, i) => {
         const key = q.question.trim().slice(0, 200);
         const existing = map.get(key);
-        const isCorrect = r.userAnswers[i] === q.correctAnswer;
-        const isSkipped = r.userAnswers[i] === null;
+        const ans = r.userAnswers?.[i] ?? null;
+        const isCorrect = isAnswerCorrect(q, ans);
+        const isSkipped = ans === null;
         if (existing) {
           existing.attempts++;
           if (isCorrect) existing.correct++;

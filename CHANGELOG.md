@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.24.0] - 2026-12-08
+
+Fixed Progress Calendar and Daily Log empty-stats bugs when time filters narrow to `Today`, hydrated slim synced quiz history in Statistics, normalized timestamp/numeric guards, and fixed light-mode chart readability.
+
+### Fixed
+- **Progress Calendar & Daily Log always display real quiz history**: separated `scopedHistory` (subject/session/difficulty) from date-windowed `filtered` so `StudyCalendar` and `DailyQuizLog` no longer go blank (`0 active days all-time`, `0` quizzes) when `Today` or a quiet week is active; `Study Calendar Sync` now highlights the synced range without hiding the month's quizzes, streaks, or tiles.
+- **Zero-duration display & calendar tiles**: fixed `fmtHours(0)` returning `<1m` instead of `0m`, replaced unsupported `text-current/60` opacity utility with `opacity-75`, made selected day quiz cards open results directly, and added one-tap `This Month` / `All Time` quick switches on empty range views and a `Jump to latest` shortcut in `DailyQuizLog`.
+- **Slim cloud/local summary hydration & answer accuracy**: wired `useHydratedResults` in `StatsScreen`, added slim-summary fallback for `diffFilter` and **Difficulty Distribution**, guarded `userAnswers?.[i]` and scored all question types with `isAnswerCorrect` across `StatsScreen`, `QuestionMasteryHeatmap`, and `OverviewTab`.
+- **Time-filter swipe guard, local timezone & Light-mode chart fixes**: prevented vertical scrolling from accidentally swiping `TimeFilterPills`, fixed local `YYYY-MM-DD` weekly bucketing and `selectedMonth`/`weekIndex` alignment in `AnalyticsReportSection`, corrected `:59.999` day-end bounds in `AnalyticsTrends`, and replaced hardcoded dark tooltips/axis text in `TimeOfDayChart` and `RadarSubjectChart` with theme tokens.
+
 ## [3.23.0] - 2026-12-08
 
 Clean quiz-attempt window skin scoping, top question navigation & vertical Paper Scroll mode, centered progress ring, Dashboard Daily Practice -> Calendar redirect, and full RJ Study Tracker statistics parity.

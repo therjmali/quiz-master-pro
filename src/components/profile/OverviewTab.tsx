@@ -12,6 +12,7 @@ import { loadFullResults } from '../../utils/reports/loadFull';
 import { storeQuizDetail } from '../../hooks/useHistorySync';
 import FolderPickerSheet from '../shared/FolderPickerSheet';
 import { formatTime, calculateStreak } from '../../utils/scoring';
+import { isAnswerCorrect } from '../../question/answers';
 import { studyStrategy } from 'zitejs/api';
 import AiRationaleText from '../AiRationaleText';
 import { getSubjectColors } from '../../utils/subjects';
@@ -134,9 +135,9 @@ function RecentQuizList({ quizzes, onViewResult, onDeleteHistory }: {
               <label className="text-xs font-bold text-foreground/50 mb-1 block">📅 Attempt Date & Time</label>
               <div className="flex gap-2">
                 <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)}
-                  className="flex-1 bg-muted/30 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40 [color-scheme:dark]" />
+                  className="flex-1 bg-muted/30 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40" />
                 <input type="time" value={editTime} onChange={e => setEditTime(e.target.value)}
-                  className="w-28 bg-muted/30 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40 [color-scheme:dark]" />
+                  className="w-28 bg-muted/30 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40" />
               </div>
               <p className="text-[10px] text-foreground/30 mt-1">Change when this quiz was attempted</p>
             </div>
@@ -377,16 +378,16 @@ const OverviewTab = React.memo(function OverviewTab({ history, filteredHistory, 
         if (diffCounts[q.difficulty as keyof typeof diffCounts] !== undefined) diffCounts[q.difficulty as keyof typeof diffCounts]++;
         if (q.difficulty !== difficultyFilter) return;
         totalQ++;
-        const ua = r.userAnswers[i];
+        const ua = r.userAnswers?.[i] ?? null;
         if (ua === null) { totSkipped++; }
-        else if (ua === q.correctAnswer) { totCorrect++; totalGain += marksPerQ; }
+        else if (isAnswerCorrect(q, ua)) { totCorrect++; totalGain += marksPerQ; }
         else { totWrong++; totalPenalty += negMarks; }
       });
     });
     totalPenalty = parseFloat(totalPenalty.toFixed(2));
     masterFiltered.forEach(r => {
       let qC = 0, qT = 0;
-      (r.quizData || []).forEach((q, i) => { if (q.difficulty !== difficultyFilter) return; qT++; if (r.userAnswers[i] === q.correctAnswer) qC++; });
+      (r.quizData || []).forEach((q, i) => { if (q.difficulty !== difficultyFilter) return; qT++; if (isAnswerCorrect(q, r.userAnswers?.[i] ?? null)) qC++; });
       if (qT > 0) { const p = Math.round((qC / qT) * 100); if (p > bestPct) bestPct = p; }
     });
   }

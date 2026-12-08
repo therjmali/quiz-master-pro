@@ -7,6 +7,7 @@ import { QuizResult } from '../../types/quiz';
 import TimeFilterPills from '../shared/TimeFilterPills';
 import { calculateStreak, formatTime } from '../../utils/scoring';
 import { formatDateDMY } from '../../utils/dateFormat';
+import { normalizeTimestampMs } from '../../utils/statsHelpers';
 
 // ═══════════════════════════════════════════
 //  Types
@@ -312,9 +313,9 @@ export default function AnalyticsTrends({ history, onViewResult }: Props) {
   //  BUG FIX #1: "All Time" starts from first quiz date, not 2020
   // ═══════════════════════════════════════
   const earliestQuizDate = useMemo(() => {
-    if (history.length === 0) return todayStrVal;
-    const minTs = Math.min(...history.map(r => r.timestamp));
-    return fmtDate(new Date(minTs));
+    const valid = history.map(r => normalizeTimestampMs(r.timestamp)).filter(t => t > 0);
+    if (valid.length === 0) return todayStrVal;
+    return fmtDate(new Date(Math.min(...valid)));
   }, [history, todayStrVal]);
 
   // Extract unique subjects from quiz history
@@ -334,7 +335,10 @@ export default function AnalyticsTrends({ history, onViewResult }: Props) {
   }, [subjects, subjectFilter, setSubjectFilter]);
 
   // Resolve time range — now passes earliest quiz date for 'all'
-  const earliestTimestamp = useMemo(() => history.length > 0 ? Math.min(...history.map(r => r.timestamp)) : undefined, [history]);
+  const earliestTimestamp = useMemo(() => {
+    const valid = history.map(r => normalizeTimestampMs(r.timestamp)).filter(t => t > 0);
+    return valid.length > 0 ? Math.min(...valid) : undefined;
+  }, [history]);
 
   const resolved = useMemo(() => resolveRange(timeRange, customFrom, customTo, earliestQuizDate, weekIndex, selectedMonth), [timeRange, customFrom, customTo, earliestQuizDate, weekIndex, selectedMonth]);
 
@@ -347,8 +351,11 @@ export default function AnalyticsTrends({ history, onViewResult }: Props) {
   // Filter history by time range & subject
   const filtered = useMemo(() => {
     const from = new Date(resolved.from + 'T00:00:00').getTime();
-    const to = new Date(resolved.to + 'T23:59:59').getTime();
-    let result = history.filter(r => r.timestamp >= from && r.timestamp <= to);
+    const to = new Date(resolved.to + 'T23:59:59.999').getTime();
+    let result = history.filter(r => {
+      const ts = normalizeTimestampMs(r.timestamp);
+      return ts > 0 && ts >= from && ts <= to;
+    });
     if (subjectFilter !== 'all') result = result.filter(r => r.subject === subjectFilter);
     return result;
   }, [history, resolved, subjectFilter]);
@@ -365,8 +372,11 @@ export default function AnalyticsTrends({ history, onViewResult }: Props) {
   const prevFiltered = useMemo(() => {
     if (!hasPrevPeriod || !prev.from) return [];
     const from = new Date(prev.from + 'T00:00:00').getTime();
-    const to = new Date(prev.to + 'T23:59:59').getTime();
-    let result = history.filter(r => r.timestamp >= from && r.timestamp <= to);
+    const to = new Date(prev.to + 'T23:59:59.999').getTime();
+    let result = history.filter(r => {
+      const ts = normalizeTimestampMs(r.timestamp);
+      return ts > 0 && ts >= from && ts <= to;
+    });
     if (subjectFilter !== 'all') result = result.filter(r => r.subject === subjectFilter);
     return result;
   }, [history, prev, subjectFilter, hasPrevPeriod]);
