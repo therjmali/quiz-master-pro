@@ -55,6 +55,7 @@ public class StudyWidgetProvider extends AppWidgetProvider {
         views.setProgressBar(R.id.rj_widget_progress_bar, 100, progressPercent, false);
 
         Intent intent = new Intent(context, MainActivity.class);
+        intent.putExtra("rj_action", "open-stats-today");
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pendingIntent = PendingIntent.getActivity(
             context,

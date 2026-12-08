@@ -5,7 +5,7 @@ import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
   BarChart, Bar, Cell, ComposedChart, Line, Legend,
 } from 'recharts';
-import { TrendingUp, TrendingDown, Minus, Trophy, Zap, Target, Clock, Filter, X, ChevronRight, RotateCw, Link2, Unlink2, BarChart3, CalendarDays } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Trophy, Zap, Target, Clock, Filter, X, ChevronRight, RotateCw, Link2, Unlink2 } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
 import { formatTime, calculateStreak, fmtDuration } from '../../utils/scoring';
 import { getMistakeCount } from '../../utils/globalMistakes';
@@ -40,7 +40,13 @@ import {
 import DailyQuizLog from './DailyQuizLog';
 import { DailyQuizHubCard, SubjectReportSection, DistributionsGrid } from './RjChartsReport';
 
-interface Props { history: QuizResult[]; onOpenChatbot?: () => void; onViewResult?: (r: QuizResult) => void; calendarFocusNonce?: number; }
+interface Props {
+  history: QuizResult[];
+  onOpenChatbot?: () => void;
+  onViewResult?: (r: QuizResult) => void;
+  calendarFocusNonce?: number;
+  focusTarget?: { nonce: number; target: 'calendar' | 'daily-today' } | null;
+}
 type Range = 'today' | 'week' | 'month' | 'all' | 'custom';
 type Section = 'performance' | 'learning' | 'time' | 'achievements';
 
@@ -325,10 +331,10 @@ function QuizAttemptsList({ data, range, onViewResult }: { data: QuizResult[]; r
   );
 }
 
-export default function StatsScreen({ history, onOpenChatbot, onViewResult, calendarFocusNonce }: Props) {
+export default function StatsScreen({ history, onOpenChatbot, onViewResult, calendarFocusNonce, focusTarget }: Props) {
   const [range, setRange] = usePersistedState<Range>('stats_range', 'all');
-  const [statsViewMode, setStatsViewMode] = usePersistedState<'charts' | 'daily'>('stats_view_mode', 'charts');
   const [dailyDate, setDailyDate] = useState<Date>(() => new Date());
+  const [moodRefreshToken, setMoodRefreshToken] = useState(0);
   const [diffFilter, setDiffFilter] = usePersistedState<'all' | 'easy' | 'medium' | 'hard'>('stats_diff_filter', 'all');
   const [activeSection, setActiveSection] = usePersistedState<Section>('stats_section', 'performance');
   const [customFrom, setCustomFrom] = usePersistedState('stats_custom_from', '');
@@ -346,16 +352,32 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
   const [calendarSync, setCalendarSync] = useState(() => localStorage.getItem('nursetrack-calendar-sync') === 'true');
   const [calendarViewDate, setCalendarViewDate] = useState<Date | undefined>();
 
-  useEffect(() => {
-    if (!calendarFocusNonce) return;
-    setStatsViewMode('charts');
+  const jumpToDailyToday = useRef(() => {});
+  jumpToDailyToday.current = () => {
+    const today = new Date();
     setActiveSection('performance');
-    setCalendarViewDate(new Date());
-    const id = setTimeout(() => {
-      document.getElementById('qmp-study-calendar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 80);
-    return () => clearTimeout(id);
-  }, [calendarFocusNonce]); // eslint-disable-line react-hooks/exhaustive-deps
+    setDailyDate(today);
+    setCalendarViewDate(today);
+    setTimeout(() => {
+      document.getElementById('qmp-daily-log')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  useEffect(() => {
+    const nonce = focusTarget?.nonce || calendarFocusNonce;
+    if (!nonce) return;
+    const today = new Date();
+    setActiveSection('performance');
+    setDailyDate(today);
+    setCalendarViewDate(today);
+    const elId = focusTarget?.target === 'calendar' ? 'qmp-study-calendar' : 'qmp-daily-log';
+    const tryScroll = () => {
+      document.getElementById(elId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    const t1 = setTimeout(tryScroll, 80);
+    const t2 = setTimeout(tryScroll, 240);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [calendarFocusNonce, focusTarget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rawSessionHistory = useMemo(() => filterBySession(history, sessionMode), [history, sessionMode]);
   // Hydrate slim summaries (from IDB/cloud) so per-question difficulty, types, and mastery charts work reliably.
@@ -691,52 +713,7 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
         />
       </div>
 
-      {/* ── RJ Study Tracker 2-Tab View Switcher (Charts & Calendar | Daily Log) ── */}
-      <div className="flex gap-1.5 bg-muted/35 p-1 rounded-2xl border border-border">
-        <button
-          type="button"
-          onClick={() => setStatsViewMode('charts')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all active:scale-95 ${
-            statsViewMode === 'charts'
-              ? 'bg-card text-foreground shadow-sm border border-border'
-              : 'text-foreground/45 hover:text-foreground/75 border border-transparent'
-          }`}
-        >
-          <BarChart3 className="w-3.5 h-3.5 text-primary" />
-          <span>Charts & Calendar</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setStatsViewMode('daily')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all active:scale-95 ${
-            statsViewMode === 'daily'
-              ? 'bg-card text-foreground shadow-sm border border-border'
-              : 'text-foreground/45 hover:text-foreground/75 border border-transparent'
-          }`}
-        >
-          <CalendarDays className="w-3.5 h-3.5 text-orange-500" />
-          <span>Daily Log</span>
-        </button>
-      </div>
-
-      {statsViewMode === 'daily' ? (
-        <DailyQuizLog
-          history={scopedHistory}
-          selectedDate={dailyDate}
-          onDateChange={setDailyDate}
-          onOpenCalendar={() => {
-            setStatsViewMode('charts');
-            setActiveSection('performance');
-            setCalendarViewDate(new Date(dailyDate.getFullYear(), dailyDate.getMonth(), 1));
-            setTimeout(() => {
-              document.getElementById('qmp-study-calendar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }, 60);
-          }}
-          onViewResult={onViewResult}
-        />
-      ) : (
-        <>
-          {filtered.length === 0 && scopedHistory.length > 0 && range !== 'all' && (
+      {filtered.length === 0 && scopedHistory.length > 0 && range !== 'all' && (
             <div className="glass-card p-3.5 flex items-center justify-between gap-2 flex-wrap border-amber-500/25 bg-amber-500/[0.06] animate-fade-in">
               <div className="text-xs font-bold text-foreground/80">
                 0 quizzes in <span className="text-primary font-black">{RANGE_LABELS[range]}</span>
@@ -844,7 +821,7 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
           <SectionHeader icon="📊" title="Performance Overview" />
 
           {/* RJ Study Tracker Daily Hub (Time-of-day rhythm + window selector) */}
-          <DailyQuizHubCard history={scopedHistory} />
+          <DailyQuizHubCard history={scopedHistory} onOpenStudyTime={() => jumpToDailyToday.current()} />
 
           {/* Gradient Stat Cards */}
           <div className="grid grid-cols-2 gap-3">
@@ -852,10 +829,29 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
               gradient="bg-gradient-to-br from-amber-600/30 to-orange-900/20" />
             <GradientStatCard value={filtered.length} label="Quizzes Taken" icon="📝" sub={`${range === 'all' ? 'All time' : RANGE_LABELS[range]}`}
               gradient="bg-gradient-to-br from-primary/30 to-indigo-900/20" />
-            <button onClick={() => setTimeDisplayMode(m => m === 'min' ? 'hr' : 'min')} className="text-left w-full">
-              <GradientStatCard value={formatTimeToggle(totalTime, timeDisplayMode)} label={`Study Time · ${timeDisplayMode === 'min' ? 'tap→hr' : 'tap→min'}`} icon="⏱️" sub={filtered.length > 0 ? `~${formatTimeToggle(Math.round(totalTime / filtered.length), timeDisplayMode)} avg` : ''}
-                gradient="bg-gradient-to-br from-purple-600/30 to-violet-900/20" />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => jumpToDailyToday.current()}
+                className="text-left w-full"
+              >
+                <GradientStatCard
+                  value={formatTimeToggle(totalTime, timeDisplayMode)}
+                  label="Study Time · Today →"
+                  icon="⏱️"
+                  sub={filtered.length > 0 ? `~${formatTimeToggle(Math.round(totalTime / filtered.length), timeDisplayMode)} avg` : ''}
+                  gradient="bg-gradient-to-br from-purple-600/30 to-violet-900/20"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setTimeDisplayMode(m => m === 'min' ? 'hr' : 'min'); }}
+                aria-label="Toggle minutes or hours"
+                className="absolute right-2.5 top-2.5 rounded-lg bg-background/60 border border-border px-1.5 py-0.5 text-[9px] font-bold text-foreground/60 hover:text-foreground transition-colors"
+              >
+                {timeDisplayMode === 'min' ? '→hr' : '→min'}
+              </button>
+            </div>
             <GradientStatCard value={`${accuracy}%`} label="Accuracy" icon="🎯" sub={`${totCorrect} of ${totCorrect + totWrong} correct`}
               gradient="bg-gradient-to-br from-emerald-600/30 to-teal-900/20" />
           </div>
@@ -931,9 +927,32 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
               synced={calendarSync}
               syncedRange={syncedRange}
               subjectCountLabel={subjectFilter === 'all' ? `${subjectOptions.length}/${Math.max(subjectOptions.length, 1)} subjects` : subjectFilter}
-              onOpenDailyDate={(d) => { setDailyDate(d); setStatsViewMode('daily'); }}
+              selectedDateExternal={dailyDate}
+              onSelectDateExternal={(d) => {
+                setDailyDate(d);
+                setCalendarViewDate(new Date(d.getFullYear(), d.getMonth(), 1));
+              }}
+              hideDayPanel
+              moodRefreshToken={moodRefreshToken}
               onViewResult={onViewResult}
             />
+
+            {/* Daily Quiz Log directly below Progress Calendar (matching RJ Tracker layout) */}
+            <div id="qmp-daily-log" className="scroll-mt-20 pt-1">
+              <DailyQuizLog
+                history={scopedHistory}
+                selectedDate={dailyDate}
+                onDateChange={(d) => {
+                  setDailyDate(d);
+                  setCalendarViewDate(new Date(d.getFullYear(), d.getMonth(), 1));
+                }}
+                onOpenCalendar={() => {
+                  document.getElementById('qmp-study-calendar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                onViewResult={onViewResult}
+                onMoodSaved={() => setMoodRefreshToken(t => t + 1)}
+              />
+            </div>
           </div>
 
           {/* RJ Study Tracker Subject BarChart + Expandable Accordion Breakdown */}
@@ -1174,8 +1193,6 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
             </div>
           </div>
         </div>
-      )}
-        </>
       )}
     </div>
   );

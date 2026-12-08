@@ -40,6 +40,7 @@ interface Props {
   reportHelper: AIMode;
   onReportHelperChange: (m: AIMode) => void;
   onOpenReportPreview?: (data: ReportPreviewData) => void;
+  onOpenDailyLog?: () => void;
   /** Opens Settings (optionally at one section, e.g. "updates", "backup", "cloud"). */
   onOpenSettings: (section?: string) => void;
 }
@@ -133,7 +134,7 @@ export default function ProgressScreen({
   history, setHistory, rationaleCache, getAiRationale, onDeleteHistory,
   onPracticeMistakes, onViewResult, isSyncing, rationalePrefs,
   onRationalePrefsChange, reportHelper, onReportHelperChange,
-  onOpenReportPreview, onOpenSettings,
+  onOpenReportPreview, onOpenDailyLog, onOpenSettings,
 }: Props) {
   const account = useAccount();
   const cloudAuth = useCloudAuth();
@@ -391,13 +392,33 @@ export default function ProgressScreen({
         </div>
 
         <div className="relative grid grid-cols-3 sm:grid-cols-6 gap-2">
-          {heroTiles.map(({ label, value, color, Icon }) => (
-            <div key={label} className="bg-foreground/[0.04] rounded-xl p-3 text-center border border-border flex flex-col items-center gap-1">
-              <Icon className={`w-3.5 h-3.5 ${color} opacity-50`} />
-              <div className={`text-base font-black ${color} leading-none`}>{value}</div>
-              <div className="text-[8px] text-foreground/35 font-bold tracking-wider leading-tight uppercase">{label}</div>
-            </div>
-          ))}
+          {heroTiles.map(({ label, value, color, Icon }) => {
+            const onTap = label === 'Time' ? onOpenDailyLog : undefined;
+            const inner = (
+              <>
+                <Icon className={`w-3.5 h-3.5 ${color} opacity-50`} />
+                <div className={`text-base font-black ${color} leading-none`}>{value}</div>
+                <div className="text-[8px] text-foreground/35 font-bold tracking-wider leading-tight uppercase">{label}</div>
+              </>
+            );
+            if (onTap) {
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={onTap}
+                  className="bg-foreground/[0.04] rounded-xl p-3 text-center border border-border flex flex-col items-center gap-1 hover:border-primary/35 active:scale-95 transition-all cursor-pointer"
+                >
+                  {inner}
+                </button>
+              );
+            }
+            return (
+              <div key={label} className="bg-foreground/[0.04] rounded-xl p-3 text-center border border-border flex flex-col items-center gap-1">
+                {inner}
+              </div>
+            );
+          })}
         </div>
 
         {hasActiveFilter && (

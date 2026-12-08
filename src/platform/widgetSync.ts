@@ -52,7 +52,7 @@ interface NativeWidgetBridge {
 }
 
 export interface WidgetIntentAction {
-  action: 'quick-quiz' | 'open-subject' | 'open-exam' | string;
+  action: 'open-stats-today' | 'quick-quiz' | 'open-subject' | 'open-exam' | string;
   subject?: string | null;
 }
 

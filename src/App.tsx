@@ -272,6 +272,7 @@ function AppScreens({
   const [flashcardInitFilter, setFlashcardInitFilter] = useState<'all' | 'known' | 'review' | 'unmarked'>('all');
   const [detailLoading, setDetailLoading] = useState(false);
   const [calendarFocusNonce, setCalendarFocusNonce] = useState(0);
+  const [calendarFocusTarget, setCalendarFocusTarget] = useState<{ nonce: number; target: 'calendar' | 'daily-today' } | null>(null);
   const swipeRef = useRef<HTMLDivElement>(null);
   const reportPreviewOriginRef = useRef<Screen>('results');
   const screenRef = useRef<Screen>('dashboard');
@@ -475,7 +476,7 @@ function AppScreens({
   const goTo = useCallback((target: Screen) => { startTransition(() => { navigate(SCREEN_PATHS[target]); }); }, [navigate]);
   const setScreen = goTo;
 
-  const navigateTo = useCallback((targetScreen: Screen) => {
+  const navigateTo = useCallback((targetScreen: Screen, opts?: { restoreScroll?: boolean }) => {
     const currentScreen = screenRef.current;
     // Capture scroll NOW before any async work
     const currentScrollY = window.scrollY;
@@ -487,8 +488,21 @@ function AppScreens({
     });
     scrollPositionsRef.current[currentScreen] = currentScrollY;
     startTransition(() => { navigate(SCREEN_PATHS[targetScreen]); });
-    requestAnimationFrame(() => restoreScrollPosition(targetScreen));
+    if (opts?.restoreScroll !== false) {
+      requestAnimationFrame(() => restoreScrollPosition(targetScreen));
+    } else {
+      scrollTimersRef.current.forEach(clearTimeout);
+      scrollTimersRef.current = [];
+    }
   }, [navigate, restoreScrollPosition, navStack]);
+
+  const openStatsSection = useCallback((target: 'calendar' | 'daily-today' = 'daily-today') => {
+    setCalendarFocusNonce(n => n + 1);
+    setCalendarFocusTarget(prev => ({ nonce: (prev?.nonce ?? 0) + 1, target }));
+    if (screenRef.current !== 'stats') {
+      navigateTo('stats', { restoreScroll: false });
+    }
+  }, [navigateTo]);
 
   /** Opens the Settings hub (profile photo, status tiles, update banner); `section` jumps to one group of settings. */
   const openSettings = useCallback((section?: string) => {
@@ -529,14 +543,15 @@ function AppScreens({
     return () => window.removeEventListener(OPEN_UPDATES_EVENT, open);
   }, [openSettings]);
 
-  // Handle Android home-screen widget taps (Quick Quiz, Subject Mastery, Exam Countdown)
+  // Handle Android home-screen widget taps (Today's Practice Stats, Quick Quiz, Subject Mastery, Exam Countdown)
   useEffect(() => {
     return subscribeWidgetActions(({ action }) => {
-      if (action === 'quick-quiz') navigateTo('practice-dashboard');
+      if (action === 'open-stats-today' || action === 'open-stats') openStatsSection('daily-today');
+      else if (action === 'quick-quiz') navigateTo('practice-dashboard');
       else if (action === 'open-subject') navigateTo('setup');
       else if (action === 'open-exam') navigateTo('dashboard');
     });
-  }, [navigateTo]);
+  }, [navigateTo, openStatsSection]);
 
   /** Load full quiz detail and navigate to results */
   const viewResultWithDetail = useCallback(async (summary: QuizResult, origin?: Screen) => {
@@ -875,7 +890,8 @@ function AppScreens({
                   onViewResult={r => viewResultWithDetail(r, 'dashboard')}
                   onDeleteHistory={id => { trashResult(id); onCloudDirty('quiz', 'critical'); }}
                   onOpenProgress={() => navigateTo('profile')}
-                  onOpenCalendar={() => { setCalendarFocusNonce(n => n + 1); navigateTo('stats'); }}
+                  onOpenCalendar={() => openStatsSection('daily-today')}
+                  onOpenDailyLog={() => openStatsSection('daily-today')}
                   onLibrary={() => navigateTo('library')}
                   onPractice={qs => { quiz.startQuiz(qs); setScreen('quiz'); }}
                   onFlashcards={(filter?: 'review') => { if (filter) setFlashcardInitFilter(filter); else setFlashcardInitFilter('all'); navigateTo('flashcards'); }}
@@ -996,6 +1012,7 @@ function AppScreens({
               onOpenChatbot={() => startTransition(() => setChatbotState({ open: true }))}
               onViewResult={r => viewResultWithDetail(r, 'stats')}
               calendarFocusNonce={calendarFocusNonce}
+              focusTarget={calendarFocusTarget}
             />
           </ErrorBoundary>
         )}
@@ -1149,6 +1166,7 @@ function AppScreens({
               rationalePrefs={rationalePrefs} onRationalePrefsChange={setRationalePrefs}
               reportHelper={aiPrefs.reportHelper} onReportHelperChange={handleReportHelperChange}
               onOpenReportPreview={handleOpenReportPreview}
+              onOpenDailyLog={() => openStatsSection('daily-today')}
               onOpenSettings={openSettings}
             />
           </ErrorBoundary>

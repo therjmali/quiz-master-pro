@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.27.0] - 2026-12-08
+
+Inline Daily Quiz Log directly below Progress Calendar (matching RJ Study Tracker), direct Study Time & Android home-screen widget navigation to Today's Daily Log in Stats.
+
+### Changed & Added
+- **Daily Log Below Progress Calendar (`StatsScreen`, `StudyCalendar`, `DailyQuizLog`)**:
+  - Rendered `DailyQuizLog` directly underneath `StudyCalendar` on Statistics (`#qmp-daily-log`), eliminating the separate view toggle so tapping any calendar cell updates the Daily Log inline and saving a mood/reflection refreshes the calendar badge live.
+  - Defaults to **Today** (`new Date()`) and stays synchronized with calendar month navigation.
+- **Widget & Study Time Direct Redirect (`StudyWidgetProvider`, `App`, `DashboardScreen`, `ProgressScreen`, `RjChartsReport`)**:
+  - Added `rj_action: "open-stats-today"` to the first home-screen widget (`StudyWidgetProvider`: **Questions Today**) so tapping the widget opens **Statistics → Calendar → Today's Daily Log**.
+  - Wired **Study Time** KPI cards across Home (`DashboardScreen`), Progress (`ProgressScreen`), `DailyQuizHubCard`, and Statistics to jump straight to **Today's Daily Log** below the calendar while preserving a corner `→hr/→min` toggle on Statistics.
+
 ## [3.26.0] - 2026-12-08
 
 Ultra-fast PDF report loading and tab switching, zero blank-screen flash on open, accurate per-tab title/counts, and 6x faster PDF export.

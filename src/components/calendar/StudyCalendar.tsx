@@ -18,6 +18,10 @@ interface Props {
   syncedRange?: { from: number; to: number; label: string } | null;
   subjectCountLabel?: string;
   onOpenDailyDate?: (date: Date) => void;
+  selectedDateExternal?: Date;
+  onSelectDateExternal?: (date: Date) => void;
+  hideDayPanel?: boolean;
+  moodRefreshToken?: number;
   onViewResult?: (r: QuizResult) => void;
 }
 
@@ -113,7 +117,7 @@ function MoodSelector({ value, onChange }: { value?: string; onChange: (m: strin
   );
 }
 
-export default function StudyCalendar({ history, externalViewDate, synced = false, syncedRange = null, subjectCountLabel, onOpenDailyDate, onViewResult }: Props) {
+export default function StudyCalendar({ history, externalViewDate, synced = false, syncedRange = null, subjectCountLabel, onOpenDailyDate, selectedDateExternal, onSelectDateExternal, hideDayPanel = false, moodRefreshToken = 0, onViewResult }: Props) {
   const [viewDate, setViewDate] = useState(() => new Date());
 
   // Sync with external view date (from analytics filter sync)
@@ -295,7 +299,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
       if (data.mood || data.note) map.set(key, data);
     }
     return map;
-  }, [viewDate, selectedKey, moodRefreshKey]);
+  }, [viewDate, selectedKey, moodRefreshKey, moodRefreshToken]);
 
   const calendarDays = useMemo((): (DayEntry | null)[] => {
     const year = viewDate.getFullYear();
@@ -317,20 +321,26 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
     return result;
   }, [viewDate, quizByDate, streakDays, moodMap]);
 
-  const selectedQuizzes = useMemo(() => selectedKey ? (quizByDate.get(selectedKey) || []) : [], [selectedKey, quizByDate]);
+  const activeSelectedKey = selectedDateExternal ? selectedDateExternal.toDateString() : selectedKey;
+  const selectedQuizzes = useMemo(() => activeSelectedKey ? (quizByDate.get(activeSelectedKey) || []) : [], [activeSelectedKey, quizByDate]);
   const today = new Date().toDateString();
   const totalDaysWithQuizzes = useMemo(() => quizByDate.size, [quizByDate]);
 
   const jumpToToday = () => setViewDate(new Date());
   const isCurrentMonth = viewDate.getMonth() === new Date().getMonth() && viewDate.getFullYear() === new Date().getFullYear();
 
-  const handleSelectDay = useCallback((key: string, isSelected: boolean) => {
+  const handleSelectDay = useCallback((key: string, date: Date, isSelected: boolean) => {
+    if (onSelectDateExternal) {
+      onSelectDateExternal(date);
+      setSelectedKey(key);
+      return;
+    }
     if (isSelected) { setSelectedKey(null); return; }
     setSelectedKey(key);
     const md = getMoodData(key);
     setEditMood(md.mood);
     setEditNote(md.note || '');
-  }, []);
+  }, [onSelectDateExternal]);
 
   const handleSaveMood = useCallback(() => {
     if (!selectedKey) return;
@@ -548,7 +558,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                 elements.push(<div key={`e-${i}`} />);
               } else {
                 const isToday = day.key === today;
-                const isSelected = selectedKey === day.key;
+                const isSelected = activeSelectedKey === day.key;
                 const hasQ = day.quizzes.length > 0;
                 const hasMood = !!day.mood;
                 const dayEndMs = new Date(day.date.getFullYear(), day.date.getMonth(), day.date.getDate(), 23, 59, 59, 999).getTime();
@@ -565,7 +575,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                     if (!isFuture) handleCellTapInFilterMode(day.date);
                     return;
                   }
-                  handleSelectDay(day.key, isSelected);
+                  handleSelectDay(day.key, day.date, isSelected);
                 };
 
                 elements.push(
@@ -715,8 +725,8 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
         </div>
       </div>
 
-      {/* Day detail panel — only when NOT in filter mode */}
-      {selectedKey && !filterMode && (
+      {/* Day detail panel — only when inline DailyQuizLog below calendar is not already replacing it */}
+      {!hideDayPanel && selectedKey && !filterMode && (
         <div className="glass-card p-5 animate-fade-in">
           <div className="flex items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-black text-foreground">

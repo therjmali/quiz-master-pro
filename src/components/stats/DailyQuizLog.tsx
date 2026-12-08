@@ -15,6 +15,7 @@ interface Props {
   onDateChange: (d: Date) => void;
   onOpenCalendar: () => void;
   onViewResult?: (r: QuizResult) => void;
+  onMoodSaved?: () => void;
 }
 
 const MOODS = [
@@ -53,7 +54,7 @@ function formatClockTime(ts: number): string {
   return `${h}:${m} ${ampm}`;
 }
 
-export default function DailyQuizLog({ history, selectedDate, onDateChange, onOpenCalendar, onViewResult }: Props) {
+export default function DailyQuizLog({ history, selectedDate, onDateChange, onOpenCalendar, onViewResult, onMoodSaved }: Props) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'high' | 'review'>('all');
   const dateKey = selectedDate.toDateString();
   const [mood, setMood] = useState<string | undefined>(() => loadDayMood(dateKey).mood);
@@ -158,6 +159,7 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
 
   const handleSaveMood = () => {
     saveDayMood(dateKey, mood, note);
+    onMoodSaved?.();
     toast.success('✓ Reflection & mood saved');
   };
 

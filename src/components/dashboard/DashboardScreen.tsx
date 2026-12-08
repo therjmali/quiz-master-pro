@@ -41,6 +41,7 @@ interface Props {
   onDeleteHistory: (id: string) => void;
   onOpenProgress?: () => void;
   onOpenCalendar?: () => void;
+  onOpenDailyLog?: () => void;
   onLibrary: () => void;
   onPractice?: (questions: QuizQuestion[]) => void;
   onFlashcards?: (filter?: 'review') => void;
@@ -217,7 +218,7 @@ function RecentQuizCard({ result, idx, onClick }: { result: QuizResult; idx: num
   );
 }
 
-export default function DashboardScreen({ history, hasSavedSession, onResumeDraft, onResumeSession, onDiscardSession, onStartCreate, onViewResult, onDeleteHistory, onOpenProgress, onOpenCalendar, onLibrary, onPractice, onFlashcards, onOpenChatbot, onPracticeDashboard, loadingOlder, subjectFilter, onSubjectFilterChange, sessionMode, subjectPopupOpen, onSubjectPopupOpen, onSubjectPopupClose }: Props) {
+export default function DashboardScreen({ history, hasSavedSession, onResumeDraft, onResumeSession, onDiscardSession, onStartCreate, onViewResult, onDeleteHistory, onOpenProgress, onOpenCalendar, onOpenDailyLog, onLibrary, onPractice, onFlashcards, onOpenChatbot, onPracticeDashboard, loadingOlder, subjectFilter, onSubjectFilterChange, sessionMode, subjectPopupOpen, onSubjectPopupOpen, onSubjectPopupClose }: Props) {
   const { user } = useAuth();
   const { profile } = useProfileStore();
   const vis = profile.featureVisibility;
@@ -491,17 +492,38 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
           { label: 'Average Score', value: `${avgScore}%`,          color: 'text-emerald-400', iconBg: 'bg-emerald-500/12',   Icon: Target },
           { label: 'Current Streak', value: `${streak}d`,           color: 'text-orange-400',  iconBg: 'bg-orange-500/12',    Icon: Flame  },
           { label: 'Study Time',    value: formatTime(totalTime),   color: 'text-accent',      iconBg: 'bg-accent/12',        Icon: Clock  },
-        ].map(({ label, value, color, iconBg, Icon }) => (
-          <div key={label} className="stat-card flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center flex-shrink-0`}>
-              <Icon className={`w-[18px] h-[18px] ${color}`} />
+        ].map(({ label, value, color, iconBg, Icon }) => {
+          const isStudyTime = label === 'Study Time' && (onOpenDailyLog || onOpenCalendar);
+          const onTap = isStudyTime ? (onOpenDailyLog || onOpenCalendar) : undefined;
+          const cardContent = (
+            <>
+              <div className={`w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center flex-shrink-0`}>
+                <Icon className={`w-[18px] h-[18px] ${color}`} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className={`text-lg font-extrabold ${color} leading-none block tabular-nums`}>{value}</span>
+                <span className="text-[10px] text-foreground/35 font-semibold mt-0.5 block leading-tight">{label}{isStudyTime ? ' · Today →' : ''}</span>
+              </div>
+            </>
+          );
+          if (onTap) {
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={onTap}
+                className="stat-card flex items-center gap-3 text-left cursor-pointer hover:border-primary/35 active:scale-[0.98] transition-all"
+              >
+                {cardContent}
+              </button>
+            );
+          }
+          return (
+            <div key={label} className="stat-card flex items-center gap-3">
+              {cardContent}
             </div>
-            <div className="min-w-0 flex-1">
-              <span className={`text-lg font-extrabold ${color} leading-none block tabular-nums`}>{value}</span>
-              <span className="text-[10px] text-foreground/35 font-semibold mt-0.5 block leading-tight">{label}</span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Difficulty Breakdown (collapsible) */}

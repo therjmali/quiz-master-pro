@@ -31,7 +31,7 @@ const CHART_TOOLTIP_STYLE = {
 };
 
 /** ── Daily Quiz Hub Card (Time-of-day rhythm & period KPIs, mirroring RJ Tracker ChartsView) ── */
-export function DailyQuizHubCard({ history }: { history: QuizResult[] }) {
+export function DailyQuizHubCard({ history, onOpenStudyTime }: { history: QuizResult[]; onOpenStudyTime?: () => void }) {
   const [hubOpen, setHubOpen] = useState<boolean>(() => {
     try { return localStorage.getItem('qmp_daily_hub_open') !== 'false'; } catch { return true; }
   });
@@ -171,12 +171,25 @@ export function DailyQuizHubCard({ history }: { history: QuizResult[] }) {
 
       {/* 4 Top Hub KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
-          <div className="flex items-center gap-1 text-[10px] font-bold text-foreground/50">
-            <Clock className="w-3 h-3 text-primary" /> Study Time
+        {onOpenStudyTime ? (
+          <button
+            type="button"
+            onClick={onOpenStudyTime}
+            className="rounded-xl bg-foreground/[0.03] border border-border p-2.5 text-left hover:border-primary/35 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-1 text-[10px] font-bold text-foreground/50">
+              <Clock className="w-3 h-3 text-primary" /> Study Time
+            </div>
+            <div className="text-base font-black text-foreground mt-0.5">{fmtDuration(stats.totalSec)}</div>
+          </button>
+        ) : (
+          <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+            <div className="flex items-center gap-1 text-[10px] font-bold text-foreground/50">
+              <Clock className="w-3 h-3 text-primary" /> Study Time
+            </div>
+            <div className="text-base font-black text-foreground mt-0.5">{fmtDuration(stats.totalSec)}</div>
           </div>
-          <div className="text-base font-black text-foreground mt-0.5">{fmtDuration(stats.totalSec)}</div>
-        </div>
+        )}
         <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
           <div className="flex items-center gap-1 text-[10px] font-bold text-foreground/50">
             <HelpCircle className="w-3 h-3 text-emerald-500" /> Questions
