@@ -1,11 +1,17 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, X, Flame, Save, CalendarRange } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Flame, Save, CalendarRange, Calendar, Link2, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
 import { formatTime, calculateStreak } from '../../utils/scoring';
 
 interface DayEntry { date: Date; key: string; quizzes: QuizResult[]; avgAcc: number; isStreakDay: boolean; totalTime: number; mood?: string; note?: string; }
-interface Props { history: QuizResult[]; externalViewDate?: Date; }
+interface Props {
+  history: QuizResult[];
+  externalViewDate?: Date;
+  synced?: boolean;
+  subjectCountLabel?: string;
+  onOpenDailyDate?: (date: Date) => void;
+}
 
 const DAYS   = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -43,19 +49,18 @@ function isSameDateKey(a: Date, b: Date) {
 }
 
 /* ── Weekly Summary Row ── */
-function WeeklySummaryRow({ quizzes, hours }: { quizzes: number; hours: number }) {
+function WeeklySummaryRow({ weekNum, quizzes, hours, maxHours }: { weekNum: number; quizzes: number; hours: number; maxHours: number }) {
   if (quizzes === 0) return null;
+  const pct = Math.min(100, Math.max(12, Math.round((hours / Math.max(maxHours, 1)) * 100)));
   return (
-    <div className="col-span-7 flex items-center gap-2 px-2 py-1.5 rounded-xl bg-primary/5 border border-primary/10 my-0.5">
-      <div className="flex-1 flex items-center gap-3">
-        <span className="text-[9px] font-black text-primary/70 uppercase tracking-wider">Week</span>
-        <span className="text-[10px] font-bold text-foreground/60">
-          📝 {quizzes} quiz{quizzes !== 1 ? 'zes' : ''}
-        </span>
-        <span className="text-[10px] font-bold text-foreground/60">
-          ⏱ {fmtHours(hours)}
-        </span>
+    <div className="col-span-7 flex items-center gap-2.5 px-1.5 py-1 my-0.5">
+      <span className="text-[10px] font-black text-foreground/45 w-6 flex-shrink-0">W{weekNum}</span>
+      <div className="flex-1 h-1.5 rounded-full bg-foreground/8 overflow-hidden">
+        <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${pct}%` }} />
       </div>
+      <span className="text-[10px] font-bold text-foreground/55 flex-shrink-0 tabular-nums">
+        {quizzes}q · {fmtHours(hours)}
+      </span>
     </div>
   );
 }
@@ -99,7 +104,7 @@ function MoodSelector({ value, onChange }: { value?: string; onChange: (m: strin
   );
 }
 
-export default function StudyCalendar({ history, externalViewDate }: Props) {
+export default function StudyCalendar({ history, externalViewDate, synced = true, subjectCountLabel, onOpenDailyDate }: Props) {
   const [viewDate, setViewDate] = useState(() => new Date());
 
   // Sync with external view date (from analytics filter sync)
@@ -245,6 +250,35 @@ export default function StudyCalendar({ history, externalViewDate }: Props) {
 
   const streak = useMemo(() => calculateStreak(history.map(r => r.timestamp)), [history]);
 
+  const bestStreak = useMemo(() => {
+    const uniq = Array.from(new Set(history.map(r => {
+      const d = new Date(r.timestamp);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }))).sort();
+    let best = 0;
+    let cur = 0;
+    let prevTime: number | null = null;
+    for (const ds of uniq) {
+      const t = new Date(ds + 'T00:00:00').getTime();
+      if (prevTime !== null && Math.round((t - prevTime) / 86400000) === 1) cur++;
+      else cur = 1;
+      if (cur > best) best = cur;
+      prevTime = t;
+    }
+    return best;
+  }, [history]);
+
+  const weeklyConsistencyPct = useMemo(() => {
+    const daySet = new Set(history.map(r => new Date(r.timestamp).toDateString()));
+    let hit = 0;
+    const d = new Date();
+    for (let i = 0; i < 7; i++) {
+      if (daySet.has(d.toDateString())) hit++;
+      d.setDate(d.getDate() - 1);
+    }
+    return Math.round((hit / 7) * 100);
+  }, [history]);
+
   const moodMap = useMemo(() => {
     const map = new Map<string, { mood?: string; note?: string }>();
     const year = viewDate.getFullYear();
@@ -288,6 +322,30 @@ export default function StudyCalendar({ history, externalViewDate }: Props) {
   const jumpToToday = () => setViewDate(new Date());
   const isCurrentMonth = viewDate.getMonth() === new Date().getMonth() && viewDate.getFullYear() === new Date().getFullYear();
 
+  const monthActiveDays = monthQuizzes.length;
+  const monthElapsedDays = useMemo(() => {
+    const now = new Date();
+    const totalMonthDays = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 0).getDate();
+    if (viewDate.getFullYear() === now.getFullYear() && viewDate.getMonth() === now.getMonth()) {
+      return now.getDate();
+    }
+    return totalMonthDays;
+  }, [viewDate]);
+
+  const monthAvgDailySec = monthActiveDays > 0 ? Math.round(monthHours / monthActiveDays) : 0;
+
+  const monthBestDay = useMemo(() => {
+    if (monthQuizzes.length === 0) return null;
+    const best = [...monthQuizzes].sort((a, b) => (b.totalTime - a.totalTime) || (b.quizzes.length - a.quizzes.length))[0];
+    const dd = String(best.date.getDate()).padStart(2, '0');
+    const mm = String(best.date.getMonth() + 1).padStart(2, '0');
+    return {
+      timeSec: best.totalTime,
+      quizzes: best.quizzes.length,
+      label: `${dd}/${mm}`,
+    };
+  }, [monthQuizzes]);
+
   const handleSelectDay = useCallback((key: string, isSelected: boolean) => {
     if (isSelected) { setSelectedKey(null); return; }
     setSelectedKey(key);
@@ -326,83 +384,64 @@ export default function StudyCalendar({ history, externalViewDate }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Streak banner */}
-      {streak > 0 && (
-        <div className="glass-card p-3 flex items-center gap-3 bg-gradient-to-r from-orange-500/10 to-red-500/5 border-orange-500/20">
-          <div className="w-10 h-10 rounded-xl bg-orange-500/15 border border-orange-500/25 flex items-center justify-center flex-shrink-0">
-            <Flame className="w-5 h-5 text-orange-400" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-black text-orange-400">{streak} Day Streak 🔥</div>
-            <p className="text-[10px] text-foreground/40 mt-0.5">
-              {streak >= 7 ? 'Incredible consistency!' : streak >= 3 ? 'Keep it going!' : 'Building momentum!'}
-            </p>
-          </div>
-          <div className="text-right flex-shrink-0">
-            <div className="text-[9px] text-foreground/30 uppercase tracking-wider">Today</div>
-            <div className={`text-sm font-black ${history.some(r => new Date(r.timestamp).toDateString() === today) ? 'text-emerald-400' : 'text-foreground/25'}`}>
-              {history.some(r => new Date(r.timestamp).toDateString() === today) ? '✓' : '—'}
+      {/* Progress Calendar Card (matching RJ Study Tracker) */}
+      <div className="glass-card p-4">
+        {/* Card title row */}
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-primary/12 border border-primary/20 flex items-center justify-center flex-shrink-0">
+              <Calendar className="w-4 h-4 text-primary" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="text-sm sm:text-base font-black text-foreground leading-tight">Progress Calendar</h3>
+                {synced && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/12 text-emerald-500 border border-emerald-500/25">
+                    <Link2 className="w-2.5 h-2.5" /> Synced
+                  </span>
+                )}
+              </div>
+              <p className="text-[10px] font-bold text-foreground/45 truncate mt-0.5">
+                {subjectCountLabel ? `${subjectCountLabel} · ` : ''}{totalDaysWithQuizzes} active day{totalDaysWithQuizzes === 1 ? '' : 's'} all-time
+              </p>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Month stats (or filtered stats) */}
-      <div className="grid grid-cols-4 gap-2">
-        {(activeFilter && filterStats ? [
-          { label: 'Range Quizzes', value: filterStats.quizzes, color: 'text-primary' },
-          { label: 'Range Time', value: fmtHours(Math.round(filterStats.hours * 3600)), color: 'text-violet-500' },
-          { label: 'Avg Accuracy', value: `${filterStats.avgAcc}%`, color: 'text-emerald-400' },
-          { label: 'Best Score', value: `${filterStats.best}%`, color: 'text-orange-400' },
-        ] : [
-          { label: 'All-Time Days',  value: totalDaysWithQuizzes, color: 'text-primary'      },
-          { label: 'Month Quizzes',  value: monthTotal,           color: 'text-violet-500'   },
-          { label: 'Month Time',     value: fmtHours(monthHours), color: 'text-purple-400'   },
-          { label: 'Streak',         value: `${streak}d`,         color: 'text-orange-400'   },
-        ]).map((s, i) => (
-          <div key={i} className="glass-card p-2.5 text-center">
-            <div className={`font-black text-sm ${s.color}`}>{s.value}</div>
-            <div className="text-[8px] text-foreground/30 uppercase tracking-wider mt-0.5">{s.label}</div>
+          <div className="relative flex-shrink-0">
+            <button
+              onClick={toggleFilterMode}
+              className={`p-2 rounded-xl border transition-all active:scale-90 ${
+                filterMode
+                  ? 'bg-primary/25 border-primary/50 text-primary ring-2 ring-primary/30 shadow-md shadow-primary/15'
+                  : activeFilter
+                    ? 'bg-primary/20 border-primary/40 text-primary shadow-sm shadow-primary/10'
+                    : 'bg-foreground/5 border-border text-foreground/55 hover:bg-foreground/10 hover:text-foreground'
+              }`}
+              title="Filter date range"
+              aria-label="Filter calendar date range"
+            >
+              <CalendarRange className="w-4 h-4" />
+            </button>
+            {activeFilter && !filterMode && (
+              <span className="absolute -top-2 -right-2 text-[7px] font-black bg-primary text-primary-foreground px-1.5 py-0.5 rounded-full leading-none whitespace-nowrap shadow-md pointer-events-none">
+                {filterBadgeLabel}
+              </span>
+            )}
           </div>
-        ))}
-      </div>
+        </div>
 
-      {/* Calendar */}
-      <div className="glass-card p-4">
         {/* Month nav header */}
         <div className="flex items-center justify-between mb-3">
           <button onClick={() => setViewDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))}
+            aria-label="Previous month"
             className="p-2 rounded-xl bg-foreground/5 hover:bg-foreground/10 border border-border transition-colors">
             <ChevronLeft className="w-4 h-4 text-foreground" />
           </button>
 
           <div className="flex items-center gap-2">
-            <h3 className="text-lg font-black bg-gradient-to-r from-foreground to-foreground/60 bg-clip-text text-transparent" style={{ fontFamily: "'Georgia', serif" }}>
-              {MONTHS[viewDate.getMonth()]} <span className="font-medium text-foreground/40 text-sm">{viewDate.getFullYear()}</span>
-            </h3>
-
-            {/* 🗓️ Filter button — centered next to month name */}
-            <div className="relative">
-              <button
-                onClick={toggleFilterMode}
-                className={`p-1.5 rounded-lg border transition-all active:scale-90 ${
-                  filterMode
-                    ? 'bg-primary/25 border-primary/50 text-primary ring-2 ring-primary/30 shadow-md shadow-primary/15'
-                    : activeFilter
-                      ? 'bg-primary/20 border-primary/40 text-primary shadow-sm shadow-primary/10'
-                      : 'bg-foreground/5 border-border text-foreground/50 hover:bg-foreground/10 hover:text-foreground/70'
-                }`}
-                title="Filter date range"
-              >
-                <CalendarRange className="w-4 h-4" />
-              </button>
-              {activeFilter && !filterMode && (
-                <span className="absolute -top-2 -right-2 text-[7px] font-black bg-primary text-primary-foreground px-1.5 py-0.5 rounded-full leading-none whitespace-nowrap shadow-md pointer-events-none">
-                  {filterBadgeLabel}
-                </span>
-              )}
-            </div>
-
+            <h4 className="text-base sm:text-lg font-black text-foreground">
+              {MONTHS[viewDate.getMonth()]} <span className="font-semibold text-foreground/45 text-sm">{viewDate.getFullYear()}</span>
+            </h4>
             {!isCurrentMonth && !filterMode && (
               <button onClick={jumpToToday} className="text-[9px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-1 rounded-lg hover:bg-primary/20 transition-all active:scale-95">
                 Today
@@ -411,9 +450,27 @@ export default function StudyCalendar({ history, externalViewDate }: Props) {
           </div>
 
           <button onClick={() => setViewDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))}
+            aria-label="Next month"
             className="p-2 rounded-xl bg-foreground/5 hover:bg-foreground/10 border border-border transition-colors">
             <ChevronRight className="w-4 h-4 text-foreground" />
           </button>
+        </div>
+
+        {/* Streak + Best Streak + Weekly consistency pills (RJ Study Tracker parity) */}
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-orange-500/12 text-orange-500 border border-orange-500/20">
+              <span>{streak}</span>
+              <Flame className="w-3.5 h-3.5" />
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+              <Trophy className="w-3 h-3" />
+              <span>{bestStreak}d best</span>
+            </span>
+          </div>
+          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/20">
+            {weeklyConsistencyPct}% weekly
+          </span>
         </div>
 
         {/* ── Filter Mode Instruction Strip (inline, above calendar grid) ── */}
@@ -585,20 +642,84 @@ export default function StudyCalendar({ history, externalViewDate }: Props) {
               }
               cellIdx++;
               if (cellIdx % 7 === 0) {
-                const weekRow = weeklyRows.find(w => w.afterIdx === i);
-                if (weekRow) {
-                  elements.push(<WeeklySummaryRow key={`week-${i}`} quizzes={weekRow.quizzes} hours={weekRow.hours} />);
+                const wIdx = weeklyRows.findIndex(w => w.afterIdx === i);
+                if (wIdx >= 0) {
+                  const weekRow = weeklyRows[wIdx];
+                  const maxW = Math.max(...weeklyRows.map(w => w.hours), 1);
+                  elements.push(<WeeklySummaryRow key={`week-${i}`} weekNum={wIdx + 1} quizzes={weekRow.quizzes} hours={weekRow.hours} maxHours={maxW} />);
                 }
               }
             }
             if (cellIdx % 7 !== 0) {
-              const weekRow = weeklyRows.find(w => w.afterIdx === calendarDays.length - 1);
-              if (weekRow) {
-                elements.push(<WeeklySummaryRow key="week-last" quizzes={weekRow.quizzes} hours={weekRow.hours} />);
+              const wIdx = weeklyRows.findIndex(w => w.afterIdx === calendarDays.length - 1);
+              if (wIdx >= 0) {
+                const weekRow = weeklyRows[wIdx];
+                const maxW = Math.max(...weeklyRows.map(w => w.hours), 1);
+                elements.push(<WeeklySummaryRow key="week-last" weekNum={wIdx + 1} quizzes={weekRow.quizzes} hours={weekRow.hours} maxHours={maxW} />);
               }
             }
             return elements;
           })()}
+        </div>
+
+        {/* 4 Bottom Calendar Summary Tiles (matching RJ Study Tracker) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
+          {activeFilter && filterStats ? (
+            <>
+              <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">⏱ Range Time</div>
+                <div className="text-sm font-black text-foreground mt-0.5">{fmtHours(Math.round(filterStats.hours * 3600))}</div>
+                <div className="text-[10px] text-foreground/45">{filterBadgeLabel}</div>
+              </div>
+              <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">✓ Quizzes</div>
+                <div className="text-sm font-black text-foreground mt-0.5">{filterStats.quizzes}</div>
+                <div className="text-[10px] text-foreground/45">completed</div>
+              </div>
+              <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">🎯 Avg Accuracy</div>
+                <div className="text-sm font-black text-emerald-500 mt-0.5">{filterStats.avgAcc}%</div>
+                <div className="h-1 bg-foreground/10 rounded-full mt-1.5 overflow-hidden">
+                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${filterStats.avgAcc}%` }} />
+                </div>
+              </div>
+              <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">🏆 Best Score</div>
+                <div className="text-sm font-black text-primary mt-0.5">{filterStats.best}%</div>
+                <div className="text-[10px] text-foreground/45">in range</div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">⏱ Study</div>
+                <div className="text-sm font-black text-foreground mt-0.5">{fmtHours(monthHours)}</div>
+                <div className="text-[10px] text-foreground/45">~{fmtHours(monthAvgDailySec)}/day</div>
+              </div>
+              <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">✓ Quizzes</div>
+                <div className="text-sm font-black text-foreground mt-0.5">{monthTotal}</div>
+                <div className="text-[10px] text-foreground/45">completed</div>
+              </div>
+              <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">📅 Active</div>
+                <div className="text-sm font-black text-foreground mt-0.5">
+                  {monthActiveDays}<span className="text-xs font-bold text-foreground/45">/{monthElapsedDays}</span>
+                </div>
+                <div className="h-1 bg-foreground/10 rounded-full mt-1.5 overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full"
+                    style={{ width: `${Math.min(100, monthElapsedDays > 0 ? Math.round((monthActiveDays / monthElapsedDays) * 100) : 0)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">🏆 Best Day</div>
+                <div className="text-sm font-black text-foreground mt-0.5">{monthBestDay ? fmtHours(monthBestDay.timeSec) : '—'}</div>
+                <div className="text-[10px] text-foreground/45">{monthBestDay ? `${monthBestDay.label} · ${monthBestDay.quizzes}q` : 'No data'}</div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Legend */}
@@ -614,13 +735,24 @@ export default function StudyCalendar({ history, externalViewDate }: Props) {
       {/* Day detail panel — only when NOT in filter mode */}
       {selectedKey && !filterMode && (
         <div className="glass-card p-5 animate-fade-in">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-black text-foreground">
               📅 {new Date(selectedKey).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
             </h3>
-            <button onClick={() => setSelectedKey(null)} className="text-foreground/30 hover:text-foreground transition-colors">
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              {onOpenDailyDate && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDailyDate(new Date(selectedKey))}
+                  className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-primary/12 text-primary border border-primary/25 hover:bg-primary/20 transition-colors"
+                >
+                  Daily Log →
+                </button>
+              )}
+              <button onClick={() => setSelectedKey(null)} className="text-foreground/30 hover:text-foreground transition-colors p-1">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {selectedQuizzes.length === 0 ? (

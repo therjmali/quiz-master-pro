@@ -3,7 +3,7 @@ import HomeOverview from './HomeOverview';
 import { listDrafts } from '../../utils/drafts';
 import { useMemo, useState } from 'react';
 import { useAuth } from 'zitejs/auth';
-import { Plus, ChevronRight, Flame, Play, Hash, Target, Clock, ChevronDown, ChevronUp, Filter, TrendingUp, Dumbbell } from 'lucide-react';
+import { Plus, ChevronRight, Flame, Play, Hash, Target, Clock, ChevronDown, ChevronUp, Filter, TrendingUp, Dumbbell, Calendar } from 'lucide-react';
 import SubjectFilterPopup from '../SubjectFilterPopup';
 import { SessionMode, filterBySession } from '../SessionSelector';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
@@ -40,6 +40,7 @@ interface Props {
   onViewResult: (r: QuizResult) => void;
   onDeleteHistory: (id: string) => void;
   onOpenProgress?: () => void;
+  onOpenCalendar?: () => void;
   onLibrary: () => void;
   onPractice?: (questions: QuizQuestion[]) => void;
   onFlashcards?: (filter?: 'review') => void;
@@ -216,7 +217,7 @@ function RecentQuizCard({ result, idx, onClick }: { result: QuizResult; idx: num
   );
 }
 
-export default function DashboardScreen({ history, hasSavedSession, onResumeDraft, onResumeSession, onDiscardSession, onStartCreate, onViewResult, onDeleteHistory, onOpenProgress, onLibrary, onPractice, onFlashcards, onOpenChatbot, onPracticeDashboard, loadingOlder, subjectFilter, onSubjectFilterChange, sessionMode, subjectPopupOpen, onSubjectPopupOpen, onSubjectPopupClose }: Props) {
+export default function DashboardScreen({ history, hasSavedSession, onResumeDraft, onResumeSession, onDiscardSession, onStartCreate, onViewResult, onDeleteHistory, onOpenProgress, onOpenCalendar, onLibrary, onPractice, onFlashcards, onOpenChatbot, onPracticeDashboard, loadingOlder, subjectFilter, onSubjectFilterChange, sessionMode, subjectPopupOpen, onSubjectPopupOpen, onSubjectPopupClose }: Props) {
   const { user } = useAuth();
   const { profile } = useProfileStore();
   const vis = profile.featureVisibility;
@@ -366,7 +367,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
           hasUsedFlashcards={(() => { try { return localStorage.getItem('qmp_used_flashcards') === 'true'; } catch { return false; } })()}
           onStartCreate={onStartCreate}
           onLibrary={onLibrary}
-          onStats={() => {}}
+          onStats={() => onOpenCalendar?.()}
           onFlashcards={onFlashcards}
           onDismiss={() => { setChecklistDismissed(true); try { localStorage.setItem('qmp_checklist_dismissed', 'true'); } catch {} }}
         />
@@ -397,8 +398,15 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
         </div>
       )}
 
-      {/* Daily Practice Hero */}
-      <div className="glass-card p-5 relative overflow-hidden">
+      {/* Daily Practice Hero — clicking opens Stats Progress Calendar (matching RJ Tracker) */}
+      <div
+        onClick={onOpenCalendar}
+        onKeyDown={onOpenCalendar ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenCalendar(); } } : undefined}
+        role={onOpenCalendar ? 'button' : undefined}
+        tabIndex={onOpenCalendar ? 0 : undefined}
+        aria-label={onOpenCalendar ? 'Daily Practice — open Progress Calendar' : undefined}
+        className={`glass-card p-5 relative overflow-hidden ${onOpenCalendar ? 'cursor-pointer hover:border-primary/35 active:scale-[0.99] transition-all' : ''}`}
+      >
         <div className="absolute inset-0 bg-gradient-to-br from-primary/6 via-transparent to-accent/4 pointer-events-none rounded-[1.25rem]" />
         <div className="relative flex items-center gap-4">
           <div className="relative flex-shrink-0">
@@ -408,7 +416,16 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
             </div>
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-base font-black text-foreground">Daily Practice</h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-black text-foreground">Daily Practice</h2>
+              {onOpenCalendar && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
+                  <Calendar className="w-2.5 h-2.5" />
+                  <span>Calendar</span>
+                  <ChevronRight className="w-2.5 h-2.5" />
+                </span>
+              )}
+            </div>
             <div className="mt-1.5">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-[10px] text-foreground/40 font-bold">
@@ -448,7 +465,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
               </span>
             </div>
           </div>
-          <button onClick={onStartCreate}
+          <button onClick={(e) => { e.stopPropagation(); onStartCreate(); }}
             className="flex-shrink-0 flex items-center gap-1.5 bg-primary hover:brightness-110 text-primary-foreground text-sm font-bold px-4 py-3 rounded-2xl shadow-lg shadow-primary/30 transition-all active:scale-[0.97]">
             <Plus className="w-4 h-4" />
             <span className="hidden xs:inline">New Quiz</span>

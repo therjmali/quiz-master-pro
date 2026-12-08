@@ -271,6 +271,7 @@ function AppScreens({
   const [chatbotState, setChatbotState] = useState<{ open: boolean; questionContext?: import('./components/AIChatbot').QuestionContext }>({ open: false });
   const [flashcardInitFilter, setFlashcardInitFilter] = useState<'all' | 'known' | 'review' | 'unmarked'>('all');
   const [detailLoading, setDetailLoading] = useState(false);
+  const [calendarFocusNonce, setCalendarFocusNonce] = useState(0);
   const swipeRef = useRef<HTMLDivElement>(null);
   const reportPreviewOriginRef = useRef<Screen>('results');
   const screenRef = useRef<Screen>('dashboard');
@@ -867,6 +868,7 @@ function AppScreens({
                   onViewResult={r => viewResultWithDetail(r, 'dashboard')}
                   onDeleteHistory={id => { trashResult(id); onCloudDirty('quiz', 'critical'); }}
                   onOpenProgress={() => navigateTo('profile')}
+                  onOpenCalendar={() => { setCalendarFocusNonce(n => n + 1); navigateTo('stats'); }}
                   onLibrary={() => navigateTo('library')}
                   onPractice={qs => { quiz.startQuiz(qs); setScreen('quiz'); }}
                   onFlashcards={(filter?: 'review') => { if (filter) setFlashcardInitFilter(filter); else setFlashcardInitFilter('all'); navigateTo('flashcards'); }}
@@ -982,7 +984,12 @@ function AppScreens({
         {/* Statistics */}
         {screen === 'stats' && (
           <ErrorBoundary screenName="Statistics" onReset={() => navigateTo('dashboard')}>
-            <StatsScreen history={history} onOpenChatbot={() => startTransition(() => setChatbotState({ open: true }))} onViewResult={r => viewResultWithDetail(r, 'stats')} />
+            <StatsScreen
+              history={history}
+              onOpenChatbot={() => startTransition(() => setChatbotState({ open: true }))}
+              onViewResult={r => viewResultWithDetail(r, 'stats')}
+              calendarFocusNonce={calendarFocusNonce}
+            />
           </ErrorBoundary>
         )}
 

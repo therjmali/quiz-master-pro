@@ -1,7 +1,7 @@
 import { useEffect, useRef, KeyboardEvent, useMemo, useState, useCallback } from 'react';
 import { totalTimerSeconds } from '../../utils/examModes';
 import { canEnterQuestion, prevOpenIndex } from '../../utils/quizNav';
-import { ChevronDown, ChevronUp, CheckCircle2, XCircle, BookOpen, Sparkles, Loader2, Pause, Play, Flag, Bookmark } from 'lucide-react';
+import { ChevronDown, ChevronUp, CheckCircle2, XCircle, BookOpen, Sparkles, Loader2, Pause, Play, Flag, Bookmark, Pencil } from 'lucide-react';
 import ZoomControl from './ZoomControl';
 import { toast } from 'sonner';
 import { hapticTap, hapticSuccess, hapticError } from '../../utils/haptics';
@@ -221,7 +221,7 @@ export default function QuizScreen({
   timeLeftPerQ, totalTimeLeft, forcedNext, settings,
   rationaleCache = {}, getAiRationale,
   onAnswer, onNext, onPrev, onJump,
-  onFinish, onSubmitNow, onTimeExpired, onAdvanceAfterExpiry, onToggleFlag, onExitQuiz, onApplySettings, studyStreak = 0,
+  onFinish, onSubmitNow, onTimeExpired, onAdvanceAfterExpiry, onToggleFlag, onExitQuiz, onApplySettings, studyStreak: _studyStreak = 0,
   onEditQuestion,
   isPaused: externalPaused, onPauseChange,
   saveSignal,
@@ -233,13 +233,22 @@ export default function QuizScreen({
   const [showSubmitDialog, setShowSubmitDialog] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
-  const [feedbackAnswer, setFeedbackAnswer] = useState<string | null>(null);
+  const [feedbackState, setFeedbackState] = useState<{ idx: number; answer: string } | null>(null);
   const [imgLoading, setImgLoading] = useState(false);
   const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
-  const [rippleIdx, setRippleIdx] = useState<number | null>(null);
+  const [rippleTarget, setRippleTarget] = useState<{ qIdx: number; optIdx: number } | null>(null);
   const imgZoom = useImageZoom();
   const [fileTree, setFileTree] = useState<FileNode>(() => loadFileTree());
   const paused = externalPaused ?? isPaused;
+
+  const canUsePaperMode = settings.timerMode !== 'per-question' && !settings.mockExamMode;
+  const [viewMode, setViewMode] = useState<'card' | 'paper'>(() => {
+    try { return localStorage.getItem('qmp_quiz_view_mode') === 'paper' ? 'paper' : 'card'; } catch { return 'card'; }
+  });
+  const effectiveViewMode: 'card' | 'paper' = canUsePaperMode ? viewMode : 'card';
+  const isPaperMode = effectiveViewMode === 'paper';
+
+  const feedbackAnswer = feedbackState && feedbackState.idx === currentIndex ? feedbackState.answer : null;
 
   const togglePause = useCallback(() => {
     const next = !paused;
@@ -272,30 +281,35 @@ export default function QuizScreen({
     return isQuestionBookmarked(fileTree, q.question);
   }, [fileTree, q]);
 
-  const handleToggleBookmark = useCallback(() => {
-    if (!q) return;
+  const handleToggleBookmarkFor = useCallback((targetIdx: number) => {
+    const targetQ = quizData[targetIdx];
+    if (!targetQ) return;
     // addBookmarkToTree / removeBookmarkNode return a NEW tree and save it themselves, so the icon updates at once
-    if (isQuestionBookmarked(fileTree, q.question)) {
-      const target = getAllBookmarks(fileTree).find(b => b.bookmarkData?.question === q.question);
+    if (isQuestionBookmarked(fileTree, targetQ.question)) {
+      const target = getAllBookmarks(fileTree).find(b => b.bookmarkData?.question === targetQ.question);
       if (!target) return;
       setFileTree(removeBookmarkNode(fileTree, target.id));
       toast('🔖 Bookmark removed');
       return;
     }
     setFileTree(addBookmarkToTree(fileTree, {
-      question: q.question,
-      options: q.options,
-      correctAnswer: q.correctAnswer,
-      userAnswer: userAnswers[currentIndex],
-      rationale: q.rationale,
-      difficulty: q.difficulty,
-      questionType: q.questionType,
+      question: targetQ.question,
+      options: targetQ.options,
+      correctAnswer: targetQ.correctAnswer,
+      userAnswer: userAnswers[targetIdx],
+      rationale: targetQ.rationale,
+      difficulty: targetQ.difficulty,
+      questionType: targetQ.questionType,
       quizTitle: settings.quizTitle || 'Quiz',
       subject: settings.subject || 'General',
       bookmarkedAt: Date.now(),
     }));
     toast.success('🔖 Bookmarked!');
-  }, [q, currentIndex, userAnswers, settings, fileTree]);
+  }, [quizData, userAnswers, settings, fileTree]);
+
+  const handleToggleBookmark = useCallback(() => {
+    handleToggleBookmarkFor(currentIndex);
+  }, [handleToggleBookmarkFor, currentIndex]);
 
   const opts = q?.shuffledOpts || q?.options || [];
   const answered = userAnswers[currentIndex] !== null;
@@ -304,21 +318,18 @@ export default function QuizScreen({
   const isFlagged = flaggedQuestions[currentIndex];
   const isLiveMode = settings.mode === 'live';
 
-  // 🔥 Instant feedback: correct answers in a row. Exam: the daily streak (answers stay hidden until submit).
+  // 🔥 Instant feedback: correct answers in a row (milestone toast in live mode).
   const streak = useMemo(() => quizStreak(quizData, userAnswers), [quizData, userAnswers]);
-  const bestRunRef = useRef(0);
-  bestRunRef.current = Math.max(bestRunRef.current, streak.best);
-  const [streakPulse, setStreakPulse] = useState(0);
   const prevRunRef = useRef({ live: isLiveMode, run: streak.current });
   useEffect(() => {
     const prev = prevRunRef.current;
     prevRunRef.current = { live: isLiveMode, run: streak.current };
-    if (!isLiveMode || prev.live !== isLiveMode) return; // nothing to celebrate after a mode switch or a resume
-    if (streak.current > prev.run) {
-      setStreakPulse(n => n + 1);
-      if (isStreakMilestone(prev.run, streak.current)) { hapticSuccess(); toast(`🔥 ${streak.current} in a row!`, { duration: 1800 }); }
+    if (!isLiveMode || prev.live !== isLiveMode) return;
+    if (streak.current > prev.run && isStreakMilestone(prev.run, streak.current)) {
+      hapticSuccess();
+      toast(`🔥 ${streak.current} in a row!`, { duration: 1800 });
     }
-  }, [streak.current, isLiveMode]); // eslint-disable-line
+  }, [streak.current, isLiveMode]);
 
   const perQTotal = settings.timerMode === 'per-question'
     ? settings.timerValue * (settings.timerUnit === 'min' ? 60 : 1) : 0;
@@ -388,87 +399,207 @@ export default function QuizScreen({
   }, [totalTimeLeft, settings.timerMode, paused]);
 
   useEffect(() => {
-    setFeedbackAnswer(null);
-    imgZoom.resetZoom();
+    if (!isPaperMode) {
+      setFeedbackState(null);
+      imgZoom.resetZoom();
+    }
     const nextQ = quizData[currentIndex];
     setImgLoading(!!nextQ?.imageUrl);
-  }, [currentIndex]); // eslint-disable-line
+  }, [currentIndex, isPaperMode]); // eslint-disable-line
 
-  // Multiple-answer questions: in instant-feedback mode the ticks are kept here until "Check answer" is pressed.
-  const isMulti = q?.kind === 'multiple';
-  const [pending, setPending] = useState<string[]>([]);
-  useEffect(() => { setPending([]); }, [currentIndex]);
-  const storedSet = useMemo(() => decodeSet(userAnswers[currentIndex]), [userAnswers, currentIndex]);
-  const shownSet = isMulti ? (isLiveMode && !answered ? pending : storedSet) : [];
+  // Multiple-answer questions: per-question pending map so both Card & Exam Paper Scroll stay isolated.
+  const [pendingMap, setPendingMap] = useState<Record<number, string[]>>({});
+  useEffect(() => { setPendingMap({}); setFeedbackState(null); }, [quizData]);
 
-  const checkMulti = useCallback(() => {
-    if (!q || !pending.length || isForced || answered) return;
-    const enc = encodeSet(q.options, pending);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const programmaticScrollLockRef = useRef(0);
+  const currentIndexRef = useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
+  const onJumpRef = useRef(onJump);
+  onJumpRef.current = onJump;
+
+  const scrollToPaperQuestion = useCallback((idx: number) => {
+    programmaticScrollLockRef.current = Date.now() + 500;
+    requestAnimationFrame(() => {
+      document.getElementById(`paper-q-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
+
+  const handleViewModeChange = useCallback((nextMode: 'card' | 'paper') => {
+    if (nextMode === 'paper' && !canUsePaperMode) {
+      toast.info('Paper scroll is unavailable in mock exam lock or per-question timer mode');
+      return;
+    }
+    setViewMode(nextMode);
+    try { localStorage.setItem('qmp_quiz_view_mode', nextMode); } catch { /* noop */ }
+    if (nextMode === 'paper') {
+      scrollToPaperQuestion(currentIndexRef.current);
+    }
+  }, [canUsePaperMode, scrollToPaperQuestion]);
+
+  const handleHeaderPrev = useCallback(() => {
+    if (isLiveMode && feedbackState) setFeedbackState(null);
+    if (isPaperMode) {
+      const prevIdx = prevOpenIndex(currentIndex, forcedNext, !settings.mockExamMode);
+      if (prevIdx >= 0) {
+        onJump(prevIdx);
+        scrollToPaperQuestion(prevIdx);
+      }
+      return;
+    }
+    onPrev();
+  }, [isLiveMode, feedbackState, isPaperMode, currentIndex, forcedNext, settings.mockExamMode, onJump, scrollToPaperQuestion, onPrev]);
+
+  const handleHeaderNext = useCallback(() => {
+    if (isLiveMode && feedbackState) setFeedbackState(null);
+    if (isPaperMode) {
+      if (currentIndex + 1 < quizData.length) {
+        const nextIdx = currentIndex + 1;
+        onJump(nextIdx);
+        scrollToPaperQuestion(nextIdx);
+      }
+      return;
+    }
+    onNext();
+  }, [isLiveMode, feedbackState, isPaperMode, currentIndex, quizData.length, onJump, scrollToPaperQuestion, onNext]);
+
+  // Passive scrollspy in Paper Scroll mode so header Q# & segmented bar track visible question smoothly.
+  useEffect(() => {
+    if (!isPaperMode || paused) return;
+    const root = scrollRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+    const items = Array.from(root.querySelectorAll<HTMLElement>('.prem-paper-item[data-qidx]'));
+    if (!items.length) return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (Date.now() < programmaticScrollLockRef.current) return;
+        let bestIdx: number | null = null;
+        let bestRatio = 0;
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const idx = Number((entry.target as HTMLElement).dataset.qidx);
+          if (!Number.isNaN(idx) && entry.intersectionRatio >= bestRatio) {
+            bestRatio = entry.intersectionRatio;
+            bestIdx = idx;
+          }
+        }
+        if (bestIdx !== null && bestIdx !== currentIndexRef.current) {
+          onJumpRef.current(bestIdx);
+        }
+      },
+      { root, threshold: [0.35, 0.6, 0.85], rootMargin: '-10% 0px -35% 0px' },
+    );
+    items.forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, [isPaperMode, paused, quizData.length]);
+
+  const checkMultiFor = useCallback((targetIdx: number) => {
+    const targetQ = quizData[targetIdx];
+    const targetPending = pendingMap[targetIdx] ?? [];
+    const targetForced = forcedNext[targetIdx];
+    const targetAnswered = userAnswers[targetIdx] !== null;
+    if (!targetQ || !targetPending.length || targetForced || targetAnswered) return;
+    const enc = encodeSet(targetQ.options, targetPending);
     hapticTap();
-    onAnswer(currentIndex, enc);
-    setFeedbackAnswer(enc);
-    if (isAnswerCorrect(q, enc)) hapticSuccess(); else hapticError();
-  }, [q, pending, isForced, answered, currentIndex, onAnswer]);
+    onAnswer(targetIdx, enc);
+    setPendingMap(prev => {
+      const next = { ...prev };
+      delete next[targetIdx];
+      return next;
+    });
+    setFeedbackState({ idx: targetIdx, answer: enc });
+    if (isAnswerCorrect(targetQ, enc)) hapticSuccess(); else hapticError();
+  }, [quizData, pendingMap, forcedNext, userAnswers, onAnswer]);
 
-  const handleOptionClick = useCallback((opt: string, idx: number) => {
-    if (isForced) return;
-    if (isMulti) {
-      if (isLiveMode && (feedbackAnswer !== null || answered)) return;
+  const handleOptionClickFor = useCallback((targetIdx: number, opt: string, optIdx: number) => {
+    const targetQ = quizData[targetIdx];
+    if (!targetQ || forcedNext[targetIdx]) return;
+    if (isPaperMode && targetIdx !== currentIndexRef.current) {
+      onJump(targetIdx);
+    }
+    const targetMulti = targetQ.kind === 'multiple';
+    const targetAnswered = userAnswers[targetIdx] !== null;
+    const activeFeedbackHere = feedbackState?.idx === targetIdx;
+
+    if (targetMulti) {
+      if (isLiveMode && (activeFeedbackHere || targetAnswered)) return;
       hapticTap();
-      const base = isLiveMode ? pending : storedSet;
+      const base = isLiveMode ? (pendingMap[targetIdx] ?? []) : decodeSet(userAnswers[targetIdx]);
       const next = base.includes(opt) ? base.filter(o => o !== opt) : [...base, opt];
-      if (isLiveMode) { setPending(next); return; }
-      onAnswer(currentIndex, next.length ? encodeSet(q.options, next) : null);
-      if (!next.length) onConfidenceChange?.(currentIndex, null);
+      if (isLiveMode) {
+        setPendingMap(prev => ({ ...prev, [targetIdx]: next }));
+        return;
+      }
+      onAnswer(targetIdx, next.length ? encodeSet(targetQ.options, next) : null);
+      if (!next.length) onConfidenceChange?.(targetIdx, null);
       return;
     }
-    if (isLiveMode && (feedbackAnswer !== null || answered)) return;
+
+    if (isLiveMode && (activeFeedbackHere || targetAnswered)) return;
     // Tap the selected option again to clear it (exam mode; instant-feedback answers are final).
-    if (!isLiveMode && userAnswers[currentIndex] === opt) {
+    if (!isLiveMode && userAnswers[targetIdx] === opt) {
       hapticTap();
-      onAnswer(currentIndex, null);
-      onConfidenceChange?.(currentIndex, null);
+      onAnswer(targetIdx, null);
+      onConfidenceChange?.(targetIdx, null);
       return;
     }
     hapticTap();
-    setRippleIdx(idx);
-    setTimeout(() => setRippleIdx(null), 400);
-    onAnswer(currentIndex, opt);
+    setRippleTarget({ qIdx: targetIdx, optIdx });
+    setTimeout(() => setRippleTarget(null), 400);
+    onAnswer(targetIdx, opt);
     if (isLiveMode) {
-      setFeedbackAnswer(opt);
-      if (isAnswerCorrect(q, opt)) hapticSuccess(); else hapticError();
+      setFeedbackState({ idx: targetIdx, answer: opt });
+      if (isAnswerCorrect(targetQ, opt)) hapticSuccess(); else hapticError();
     }
-  }, [isForced, isMulti, isLiveMode, feedbackAnswer, answered, currentIndex, onAnswer, onConfidenceChange, userAnswers, q, pending, storedSet]);
+  }, [quizData, forcedNext, isPaperMode, onJump, userAnswers, feedbackState, isLiveMode, pendingMap, onAnswer, onConfidenceChange]);
 
-  const handleFeedbackNext = () => { setFeedbackAnswer(null); onNext(); };
+  const handleFeedbackNext = useCallback(() => {
+    const srcIdx = feedbackState?.idx ?? currentIndexRef.current;
+    setFeedbackState(null);
+    if (isPaperMode) {
+      if (srcIdx + 1 < quizData.length) {
+        onJump(srcIdx + 1);
+        scrollToPaperQuestion(srcIdx + 1);
+      }
+      return;
+    }
+    onNext();
+  }, [feedbackState, isPaperMode, quizData.length, onJump, scrollToPaperQuestion, onNext]);
 
-  const getOptClass = useCallback((opt: string): string => {
-    const isSelected = isMulti ? shownSet.includes(opt) : userAnswers[currentIndex] === opt;
-    const isCorrectOpt = isMulti ? correctOptionsOf(q).includes(opt) : (opt === q.correctAnswer || q.correctAnswers?.includes(opt) || false);
-    if (isLiveMode && answered) {
+  const getOptClassFor = useCallback((targetIdx: number, opt: string, shownMultiSet: string[]): string => {
+    const targetQ = quizData[targetIdx];
+    if (!targetQ) return '';
+    const targetMulti = targetQ.kind === 'multiple';
+    const targetAnswered = userAnswers[targetIdx] !== null;
+    const targetForced = forcedNext[targetIdx];
+    const isSelected = targetMulti ? shownMultiSet.includes(opt) : userAnswers[targetIdx] === opt;
+    const isCorrectOpt = targetMulti
+      ? correctOptionsOf(targetQ).includes(opt)
+      : (opt === targetQ.correctAnswer || targetQ.correctAnswers?.includes(opt) || false);
+    if (isLiveMode && targetAnswered) {
       if (isCorrectOpt) return 'prem-opt-correct';
       if (isSelected && !isCorrectOpt) return 'prem-opt-incorrect';
       return 'prem-opt-dimmed';
     }
-    if (isForced) {
+    if (targetForced) {
       if (isCorrectOpt) return 'prem-opt-correct';
       return 'prem-opt-dimmed';
     }
     if (isSelected) return 'prem-opt-selected';
     return '';
-  }, [userAnswers, currentIndex, q, isMulti, shownSet, isLiveMode, answered, isForced]);
+  }, [quizData, userAnswers, forcedNext, isLiveMode]);
 
   const handleKey = (e: KeyboardEvent) => {
     // Allow arrow navigation even when feedback is active (clears feedback + advances)
     if (feedbackAnswer !== null) {
-      if (e.key === 'ArrowRight') { setFeedbackAnswer(null); onNext(); }
+      if (e.key === 'ArrowRight') { handleFeedbackNext(); }
       return;
     }
-    if (e.key === 'ArrowRight') onNext();
-    if (e.key === 'ArrowLeft') onPrev();
+    if (e.key === 'ArrowRight') handleHeaderNext();
+    if (e.key === 'ArrowLeft') handleHeaderPrev();
     if (['1', '2', '3', '4'].includes(e.key)) {
       const opt = opts[+e.key - 1];
-      if (opt) handleOptionClick(opt, +e.key - 1);
+      if (opt) handleOptionClickFor(currentIndex, opt, +e.key - 1);
     }
     if (e.key === 'f' || e.key === 'F') { e.preventDefault(); onToggleFlag(currentIndex); }
     if (e.key === 'p' || e.key === 'P') { e.preventDefault(); togglePause(); }
@@ -479,7 +610,6 @@ export default function QuizScreen({
   const touchStartY = useRef<number | null>(null);
   const touchStartTime = useRef<number>(0);
   const touchStartTarget = useRef<EventTarget | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
@@ -490,6 +620,7 @@ export default function QuizScreen({
 
   const handleTouchEnd = useCallback((e: React.TouchEvent) => {
     if (touchStartX.current === null || touchStartY.current === null) return;
+    if (isPaperMode) { touchStartX.current = null; touchStartY.current = null; return; }
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     const dy = e.changedTouches[0].clientY - touchStartY.current;
     const elapsed = Math.max(Date.now() - touchStartTime.current, 1);
@@ -506,12 +637,12 @@ export default function QuizScreen({
     if (paused) return;
     // In live mode with feedback showing, swipe-left = next (clears feedback + advances)
     if (isLiveMode && feedbackAnswer !== null) {
-      if (dx < -50) { setFeedbackAnswer(null); onNext(); }
+      if (dx < -50) { handleFeedbackNext(); }
       return;
     }
     if (dx < -50 && !isLast) onNext();
     else if (dx > 50 && currentIndex > 0) onPrev();
-  }, [paused, isLiveMode, feedbackAnswer, isLast, currentIndex, onNext, onPrev]);
+  }, [isPaperMode, paused, isLiveMode, feedbackAnswer, isLast, currentIndex, onNext, onPrev, handleFeedbackNext]);
 
   if (!q) return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center animate-fade-in">
@@ -520,9 +651,190 @@ export default function QuizScreen({
     </div>
   );
 
-  const mergedBadge = getMergedBadge(q.difficulty, q.questionType);
-  const isBackNavReview = isLiveMode && answered && feedbackAnswer === null;
   const activeSkin = getSkinById(getActiveSkin());
+
+  /** Shared renderer for both Single-Card view and Vertical Exam-Paper view (no duplicated JSX). */
+  const renderQuestionItem = (q: QuizQuestion, targetIdx: number, inPaper: boolean) => {
+    const qOpts = q.shuffledOpts || q.options || [];
+    const isMulti = q.kind === 'multiple';
+    const qAnswered = userAnswers[targetIdx] !== null;
+    const qForced = forcedNext[targetIdx];
+    const qFlagged = flaggedQuestions[targetIdx];
+    const qBookmarked = bookmarkedMap[targetIdx];
+    const qPending = pendingMap[targetIdx] ?? [];
+    const qStoredSet = decodeSet(userAnswers[targetIdx]);
+    const qShownSet = isMulti ? (isLiveMode && !qAnswered ? qPending : qStoredSet) : [];
+    const qFeedbackHere = feedbackState && feedbackState.idx === targetIdx ? feedbackState.answer : null;
+    const qBackNavReview = isLiveMode && qAnswered && qFeedbackHere === null && !settings.mockExamMode;
+    const qBadge = getMergedBadge(q.difficulty, q.questionType);
+    const qIsLast = targetIdx === quizData.length - 1;
+
+    return (
+      <div
+        key={inPaper ? `paper-${targetIdx}` : 'active-card'}
+        id={inPaper ? `paper-q-${targetIdx}` : undefined}
+        data-qidx={inPaper ? targetIdx : undefined}
+        className={inPaper ? `prem-paper-item ${targetIdx === currentIndex ? 'is-active-paper' : ''}` : undefined}
+      >
+        {inPaper && (
+          <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-border/50">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg text-xs font-black bg-primary/12 text-primary">
+                Q{targetIdx + 1}/{quizData.length}
+              </span>
+              {qBadge && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-muted text-foreground/65 truncate">
+                  {qBadge.emoji} {qBadge.label}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => handleToggleBookmarkFor(targetIdx)}
+                aria-label={qBookmarked ? `Remove bookmark for Q${targetIdx + 1}` : `Bookmark Q${targetIdx + 1}`}
+                className={`p-1.5 rounded-lg transition-colors ${qBookmarked ? 'text-primary bg-primary/12' : 'text-foreground/45 hover:bg-muted'}`}
+              >
+                {qBookmarked ? <span className="text-xs leading-none">🔖</span> : <Bookmark className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleFlag(targetIdx)}
+                aria-label={qFlagged ? `Unflag Q${targetIdx + 1}` : `Flag Q${targetIdx + 1}`}
+                className={`p-1.5 rounded-lg transition-colors ${qFlagged ? 'text-amber-500 bg-amber-500/12' : 'text-foreground/45 hover:bg-muted'}`}
+              >
+                <Flag className="w-3.5 h-3.5" fill={qFlagged ? 'currentColor' : 'none'} />
+              </button>
+              {onEditQuestion && q.kind !== 'multiple' && (
+                <button
+                  type="button"
+                  onClick={() => { doPause(); setEditingQuestionIdx(targetIdx); }}
+                  aria-label={`Edit Q${targetIdx + 1}`}
+                  className="p-1.5 rounded-lg text-foreground/45 hover:bg-muted transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ─── QUESTION CARD ─── */}
+        <div className={inPaper ? 'prem-question-card' : 'prem-question-card animate-slide-in'}>
+          {/* Question text */}
+          {needsQuestionBody(q) ? <QuestionBody q={q} size="quiz" /> : <QuestionText text={q.question} />}
+
+          {/* Image */}
+          {q.imageUrl && (
+            <div className="mt-4 mb-2 animate-fade-in">
+              <div className="overflow-auto rounded-2xl border border-border/30 bg-black/20 max-h-[300px] flex items-center justify-center relative">
+                {imgLoading && (
+                  <div className="absolute inset-0 flex items-center justify-center z-10 bg-black/30 rounded-2xl">
+                    <div className="qmp-spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
+                  </div>
+                )}
+                <ImageViewer url={q.imageUrl}>
+                  <img
+                    src={q.imageUrl}
+                    alt={`Question ${targetIdx + 1}`}
+                    className={`rounded-xl object-contain transition-opacity duration-200 mx-auto ${imgLoading ? 'opacity-0' : 'opacity-100'}`}
+                    style={{
+                      transform: `scale(${imgZoom.scale})`,
+                      transformOrigin: 'center center',
+                      transition: 'transform 0.2s ease',
+                      maxWidth: imgZoom.scale <= 1 ? '100%' : undefined,
+                      maxHeight: imgZoom.scale <= 1 ? '280px' : undefined,
+                    }}
+                    onLoad={() => setImgLoading(false)}
+                    onError={() => setImgLoading(false)}
+                  />
+                </ImageViewer>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ─── ANSWER OPTIONS ─── */}
+        <div
+          className={q.kind === 'true_false' && qOpts.length === 2 ? 'grid grid-cols-2 gap-3 mt-5 pb-2' : 'space-y-3 mt-5 pb-2'}
+          role={isMulti ? 'group' : 'radiogroup'} aria-label={`Options for Q${targetIdx + 1}`} data-testid={inPaper ? `options-${targetIdx}` : 'options'} data-kind={q.kind ?? 'single'}
+        >
+          {qOpts.map((opt, i) => {
+            const isSelected = isMulti ? qShownSet.includes(opt) : userAnswers[targetIdx] === opt;
+            const optClass = getOptClassFor(targetIdx, opt, qShownSet);
+            const tf = q.kind === 'true_false' && qOpts.length === 2;
+            const tfMark = tf ? (opt.trim().toLowerCase() === 'true' ? '✅ ' : opt.trim().toLowerCase() === 'false' ? '❌ ' : '') : '';
+            const isRippling = rippleTarget?.qIdx === targetIdx && rippleTarget?.optIdx === i;
+            return (
+              <button
+                key={`${targetIdx}-${i}`}
+                onClick={() => handleOptionClickFor(targetIdx, opt, i)}
+                disabled={paused || qForced || (isLiveMode && (qFeedbackHere !== null || qAnswered))}
+                role={isMulti ? 'checkbox' : 'radio'}
+                aria-checked={isSelected}
+                aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
+                data-testid={inPaper ? `option-${targetIdx}-${i}` : 'option'}
+                className={`prem-option-btn ${optClass} ${tf ? 'prem-opt-tf' : ''} ${isRippling ? 'prem-ripple' : ''}`}
+              >
+                {isMulti
+                  ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
+                  : null}
+                <span className={`prem-option-letter ${
+                  optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
+                  optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
+                  optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
+                }`}>
+                  {String.fromCharCode(97 + i)}
+                </span>
+                <span className="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold">
+                  {tfMark}{opt}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Multiple answers, instant feedback: the answer is locked only when the student presses Check */}
+        {isMulti && isLiveMode && !qAnswered && qFeedbackHere === null && (
+          <button
+            type="button"
+            data-testid={inPaper ? `check-multi-${targetIdx}` : 'check-multi'}
+            onClick={() => checkMultiFor(targetIdx)}
+            disabled={!qPending.length || paused || qForced}
+            className="mt-3 w-full rounded-2xl bg-primary px-5 py-3.5 text-sm font-black text-primary-foreground shadow-lg shadow-primary/25 transition-all active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
+          >
+            {qPending.length ? `Check answer (${qPending.length} selected)` : 'Select all that apply'}
+          </button>
+        )}
+
+        {/* Inline Feedback (Live mode) */}
+        {isLiveMode && qFeedbackHere !== null && (
+          <InlineFeedbackPanel
+            q={q}
+            userAnswer={qFeedbackHere}
+            delay={inPaper ? 0 : (settings.instantFeedbackDelay ?? 3)}
+            onNext={handleFeedbackNext}
+            isLast={qIsLast}
+            questionNumber={targetIdx + 1}
+            total={quizData.length}
+            rationaleCache={rationaleCache}
+            getAiRationale={getAiRationale}
+            aiEnabled={!!getAiRationale}
+          />
+        )}
+
+        {/* Back-nav review */}
+        {qBackNavReview && (
+          <BackNavReview
+            q={q}
+            userAnswer={userAnswers[targetIdx] as string}
+            rationaleCache={rationaleCache}
+            getAiRationale={getAiRationale}
+          />
+        )}
+      </div>
+    );
+  };
 
   const handleSubmitAll = () => {
     if (answeredCount === 0) {
@@ -601,6 +913,13 @@ export default function QuizScreen({
           onToggleFlag={() => onToggleFlag(currentIndex)}
           isBookmarked={currentBookmarked}
           onToggleBookmark={handleToggleBookmark}
+          canGoPrev={canGoPrev}
+          isLast={isLast}
+          onPrev={handleHeaderPrev}
+          onNext={handleHeaderNext}
+          viewMode={effectiveViewMode}
+          onViewModeChange={handleViewModeChange}
+          allowPaperMode={canUsePaperMode}
           isPaused={paused}
           onTogglePause={togglePause}
           onPause={doPause}
@@ -611,11 +930,6 @@ export default function QuizScreen({
           onOpenSkin={() => openSheet('skin')}
           modeLabel={isLiveMode ? 'Instant' : settings.mockExamMode ? 'Mock exam' : 'Exam'}
           skinLabel={`${skinInfo.emoji} ${skinInfo.name}`}
-          streakKind={isLiveMode ? 'run' : 'days'}
-          streakValue={isLiveMode ? streak.current : studyStreak}
-          streakBest={bestRunRef.current}
-          studyStreak={studyStreak}
-          streakPulse={streakPulse}
           onEditQuestion={onEditQuestion && q?.kind !== 'multiple' ? () => { doPause(); setEditingQuestionIdx(currentIndex); } : undefined}
           currentDifficulty={q?.difficulty}
           navOpen={navOpen}
@@ -658,121 +972,20 @@ export default function QuizScreen({
                 onOpenChange={setNavOpen}
                 expired={forcedNext}
                 onJump={idx => {
-                  if (isLiveMode && feedbackAnswer !== null) setFeedbackAnswer(null);
+                  if (isLiveMode && feedbackState) setFeedbackState(null);
                   onJump(idx);
+                  if (isPaperMode) scrollToPaperQuestion(idx);
                 }}
                 mode={settings.mode}
                 correctnessMap={correctnessMap}
               />
 
-              {/* ─── QUESTION CARD ─── */}
-              <div className="prem-question-card animate-slide-in">
-                {/* Question text */}
-                {needsQuestionBody(q) ? <QuestionBody q={q} size="quiz" /> : <QuestionText text={q.question} />}
-
-                {/* Image */}
-                {q.imageUrl && (
-                  <div className="mt-4 mb-2 animate-fade-in">
-                    <div className="overflow-auto rounded-2xl border border-border/30 bg-black/20 max-h-[300px] flex items-center justify-center relative">
-                      {imgLoading && (
-                        <div className="absolute inset-0 flex items-center justify-center z-10 bg-black/30 rounded-2xl">
-                          <div className="qmp-spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
-                        </div>
-                      )}
-                      <ImageViewer url={q.imageUrl}>
-                        <img
-                          src={q.imageUrl}
-                          alt="Question"
-                          className={`rounded-xl object-contain transition-opacity duration-200 mx-auto ${imgLoading ? 'opacity-0' : 'opacity-100'}`}
-                          style={{
-                            transform: `scale(${imgZoom.scale})`,
-                            transformOrigin: 'center center',
-                            transition: 'transform 0.2s ease',
-                            maxWidth: imgZoom.scale <= 1 ? '100%' : undefined,
-                            maxHeight: imgZoom.scale <= 1 ? '280px' : undefined,
-                          }}
-                          onLoad={() => setImgLoading(false)}
-                          onError={() => setImgLoading(false)}
-                        />
-                      </ImageViewer>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* ─── ANSWER OPTIONS ─── */}
-              <div
-                className={q.kind === 'true_false' && opts.length === 2 ? 'grid grid-cols-2 gap-3 mt-5 pb-2' : 'space-y-3 mt-5 pb-2'}
-                role={isMulti ? 'group' : 'radiogroup'} aria-label={`Options for Q${currentIndex + 1}`} data-testid="options" data-kind={q.kind ?? 'single'}
-              >
-                {opts.map((opt, i) => {
-                  const isSelected = isMulti ? shownSet.includes(opt) : userAnswers[currentIndex] === opt;
-                  const optClass = getOptClass(opt);
-                  const tf = q.kind === 'true_false' && opts.length === 2;
-                  const tfMark = tf ? (opt.trim().toLowerCase() === 'true' ? '✅ ' : opt.trim().toLowerCase() === 'false' ? '❌ ' : '') : '';
-                  return (
-                    <button
-                      key={`${currentIndex}-${i}`}
-                      onClick={() => handleOptionClick(opt, i)}
-                      disabled={paused || isForced || (isLiveMode && (feedbackAnswer !== null || answered))}
-                      role={isMulti ? 'checkbox' : 'radio'}
-                      aria-checked={isSelected}
-                      aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
-                      data-testid="option"
-                      className={`prem-option-btn ${optClass} ${tf ? 'prem-opt-tf' : ''} ${rippleIdx === i ? 'prem-ripple' : ''}`}
-                    >
-                      {isMulti
-                        ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
-                        : null}
-                      <span className={`prem-option-letter ${
-                        optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
-                        optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
-                        optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
-                      }`}>
-                        {String.fromCharCode(97 + i)}
-                      </span>
-                      <span className="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold">
-                        {tfMark}{opt}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Multiple answers, instant feedback: the answer is locked only when the student presses Check */}
-              {isMulti && isLiveMode && !answered && feedbackAnswer === null && (
-                <button
-                  type="button" data-testid="check-multi" onClick={checkMulti} disabled={!pending.length || paused || isForced}
-                  className="mt-3 w-full rounded-2xl bg-primary px-5 py-3.5 text-sm font-black text-primary-foreground shadow-lg shadow-primary/25 transition-all active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
-                >
-                  {pending.length ? `Check answer (${pending.length} selected)` : 'Select all that apply'}
-                </button>
-              )}
-
-              {/* Inline Feedback (Live mode) */}
-              {isLiveMode && feedbackAnswer !== null && (
-                <InlineFeedbackPanel
-                  q={q}
-                  userAnswer={feedbackAnswer}
-                  delay={settings.instantFeedbackDelay ?? 3}
-                  onNext={handleFeedbackNext}
-                  isLast={isLast}
-                  questionNumber={currentIndex + 1}
-                  total={quizData.length}
-                  rationaleCache={rationaleCache}
-                  getAiRationale={getAiRationale}
-                  aiEnabled={!!getAiRationale}
-                />
-              )}
-
-              {/* Back-nav review */}
-              {isBackNavReview && !settings.mockExamMode && (
-                <BackNavReview
-                  q={q}
-                  userAnswer={userAnswers[currentIndex] as string}
-                  rationaleCache={rationaleCache}
-                  getAiRationale={getAiRationale}
-                />
+              {isPaperMode ? (
+                <div className="prem-paper-list" data-testid="paper-list">
+                  {quizData.map((pq, pIdx) => renderQuestionItem(pq, pIdx, true))}
+                </div>
+              ) : (
+                renderQuestionItem(q, currentIndex, false)
               )}
             </>
           )}
@@ -791,8 +1004,8 @@ export default function QuizScreen({
           showMockExamMode={!!settings.mockExamMode}
           answeredCount={answeredCount}
           canGoPrev={canGoPrev}
-          onPrev={onPrev}
-          onNext={onNext}
+          onPrev={handleHeaderPrev}
+          onNext={handleHeaderNext}
           onFinish={handleSubmitAll}
         />
       </div>

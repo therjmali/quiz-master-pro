@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.23.0] - 2026-12-08
+
+Clean quiz-attempt window skin scoping, top question navigation & vertical Paper Scroll mode, centered progress ring, Dashboard Daily Practice -> Calendar redirect, and full RJ Study Tracker statistics parity.
+
+### Changed
+- **Clean Light/Dark Quiz Attempting Window & Fixed Selected Option Badges**: restricted active quiz canvas strictly to pure Light (`#FFFFFF`) or Dark (`#0D0D0F`) backgrounds and kept unselected option cards neutral, applying active Skin accent strictly to buttons, progress indicators, and selected options while restoring visible selected option letters (`a`/`b`/`c`/`d`).
+- **Top Question Controls & Exam Paper Scroll Mode**: added `Prev` / `Next` quick-navigation buttons and a `Card | Paper` view mode switcher to the quiz top toolbar, centered the integer progress percentage cleanly inside its circle without `%`, removed the quiz-header streak chip, and wired smooth vertical scrolling with scrollspy and per-question bookmark/flag/edit controls.
+- **Dashboard Daily Widget -> Progress Calendar Redirect**: tapping the **Daily Practice** card on the Home dashboard navigates straight to **Statistics → Progress Calendar** and scrolls it into focus.
+- **RJ Study Tracker Statistics, Calendar & Daily Log Parity**: added the `Charts & Calendar | Daily Log` switcher, daily quiz log view (`< | Date | >`, KPI cards, 4-slot time-of-day rhythm, subject-grouped attempts, and synced day reflection notes), Daily Quiz Hub card, enhanced Progress Calendar (`Streak | Best | Weekly %` strip, `W1/W2` progress bars, and 4 calendar summary tiles), inline difficulty & subject filter chips, Subject Progress bar chart & accordion, and 2-column Difficulty & Subject Time donut pie charts.
+
 ## [3.22.0] - 2026-12-08
 
 Full-app Skins with auto-change on open, RJ QUIZ rebrand, Zite badge removal, and RJ Study Tracker–style categorized Settings & Profile.

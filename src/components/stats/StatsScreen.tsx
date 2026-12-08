@@ -5,7 +5,7 @@ import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
   BarChart, Bar, Cell, ComposedChart, Line, Legend,
 } from 'recharts';
-import { TrendingUp, TrendingDown, Minus, Trophy, Zap, Target, Clock, Filter, X, ChevronRight, RotateCw, Link2, Unlink2 } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Trophy, Zap, Target, Clock, Filter, X, ChevronRight, RotateCw, Link2, Unlink2, BarChart3, CalendarDays } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
 import { formatTime, calculateStreak, fmtDuration } from '../../utils/scoring';
 import { getMistakeCount } from '../../utils/globalMistakes';
@@ -25,8 +25,10 @@ import ConfidenceChart from './ConfidenceChart';
 import PredictiveScoreCard from './PredictiveScoreCard';
 import SubjectFilterPopup from '../SubjectFilterPopup';
 import StreakTargetsModal from './StreakTargetsModal';
+import DailyQuizLog from './DailyQuizLog';
+import { DailyQuizHubCard, SubjectReportSection, DistributionsGrid } from './RjChartsReport';
 
-interface Props { history: QuizResult[]; onOpenChatbot?: () => void; onViewResult?: (r: QuizResult) => void; }
+interface Props { history: QuizResult[]; onOpenChatbot?: () => void; onViewResult?: (r: QuizResult) => void; calendarFocusNonce?: number; }
 type Range = 'today' | 'week' | 'month' | 'all' | 'custom';
 type Section = 'performance' | 'learning' | 'time' | 'achievements';
 
@@ -311,8 +313,11 @@ function QuizAttemptsList({ data, range, onViewResult }: { data: QuizResult[]; r
   );
 }
 
-export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Props) {
+export default function StatsScreen({ history, onOpenChatbot, onViewResult, calendarFocusNonce }: Props) {
   const [range, setRange] = usePersistedState<Range>('stats_range', 'all');
+  const [statsViewMode, setStatsViewMode] = usePersistedState<'charts' | 'daily'>('stats_view_mode', 'charts');
+  const [dailyDate, setDailyDate] = useState<Date>(() => new Date());
+  const [diffFilter, setDiffFilter] = usePersistedState<'all' | 'easy' | 'medium' | 'hard'>('stats_diff_filter', 'all');
   const [activeSection, setActiveSection] = usePersistedState<Section>('stats_section', 'performance');
   const [customFrom, setCustomFrom] = usePersistedState('stats_custom_from', '');
   const [customTo, setCustomTo] = usePersistedState('stats_custom_to', '');
@@ -328,6 +333,18 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Pr
   const [streakModalOpen, setStreakModalOpen] = useState(false);
   const [calendarSync, setCalendarSync] = useState(() => localStorage.getItem('nursetrack-calendar-sync') === 'true');
   const [calendarViewDate, setCalendarViewDate] = useState<Date | undefined>();
+
+  useEffect(() => {
+    if (!calendarFocusNonce) return;
+    setStatsViewMode('charts');
+    setActiveSection('performance');
+    setCalendarViewDate(new Date());
+    const id = setTimeout(() => {
+      document.getElementById('qmp-study-calendar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => clearTimeout(id);
+  }, [calendarFocusNonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const sessionHistory = useMemo(() => filterBySession(history, sessionMode), [history, sessionMode]);
 
   const earliestTimestamp = useMemo(() => {
@@ -412,8 +429,11 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Pr
     if (subjectFilter !== 'all') {
       result = result.filter(r => r.subject === subjectFilter);
     }
+    if (diffFilter !== 'all') {
+      result = result.filter(r => r.quizData?.some(q => (q.difficulty || 'medium') === diffFilter));
+    }
     return result;
-  }, [sessionHistory, range, customFrom, customTo, subjectFilter, weekIndex, selectedMonth]);
+  }, [sessionHistory, range, customFrom, customTo, subjectFilter, diffFilter, weekIndex, selectedMonth]);
 
   // Previous period for trend comparison
   const prevFiltered = useMemo(() => {
@@ -442,8 +462,9 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Pr
     }
     let result = sessionHistory.filter(r => r.timestamp >= cutoffStart && r.timestamp < cutoffEnd);
     if (subjectFilter !== 'all') result = result.filter(r => r.subject === subjectFilter);
+    if (diffFilter !== 'all') result = result.filter(r => r.quizData?.some(q => (q.difficulty || 'medium') === diffFilter));
     return result;
-  }, [sessionHistory, range, filtered, subjectFilter, weekIndex, selectedMonth]);
+  }, [sessionHistory, range, filtered, subjectFilter, diffFilter, weekIndex, selectedMonth]);
 
   // Streak counts ALL quiz attempts (main + practice) — any daily attempt keeps the streak alive
   const streak = useMemo(() => calculateStreak(history.map(r => r.timestamp)), [history]);
@@ -546,8 +567,57 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Pr
             </button>
           )}
           <SessionSelector history={history} value={sessionMode} onChange={setSessionMode} compact />
-          <div className="flex-1" />
+          <div className="flex items-center gap-1 ml-auto flex-wrap">
+            {([
+              { id: 'all', label: 'All' },
+              { id: 'easy', label: '🟢 Easy' },
+              { id: 'medium', label: '🟡 Med' },
+              { id: 'hard', label: '🔴 Hard' },
+            ] as const).map(df => (
+              <button
+                key={df.id}
+                type="button"
+                onClick={() => setDiffFilter(df.id)}
+                className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-all ${
+                  diffFilter === df.id
+                    ? 'bg-primary/15 border-primary/35 text-primary'
+                    : 'bg-card border-border text-foreground/45 hover:text-foreground'
+                }`}
+              >
+                {df.label}
+              </button>
+            ))}
+          </div>
         </div>
+        {subjectOptions.length >= 2 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 thin-scrollbar">
+            <button
+              type="button"
+              onClick={() => setSubjectFilter('all')}
+              className={`flex-shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${
+                subjectFilter === 'all'
+                  ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                  : 'bg-card border-border text-foreground/55 hover:text-foreground'
+              }`}
+            >
+              All Subjects ({sessionHistory.length})
+            </button>
+            {subjectOptions.map(s => (
+              <button
+                key={s.name}
+                type="button"
+                onClick={() => setSubjectFilter(prev => prev === s.name ? 'all' : s.name)}
+                className={`flex-shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${
+                  subjectFilter === s.name
+                    ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                    : 'bg-card border-border text-foreground/55 hover:text-foreground'
+                }`}
+              >
+                {s.name} · {s.count} ({s.avg}%)
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Streak Modal */}
@@ -619,6 +689,52 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Pr
           }}
         />
       </div>
+
+      {/* ── RJ Study Tracker 2-Tab View Switcher (Charts & Calendar | Daily Log) ── */}
+      <div className="flex gap-1.5 bg-muted/35 p-1 rounded-2xl border border-border">
+        <button
+          type="button"
+          onClick={() => setStatsViewMode('charts')}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all active:scale-95 ${
+            statsViewMode === 'charts'
+              ? 'bg-card text-foreground shadow-sm border border-border'
+              : 'text-foreground/45 hover:text-foreground/75 border border-transparent'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5 text-primary" />
+          <span>Charts & Calendar</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setStatsViewMode('daily')}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all active:scale-95 ${
+            statsViewMode === 'daily'
+              ? 'bg-card text-foreground shadow-sm border border-border'
+              : 'text-foreground/45 hover:text-foreground/75 border border-transparent'
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5 text-orange-500" />
+          <span>Daily Log</span>
+        </button>
+      </div>
+
+      {statsViewMode === 'daily' ? (
+        <DailyQuizLog
+          history={filtered}
+          selectedDate={dailyDate}
+          onDateChange={setDailyDate}
+          onOpenCalendar={() => {
+            setStatsViewMode('charts');
+            setActiveSection('performance');
+            setCalendarViewDate(new Date(dailyDate.getFullYear(), dailyDate.getMonth(), 1));
+            setTimeout(() => {
+              document.getElementById('qmp-study-calendar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 60);
+          }}
+          onViewResult={onViewResult}
+        />
+      ) : (
+        <>
 
       {/* ── Hero Summary Card (polished) ── */}
       <div className="glass-card p-5 relative overflow-hidden">
@@ -700,6 +816,9 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Pr
         <div className="space-y-4 animate-fade-in">
           <SectionHeader icon="📊" title="Performance Overview" />
 
+          {/* RJ Study Tracker Daily Hub (Time-of-day rhythm + window selector) */}
+          <DailyQuizHubCard history={sessionHistory} />
+
           {/* Gradient Stat Cards */}
           <div className="grid grid-cols-2 gap-3">
             <GradientStatCard value={`${bestScore}%`} label="Best Score" icon="🏆" sub={`Avg: ${avgScore}%`}
@@ -751,29 +870,43 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Pr
           )}
 
           {/* Calendar ↔ Analytics Sync Toggle */}
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm">📅</span>
-              <span className="text-xs font-bold text-foreground/60">Study Calendar</span>
+          <div id="qmp-study-calendar" className="scroll-mt-20 space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2">
+                <span className="text-sm">📅</span>
+                <span className="text-xs font-bold text-foreground/60">Study Calendar Sync</span>
+              </div>
+              <button
+                onClick={() => {
+                  const next = !calendarSync;
+                  setCalendarSync(next);
+                  localStorage.setItem('nursetrack-calendar-sync', String(next));
+                  if (!next) setCalendarViewDate(undefined);
+                }}
+                className={`flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 ${
+                  calendarSync
+                    ? 'bg-primary/15 border-primary/30 text-primary'
+                    : 'bg-card border-border text-foreground/40 hover:border-foreground/20'
+                }`}
+              >
+                {calendarSync ? <Link2 className="w-3 h-3" /> : <Unlink2 className="w-3 h-3" />}
+                {calendarSync ? 'Synced' : 'Sync off'}
+              </button>
             </div>
-            <button
-              onClick={() => {
-                const next = !calendarSync;
-                setCalendarSync(next);
-                localStorage.setItem('nursetrack-calendar-sync', String(next));
-                if (!next) setCalendarViewDate(undefined);
-              }}
-              className={`flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 ${
-                calendarSync
-                  ? 'bg-primary/15 border-primary/30 text-primary'
-                  : 'bg-card border-border text-foreground/40 hover:border-foreground/20'
-              }`}
-            >
-              {calendarSync ? <Link2 className="w-3 h-3" /> : <Unlink2 className="w-3 h-3" />}
-              {calendarSync ? '🔗 Sync' : '🔗'}
-            </button>
+            <StudyCalendar
+              history={filtered}
+              externalViewDate={calendarViewDate}
+              synced={calendarSync}
+              subjectCountLabel={subjectFilter === 'all' ? `${subjectOptions.length}/${Math.max(subjectOptions.length, 1)} subjects` : subjectFilter}
+              onOpenDailyDate={(d) => { setDailyDate(d); setStatsViewMode('daily'); }}
+            />
           </div>
-          <StudyCalendar history={filtered} externalViewDate={calendarViewDate} />
+
+          {/* RJ Study Tracker Subject BarChart + Expandable Accordion Breakdown */}
+          <SubjectReportSection data={filtered} onViewResult={onViewResult} />
+
+          {/* RJ Study Tracker 2-Col Difficulty & Subject Time Donut Pie Charts */}
+          <DistributionsGrid byDiff={byDiff} data={filtered} />
 
           {/* Activity Overview (default open) */}
           <AnalyticsReportSection
@@ -1005,6 +1138,8 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult }: Pr
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
