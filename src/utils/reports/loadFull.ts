@@ -1,7 +1,19 @@
 /** History rows are light summaries; reports need every question. Local-first (works offline), server only if one exists. */
 import type { QuizQuestion, QuizResult } from '../../types/quiz';
-import { getQuizDetailsFromIDB } from '../../hooks/useHistorySync';
+import { getQuizDetailsFromIDB, storeQuizDetail } from '../../hooks/useHistorySync';
 import { hasBackend } from '../../platform/ai/caller';
+
+const SERVER_FETCH_TIMEOUT_MS = 4000;
+const MISS_RETRY_COOLDOWN_MS = 30_000;
+const serverResultCache = new Map<string, QuizResult>();
+const recentMisses = new Map<string, number>();
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('Request timed out')), ms);
+    p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
+}
 
 function parseFullRecord(r: any): QuizResult {
   let quizData: QuizQuestion[] = [];
@@ -34,13 +46,34 @@ export async function loadFullResults(summaries: QuizResult[]): Promise<LoadRepo
 
   const server = new Map<string, QuizResult>();
   if (hasBackend() && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-    const still = need.filter(r => r.id && !(idb.get(r.id)?.quizData?.length || idb.get(String(r.timestamp))?.quizData?.length));
+    const now = Date.now();
+    const still = need.filter(r => {
+      if (!r.id) return false;
+      if (idb.get(r.id)?.quizData?.length || idb.get(String(r.timestamp))?.quizData?.length) return false;
+      const cached = serverResultCache.get(r.id);
+      if (cached) { server.set(r.id, cached); return false; }
+      const missedAt = recentMisses.get(r.id);
+      return !(missedAt && now - missedAt < MISS_RETRY_COOLDOWN_MS);
+    });
     if (still.length) {
       try {
         const { getQuizDetail } = await import('zitejs/api');
         await Promise.allSettled(still.map(async r => {
-          const resp = await getQuizDetail({ id: r.id! });
-          if (resp.record) { const full = parseFullRecord(resp.record); if (full.quizData.length) server.set(r.id!, full); }
+          try {
+            const resp = await withTimeout(getQuizDetail({ id: r.id! }), SERVER_FETCH_TIMEOUT_MS);
+            if (resp.record) {
+              const full = parseFullRecord(resp.record);
+              if (full.quizData.length) {
+                server.set(r.id!, full);
+                serverResultCache.set(r.id!, full);
+                void storeQuizDetail(String(r.id!), full);
+                return;
+              }
+            }
+            recentMisses.set(r.id!, Date.now());
+          } catch {
+            recentMisses.set(r.id!, Date.now());
+          }
         }));
       } catch { /* server unreachable: use what is on the device */ }
     }

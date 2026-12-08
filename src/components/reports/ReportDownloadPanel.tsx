@@ -8,10 +8,13 @@ import { buildQuestionDoc, KIND_TITLES, reportFilename, styleFor, type Difficult
 import { loadReportPrefs } from '../../utils/reports/reportPrefs';
 import { summarizeResults, toCounts, type StatusCounts } from '../../utils/attemptStats';
 import { loadFullResults } from '../../utils/reports/loadFull';
+import { browserFontSource, warmBrowserFonts } from '../../utils/reports/pdf/browserFonts';
+import { warmReportFontMetrics } from '../../utils/reports/pdf/reportFonts';
 import { announceSaved, exportReportDoc, friendlyError, openSavedReportToast, shareSavedReportToast } from '../../utils/reports/exportReport';
 import { getRevisionCache, setRevisionCache } from '../../utils/revisionCache';
 import { listSavedReports, openSavedReport, shareSavedReport, hasNativeReportSaver, type SavedReport } from '../../platform/reportFiles';
 import RationaleControlsButton from '../RationaleControlsButton';
+import { warmPdfFontFaces } from './PdfPages';
 import ReportPreviewPage from './ReportPreviewPage';
 import type { ReportPreviewData, ReportSession } from './reportSession';
 
@@ -72,6 +75,22 @@ export default function ReportDownloadPanel({
     return () => window.removeEventListener('qm:reports-changed', on);
   }, []);
 
+  // Warm bundled fonts in idle time so opening report preview requires zero font load wait.
+  useEffect(() => {
+    const warm = () => {
+      warmBrowserFonts();
+      warmReportFontMetrics(browserFontSource);
+      warmPdfFontFaces();
+    };
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warm, { timeout: 1200 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(warm, 300);
+    return () => clearTimeout(t);
+  }, []);
+
   const filtered = useMemo(() => results.filter(r => (!controlledSubject || r.subject === controlledSubject) && (!controlledUnit || r.quizTitle === controlledUnit)), [results, controlledSubject, controlledUnit]);
   // Tile numbers are static: they describe the whole master set and never react to a status filter or a difficulty pick.
   const masterCounts = useMemo(() => countsProp ?? toCounts(summarizeResults(filtered)), [countsProp, filtered]);
@@ -121,12 +140,21 @@ export default function ReportDownloadPanel({
 
   const preview = async (type: ReportKind) => {
     if (busy) return;
-    setBusy({ type, mode: 'preview' });
-    try {
-      const full = await prepare(type); if (!full) return;
+    if (!filtered.length) { toast.error('No quizzes match the current filters.'); return; }
+    const open = (full: QuizResult[]) => {
       const base = scope === 'quiz' ? (full[0].quizTitle || 'Quiz') : 'Profile Analysis';
       const data: ReportPreviewData = { title: `${KIND_TITLES[type]} — ${base}`, session: makeSession(full, type) };
       if (onOpenPreviewPage) onOpenPreviewPage(data); else setLocal(data);
+    };
+    // Open immediately without async wait when filtered results already carry their question data.
+    if (filtered.every(r => r.quizData?.length > 0)) {
+      open(filtered);
+      return;
+    }
+    setBusy({ type, mode: 'preview' });
+    try {
+      const full = await prepare(type); if (!full) return;
+      open(full);
     } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(null); }
   };
 

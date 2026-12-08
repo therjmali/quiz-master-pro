@@ -106,7 +106,7 @@ export function buildQuestionDoc(results: QuizResult[], o: BuildOptions): Report
   ].filter(Boolean);
   const docSummary: ReportSummary = {
     ...summary,
-    shown: total,
+    shown: items.length,
     maxScore: total > 0 ? Math.round((correct / total) * 100) : 0,
     scope: o.scope,
     subjects: subjects.filter((x): x is string => Boolean(x)),

@@ -30,3 +30,9 @@ export const browserFontSource: FontSource = {
     return p.then(b => b.slice());
   },
 };
+
+/** Preloads the base Latin fonts in idle time so opening a report needs zero network/asset wait. */
+export function warmBrowserFonts(): void {
+  void browserFontSource.load('latin-400').catch(() => undefined);
+  void browserFontSource.load('latin-700').catch(() => undefined);
+}

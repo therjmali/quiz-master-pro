@@ -5,7 +5,9 @@ import { PDFDocument } from 'pdf-lib';
 import { segmentText, measureText, neededScripts, type Face, type FontSet } from '../src/utils/reports/pdf/fontSet';
 import { layoutReport, wrapSpans } from '../src/utils/reports/pdf/layout';
 import { buildQuestionDoc, reportFilename, styleFor } from '../src/utils/reports/pdf/model';
-import { generatePdf } from '../src/utils/reports/pdf/generate';
+import { generatePdf, preparePreviewReport, writePdfFromPreview } from '../src/utils/reports/pdf/generate';
+import { createPreviewFontSet } from '../src/utils/reports/pdf/reportFonts';
+import { layoutMasterReport, layoutMasterReportAsync, ReportAbortedError } from '../src/utils/reports/pdf/masterTemplate';
 import { docToHtml, docToText } from '../src/utils/reports/pdf/formats';
 import { markdownToBlocks, parseInline } from '../src/utils/reports/pdf/markdown';
 import { DEFAULT_STYLE, type ReportDoc } from '../src/utils/reports/pdf/types';
@@ -254,4 +256,64 @@ test('bookmark exam paper: built from saved questions by the same engine (black 
   const style = { ...styleFor('exam'), answers: 'inline' as const };
   const texts = layoutReport(doc, style, fakeSet).pages.flatMap(p => p.ops).filter(o => o.t === 'text').map(o => (o as any).text as string);
   assert.ok(texts.some(t => /^Ans\. - \(B\) b\.$/.test(t)) && texts.some(t => t.includes('Because')));
+});
+
+test('createPreviewFontSet caches parsed font metrics across builds (no repeated load/parse)', async () => {
+  const counts: Record<string, number> = {};
+  const countingSource = {
+    async load(key: Parameters<typeof nodeFontSource.load>[0]) {
+      counts[key] = (counts[key] ?? 0) + 1;
+      return nodeFontSource.load(key);
+    },
+  };
+  await createPreviewFontSet(['First report preview', 'Option A -> B'], countingSource);
+  await createPreviewFontSet(['Second report preview after tab switch'], countingSource);
+  await createPreviewFontSet(['Third report preview with numbers 123%'], countingSource);
+  assert.equal(counts['latin-400'], 1);
+  assert.equal(counts['latin-700'], 1);
+});
+
+test('buildQuestionDoc sets per-kind title and shown count matching filtered items', () => {
+  const qs = [Q(1), Q(2), Q(3), Q(4)];
+  const r = result(qs, ['Beta', 'Beta', 'Alpha', null]);
+  const full = buildQuestionDoc([r], { ...BUILD, kind: 'all' });
+  const cor = buildQuestionDoc([r], { ...BUILD, kind: 'correct' });
+  const wrong = buildQuestionDoc([r], { ...BUILD, kind: 'wrong' });
+  const skip = buildQuestionDoc([r], { ...BUILD, kind: 'skipped' });
+
+  assert.equal(full.summary?.shown, 4);
+  assert.equal(full.summary?.questions, 4);
+  assert.equal(cor.summary?.shown, 2);
+  assert.match(cor.title, /^Correct Answers — /);
+  assert.equal(wrong.summary?.shown, 1);
+  assert.match(wrong.title, /^Mistakes Report — /);
+  assert.equal(skip.summary?.shown, 1);
+  assert.match(skip.title, /^Skipped Questions — /);
+});
+
+test('layoutMasterReportAsync matches sync layout, supports AbortSignal, and writes valid PDF from preview', async () => {
+  const qs = Array.from({ length: 45 }, (_, i) => Q(i + 1, {
+    question: `Scenario ${i + 1}: dose >= 5 µg -> action β?`,
+    rationale: i % 2 === 0 ? '• Key rationale point for revision.' : undefined,
+  }));
+  const ua = qs.map((q, i) => (i % 3 === 0 ? q.correctAnswer : i % 3 === 1 ? 'Alpha' : null));
+  const doc = buildQuestionDoc([result(qs, ua)], { ...BUILD, kind: 'all' });
+  const style = styleFor('all');
+
+  const ac = new AbortController();
+  ac.abort();
+  await assert.rejects(
+    () => preparePreviewReport(doc, style, nodeFontSource, { signal: ac.signal }),
+    (err: unknown) => err instanceof ReportAbortedError,
+  );
+
+  const { report: asyncRep, fonts } = await preparePreviewReport(doc, style, nodeFontSource);
+  const syncRep = layoutMasterReport(doc, style, fonts.set);
+  assert.equal(asyncRep.pages.length, syncRep.pages.length);
+  assert.equal(asyncRep.pages[0].ops.length, syncRep.pages[0].ops.length);
+
+  const { bytes, pages } = await writePdfFromPreview(asyncRep, fonts, { title: doc.title, brand: style.brand }, nodeFontSource);
+  assert.equal(pages, syncRep.pages.length);
+  const parsed = await PDFDocument.load(bytes);
+  assert.equal(parsed.getPageCount(), pages);
 });

@@ -1,10 +1,11 @@
 /** One place that turns a ReportDoc into a saved file (PDF / Word / text / HTML), offline, with a notification. */
 import { toast } from 'sonner';
-import { generatePdf } from './pdf/generate';
+import { generatePdf, writePdfFromPreview } from './pdf/generate';
 import { browserFontSource } from './pdf/browserFonts';
+import type { PreviewFonts } from './pdf/reportFonts';
 import { docToHtml, docToText, docToWordHtml } from './pdf/formats';
 import { htmlToBlocks } from './pdf/markdown';
-import { DEFAULT_STYLE, type ReportDoc, type ReportKind, type ReportStyle } from './pdf/types';
+import { DEFAULT_STYLE, type LaidOutReport, type ReportDoc, type ReportKind, type ReportStyle } from './pdf/types';
 import { MIME, saveReportFile, type SavedReport } from '../../platform/reportFiles';
 import { loadReportPrefs } from './reportPrefs';
 
@@ -18,11 +19,18 @@ export function friendlyError(e: unknown): string {
   return m || 'Could not create the report.';
 }
 
-export async function exportReportDoc(doc: ReportDoc, style: ReportStyle, format: ExportFormat, o: { filename: string; onStage?: (s: string) => void }): Promise<SavedReport> {
+export async function exportReportDoc(
+  doc: ReportDoc,
+  style: ReportStyle,
+  format: ExportFormat,
+  o: { filename: string; onStage?: (s: string) => void; prepared?: { report: LaidOutReport; fonts: PreviewFonts } },
+): Promise<SavedReport> {
   const name = o.filename.replace(/\.[a-z0-9]+$/i, '') + '.' + EXT[format];
   if (format === 'pdf') {
-    o.onStage?.('Laying out pages…');
-    const { bytes, pages } = await generatePdf(doc, style, browserFontSource);
+    o.onStage?.(o.prepared ? 'Building PDF…' : 'Laying out pages…');
+    const { bytes, pages } = o.prepared
+      ? await writePdfFromPreview(o.prepared.report, o.prepared.fonts, { title: doc.title, brand: style.brand }, browserFontSource)
+      : await generatePdf(doc, style, browserFontSource);
     o.onStage?.('Saving…');
     return saveReportFile({ name, mime: MIME.pdf, bytes, kind: doc.kind, pages });
   }

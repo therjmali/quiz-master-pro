@@ -3,7 +3,8 @@ import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Download, Eye, Eye
 import { toast } from 'sonner';
 import { PageView, ensureFontFaces } from './PdfPages';
 import type { ReportPreviewData } from './reportSession';
-import { prepareReport } from '../../utils/reports/pdf/generate';
+import { preparePreviewReport } from '../../utils/reports/pdf/generate';
+import { ReportAbortedError } from '../../utils/reports/pdf/masterTemplate';
 import { browserFontSource } from '../../utils/reports/pdf/browserFonts';
 import { buildMarkdownDoc, buildQuestionDoc, reportFilename, styleFor, KIND_TITLES, type Difficulty } from '../../utils/reports/pdf/model';
 import { htmlToBlocks } from '../../utils/reports/pdf/markdown';
@@ -13,7 +14,7 @@ import { useReportPrefs } from '../../utils/reports/reportPrefs';
 import { OverlayLayer } from '../ui/Overlay';
 import { ChoiceList, PopupSection, PopupShell, PopupTrigger, SwitchRow } from '../ui/ChoicePopup';
 import { shareSavedReport } from '../../platform/reportFiles';
-import type { ReportFonts } from '../../utils/reports/pdf/reportFonts';
+import type { PreviewFonts } from '../../utils/reports/pdf/reportFonts';
 
 import { syncFromCloud } from '../../platform/cloud/syncEngine';
 
@@ -38,7 +39,13 @@ type PopupName = 'answers' | 'include' | 'layout' | 'questions' | null;
 const DIFFS: Difficulty[] = ['all', 'easy', 'medium', 'hard'];
 
 interface Opts { kind: ReportKind; answers: AnswerMode | null; book: boolean; ai: boolean; difficulty: Difficulty; order: 'original' | 'attempt'; rev: number }
-type Built = { status: 'loading' } | { status: 'error'; message: string } | { status: 'empty'; why: string } | { status: 'ready'; report: LaidOutReport; fonts: ReportFonts; doc: ReportDoc; style: ReportStyle };
+type Built =
+  | { status: 'loading'; progress: { done: number; total: number } | null }
+  | { status: 'error'; message: string }
+  | { status: 'empty'; why: string }
+  | { status: 'ready'; report: LaidOutReport; fonts: PreviewFonts; doc: ReportDoc; style: ReportStyle; renderId: number };
+
+const MAX_CACHED_VIEWS = 12;
 
 export default function ReportPreviewPage({ data, onBack }: { data: ReportPreviewData; onBack: () => void }) {
   const session = data.session;
@@ -47,7 +54,10 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
     kind: session?.kind ?? 'custom', answers: null, book: session?.rationale.showBook ?? true, ai: session?.rationale.showAi ?? true,
     difficulty: session?.difficulty ?? 'all', order: session?.order ?? 'attempt', rev: 0,
   });
-  const [built, setBuilt] = useState<Built>({ status: 'loading' });
+  const [built, setBuilt] = useState<Built>({ status: 'loading', progress: null });
+  const cacheRef = useRef<Map<string, Built>>(new Map());
+  const renderIdRef = useRef(0);
+  const prevSourceRef = useRef<{ session: typeof session; html: typeof data.html; title: string } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
@@ -105,19 +115,40 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
 
   const patch = (p: Partial<Opts>) => setOpts(o => ({ ...o, ...p }));
 
-  // ── build + lay out whenever an option changes ──
+  // ── build + lay out whenever an option changes (cached per view, aborted on rapid tab switch) ──
   useEffect(() => {
-    let cancelled = false;
-    setBuilt(b => (b.status === 'ready' ? b : { status: 'loading' }));
-    const t = setTimeout(async () => {
+    const srcPrev = prevSourceRef.current;
+    if (!srcPrev || srcPrev.session !== session || srcPrev.html !== data.html || srcPrev.title !== data.title) {
+      cacheRef.current.clear();
+      prevSourceRef.current = { session, html: data.html, title: data.title };
+    }
+
+    const cacheKey = `${opts.kind}|${opts.answers ?? 'auto'}|${opts.book}|${opts.ai}|${opts.difficulty}|${opts.order}|${opts.rev}|${prefs.columns}|${prefs.fontSize}|${prefs.paper}|${prefs.brand}|${prefs.showUserAnswer}`;
+    const cached = cacheRef.current.get(cacheKey);
+    if (cached && cached.status !== 'loading') {
+      setBuilt(cached.status === 'ready' ? { ...cached, renderId: ++renderIdRef.current } : cached);
+      setPage(1);
+      scroller.current?.scrollTo({ top: 0 });
+      return;
+    }
+
+    const ac = new AbortController();
+    setBuilt({ status: 'loading', progress: null });
+
+    const run = async () => {
       try {
         let doc: ReportDoc;
         if (session && opts.kind !== 'revision') {
           doc = buildQuestionDoc(session.results, { kind: opts.kind, order: opts.order, difficulty: opts.difficulty, rationale: { showBook: opts.book, showAi: opts.ai }, rationaleCache: session.rationaleCache, scope: session.scope });
-          if (!doc.items?.length) { if (!cancelled) setBuilt({ status: 'empty', why: emptyWhy(opts.kind, session.results.some(r => r.quizData?.length)) }); return; }
+          if (!doc.items?.length) {
+            const emptyState: Built = { status: 'empty', why: emptyWhy(opts.kind, session.results.some(r => r.quizData?.length)) };
+            if (!ac.signal.aborted) { cacheRef.current.set(cacheKey, emptyState); setBuilt(emptyState); }
+            return;
+          }
         } else if (session) {
           if (!session.getRevisionMarkdown) { setBuilt({ status: 'empty', why: 'Revision sheets are not available here.' }); return; }
           const md = await session.getRevisionMarkdown();
+          if (ac.signal.aborted) return;
           doc = buildMarkdownDoc('revision', `Notes — ${session.results[0]?.quizTitle || 'Profile Analysis'}`, md, [new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })]);
         } else {
           doc = { kind: 'custom', title: data.title, meta: [new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })], blocks: htmlToBlocks(data.html || '') };
@@ -125,25 +156,42 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
         }
         const base = styleFor(doc.kind, { columns: doc.blocks ? 1 : prefs.columns, fontSize: prefs.fontSize, paper: prefs.paper, brand: prefs.brand, showUserAnswer: prefs.showUserAnswer, examNumbers: prefs.examNumbers });
         const style: ReportStyle = { ...base, answers: opts.answers ?? base.answers };
-        const { report, fonts } = await prepareReport(doc, style, browserFontSource);
-        await ensureFontFaces(fonts.set.regular.concat(fonts.set.bold).map(f => f.id));
-        if (!cancelled) { setBuilt({ status: 'ready', report, fonts, doc, style }); setPage(1); scroller.current?.scrollTo({ top: 0 }); }
-      } catch (e) {
-        if (!cancelled) {
-          setBuilt({ status: 'error', message: friendlyError(e) });
-          toast('Showing offline data. Tap to retry sync.', {
-            action: {
-              label: 'Retry',
-              onClick: () => {
-                void syncFromCloud('report-retry');
-                patch({ rev: opts.rev + 1 });
-              },
-            },
-          });
+        const totalItems = doc.items?.length ?? 0;
+        const { report, fonts } = await preparePreviewReport(doc, style, browserFontSource, {
+          signal: ac.signal,
+          onProgress: totalItems > 80 ? (done, total) => {
+            if (!ac.signal.aborted) setBuilt(b => (b.status === 'loading' ? { status: 'loading', progress: { done, total } } : b));
+          } : undefined,
+        });
+        await ensureFontFaces(fonts.keys);
+        if (!ac.signal.aborted) {
+          const entry: Built = { status: 'ready', report, fonts, doc, style, renderId: ++renderIdRef.current };
+          if (cacheRef.current.size >= MAX_CACHED_VIEWS) {
+            const oldest = cacheRef.current.keys().next().value;
+            if (oldest !== undefined) cacheRef.current.delete(oldest);
+          }
+          cacheRef.current.set(cacheKey, entry);
+          setBuilt(entry);
+          setPage(1);
+          scroller.current?.scrollTo({ top: 0 });
         }
+      } catch (e) {
+        if (e instanceof ReportAbortedError || ac.signal.aborted) return;
+        setBuilt({ status: 'error', message: friendlyError(e) });
+        toast('Showing offline data. Tap to retry sync.', {
+          action: {
+            label: 'Retry',
+            onClick: () => {
+              void syncFromCloud('report-retry');
+              patch({ rev: opts.rev + 1 });
+            },
+          },
+        });
       }
-    }, 140);
-    return () => { cancelled = true; clearTimeout(t); };
+    };
+
+    void Promise.resolve().then(run);
+    return () => { ac.abort(); };
   }, [opts, prefs.columns, prefs.fontSize, prefs.paper, prefs.brand, prefs.showUserAnswer, prefs.examNumbers, session, data.html, data.title]);
 
   // ── page width follows the screen; pinch to zoom ──
@@ -198,7 +246,11 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
     if (built.status !== 'ready' || busy) return;
     setMenu(false); setBusy(fmt === 'pdf' ? 'Building your PDF…' : 'Saving…');
     try {
-      const saved = await exportReportDoc(built.doc, built.style, fmt, { filename: nameFor('x'), onStage: s => setBusy(s) });
+      const saved = await exportReportDoc(built.doc, built.style, fmt, {
+        filename: nameFor('x'),
+        onStage: s => setBusy(s),
+        prepared: { report: built.report, fonts: built.fonts },
+      });
       if (share) { if (!(await shareSavedReport(saved))) announceSaved(saved, openSavedReportToast, shareSavedReportToast); }
       else announceSaved(saved, openSavedReportToast, shareSavedReportToast);
     } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(null); }
@@ -209,17 +261,19 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
   const answerMode = built.status === 'ready' ? built.style.answers : (opts.answers ?? 'inline');
   const isExam = opts.kind === 'exam';
   const includeCount = (showUserToggle && prefs.showUserAnswer ? 1 : 0) + (opts.book ? 1 : 0) + (opts.ai ? 1 : 0);
+  const scopeBaseTitle = session ? (session.scope === 'quiz' ? (session.results[0]?.quizTitle || 'Quiz') : 'Profile Analysis') : data.title;
+  const activeTitle = built.status === 'ready' ? built.doc.title : (session ? `${KIND_TITLES[opts.kind]} — ${scopeBaseTitle}` : data.title);
 
   return (
     <OverlayLayer layer="panel">
-    <div ref={containerRef} className="fixed inset-0 flex flex-col bg-background text-foreground animate-fade-in" style={{ paddingTop: fullScreen ? '0px' : 'var(--qmp-inset-top, 0px)', zIndex: 'var(--qmp-z-panel)' }} data-screen="report-preview" data-fullscreen={fullScreen ? 'true' : undefined}>
+    <div ref={containerRef} className="fixed inset-0 flex flex-col bg-background text-foreground" style={{ paddingTop: fullScreen ? '0px' : 'var(--qmp-inset-top, 0px)', zIndex: 'var(--qmp-z-panel)' }} data-screen="report-preview" data-fullscreen={fullScreen ? 'true' : undefined}>
       {/* top bar (hidden cleanly in distraction-free full screen) */}
       {!fullScreen && (
       <header className="flex items-center gap-2 border-b border-border bg-card/80 px-3 py-2.5 backdrop-blur-xl">
         <button type="button" onClick={onBack} aria-label="Back" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95"><ArrowLeft className="h-4 w-4" /></button>
         <div className="min-w-0 flex-1">
           <p className="text-[9px] font-black uppercase tracking-[0.14em] text-foreground/35">Report preview</p>
-          <h2 className="truncate text-[15px] font-black leading-tight">{built.status === 'ready' ? built.doc.title : data.title}</h2>
+          <h2 className="truncate text-[15px] font-black leading-tight">{activeTitle}</h2>
         </div>
         {built.status === 'ready' && <span className="hidden shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-black text-foreground/55 min-[380px]:inline">{page}/{total}</span>}
         <button type="button" onClick={() => void doExport('pdf')} disabled={built.status !== 'ready' || !!busy} aria-label="Download PDF"
@@ -293,7 +347,11 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
         {built.status === 'loading' && (
           <div className="mx-auto mt-6 flex max-w-sm flex-col items-center gap-3 text-center" role="status">
             <Loader2 className="h-7 w-7 animate-spin text-primary" />
-            <p className="text-sm font-bold">Laying out your report…</p>
+            <p className="text-sm font-bold">
+              {built.progress
+                ? `Laying out ${KIND_TITLES[opts.kind]}… ${built.progress.done}/${built.progress.total}`
+                : `Laying out ${KIND_TITLES[opts.kind]}…`}
+            </p>
             <div className="w-full animate-pulse rounded-[3px] bg-card shadow-lg" style={{ height: 380 }} />
           </div>
         )}
@@ -346,7 +404,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
             >
               {built.report.pages.map((p, i) => (
                 <PageView
-                  key={`${opts.rev}-${i}-${built.report.pages.length}`}
+                  key={`${built.renderId}-${i}`}
                   page={p}
                   set={built.fonts.set}
                   width={fitWidth}
@@ -473,5 +531,3 @@ function emptyWhy(kind: ReportKind, hasData: boolean): string {
   if (kind === 'correct') return 'No correct answers match these options.';
   return 'No questions match the current level or filters. Try "Level: All".';
 }
-
-void KIND_TITLES;

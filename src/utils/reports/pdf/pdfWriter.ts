@@ -21,7 +21,9 @@ export async function writePdf(report: LaidOutReport, fonts: ReportFonts, info: 
   doc.setProducer(`${info.brand} offline report engine`);
   if (info.subject) doc.setSubject(info.subject);
   doc.setCreationDate(new Date());
-  for (const p of report.pages) {
+  const totalPages = report.pages.length;
+  for (let pi = 0; pi < totalPages; pi++) {
+    const p = report.pages[pi];
     const page = doc.addPage([p.width, p.height]);
     const H = p.height;
     const draw = (op: Op) => {
@@ -49,6 +51,8 @@ export async function writePdf(report: LaidOutReport, fonts: ReportFonts, info: 
       }
     };
     p.ops.forEach(draw);
+    // Keep the UI spinner responsive while serialising large multi-dozen-page PDFs on Android.
+    if (pi > 0 && pi % 12 === 0) await new Promise<void>(r => setTimeout(r, 0));
   }
   return doc.save();
 }

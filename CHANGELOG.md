@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.26.0] - 2026-12-08
+
+Ultra-fast PDF report loading and tab switching, zero blank-screen flash on open, accurate per-tab title/counts, and 6x faster PDF export.
+
+### Fixed & Changed
+- **Instant Report Opening & Zero Blank Screen (`App`, `ReportDownloadPanel`, `ReportPreviewPage`, `loadFull`)**:
+  - Mounted `ReportPreviewPage` directly outside the transformed `.animate-screen-enter` wrapper (`position: fixed; inset: 0` no longer gets offset to a blank frame while entering), removed the initial `opacity: 0` animation fade-in delay and artificial `140ms` timer stall.
+  - Opened preview synchronously without async hydration wait whenever filtered results already contain question data, added a 4s per-quiz timeout and IndexedDB write-back caching in `loadFullResults`, and idly pre-warmed bundled report fonts when `ReportDownloadPanel` mounts.
+- **20x+ Faster Report Layout & 6x Faster PDF Export (`reportFonts`, `fontSet`, `masterTemplate`, `generate`, `pdfWriter`)**:
+  - Separated lightweight preview font metrics (`createPreviewFontSet`) from `PDFDocument` creation/font-subsetting, cached parsed `@pdf-lib/fontkit` font faces + ASCII advance-width tables + shaped token width cache across previews, added a zero-normalization ASCII fast path in `segmentText`/`measureText`, and accelerated ASCII subset hex encoding in `createPdfFontsForKeys`.
+  - Added time-sliced cooperative async layout (`layoutMasterReportAsync`) with `AbortController` cancellation, progress indicator (`Laying out …`), and 12-page event-loop yielding in `writePdf` so large multi-dozen-page reports never freeze the Android WebView UI thread.
+  - Reused the already laid-out preview pages when downloading/sharing PDF (`writePdfFromPreview`).
+- **Accurate Per-Tab State & Instant Tab Switching (`ReportPreviewPage`, `model`, `PdfPages`)**:
+  - Added an in-session layout LRU cache so switching between visited report tabs (`Full report`, `Correct`, `Mistakes`, `Skipped`, `Exam paper`) is instant.
+  - Updated the header title immediately on tab tap, cleared stale cards during non-cached builds instead of displaying wrong red cards under the `Correct` tab, fixed `buildQuestionDoc` `summary.shown` to reflect filtered items (`320` on Correct, `111` on Mistakes, `94` on Skipped), and removed excess standing compositor layers from offscreen virtualized `PageView` placeholders.
+
 ## [3.25.0] - 2026-12-08
 
 Working PDF Report full-screen viewer, collapsible Daily Quiz Hub card, streamlined quiz header with single-tap Card/Scroll flip button beside Bookmark, restored circular % label, and clean question stem alignment.

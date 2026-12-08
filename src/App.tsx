@@ -37,6 +37,7 @@ import { openSignIn } from './platform/cloud/signInWindow';
 import { useAccount } from './platform/cloud/useAccount';
 import { syncFromCloud } from './platform/cloud/syncEngine';
 import { DashboardSkeleton, LibrarySkeleton } from './components/ScreenSkeleton';
+import ReportPreviewPage from './components/reports/ReportPreviewPage';
 import type { ReportPreviewData } from './components/reports/ReportPreviewPage';
 
 // Retry wrapper for lazy imports — handles stale chunk URLs after deployments
@@ -82,7 +83,6 @@ const SettingsScreen = lazyRetry(() => import('./components/settings/SettingsScr
 const DashboardScreen = lazyRetry(() => import('./components/dashboard/DashboardScreen'));
 const LibraryScreen = lazyRetry(() => import('./components/library/LibraryScreen'));
 const StatsScreen = lazyRetry(() => import('./components/stats/StatsScreen'));
-const ReportPreviewPage = lazyRetry(() => import('./components/reports/ReportPreviewPage'));
 const FlashcardScreen = lazyRetry(() => import('./components/flashcards/FlashcardScreen'));
 const AIChatbot = lazyRetry(() => import('./components/AIChatbot'));
 const PracticeDashboardScreen = lazyRetry(() => import('./components/practice/PracticeDashboardScreen'));
@@ -849,6 +849,13 @@ function AppScreens({
           />
         )}
 
+        {/* Report Preview: mounted outside the transformed `.animate-screen-enter` wrapper so `position: fixed; inset: 0` anchors to the viewport cleanly on frame 1 */}
+        {screen === 'report-preview' && reportPreviewData && (
+          <ErrorBoundary screenName="Report Preview" onReset={handleCloseReportPreview}>
+            <ReportPreviewPage data={reportPreviewData} onBack={handleCloseReportPreview} />
+          </ErrorBoundary>
+        )}
+
         <Suspense fallback={<DashboardSkeleton />}>
         <div key={screen} className="animate-screen-enter">
 
@@ -1124,13 +1131,6 @@ function AppScreens({
         {screen === 'flashcards' && (
           <ErrorBoundary screenName="Flashcards" onReset={() => navigateTo('dashboard')}>
             <FlashcardScreen history={history} onBack={() => navigateTo('dashboard')} initialProgressFilter={flashcardInitFilter} />
-          </ErrorBoundary>
-        )}
-
-        {/* Report Preview */}
-        {screen === 'report-preview' && reportPreviewData && (
-          <ErrorBoundary screenName="Report Preview" onReset={handleCloseReportPreview}>
-            <ReportPreviewPage data={reportPreviewData} onBack={handleCloseReportPreview} />
           </ErrorBoundary>
         )}
 

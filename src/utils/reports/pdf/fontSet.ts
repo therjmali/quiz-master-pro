@@ -37,9 +37,20 @@ function replacementFor(ch: string): string | undefined {
 
 const isControl = (cp: number) => (cp < 0x20 && cp !== 0x0a) || (cp >= 0x7f && cp < 0xa0);
 
+/** Fast path for pure printable ASCII covered by the primary face (avoids NFC + char-by-char fallback). */
+function fastPrimaryAscii(text: string, primary: Face | undefined): boolean {
+  if (!primary || text.length === 0) return false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x20 || c > 0x7e || !primary.covers(c)) return false;
+  }
+  return true;
+}
+
 /** Splits text into runs that each use one face (first face in the list that covers the character). */
 export function segmentText(text: string, bold: boolean, set: FontSet): Segment[] {
   const faces = bold ? set.bold : set.regular;
+  if (fastPrimaryAscii(text, faces[0])) return [{ face: faces[0], text }];
   const out: Segment[] = [];
   const push = (face: Face, s: string) => {
     const last = out[out.length - 1];
@@ -61,6 +72,8 @@ export function segmentText(text: string, bold: boolean, set: FontSet): Segment[
 }
 
 export function measureText(text: string, bold: boolean, size: number, set: FontSet): number {
+  const faces = bold ? set.bold : set.regular;
+  if (fastPrimaryAscii(text, faces[0])) return faces[0].width(text, size);
   let w = 0;
   for (const s of segmentText(text, bold, set)) w += s.face.width(s.text, size);
   return w;

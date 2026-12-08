@@ -484,14 +484,30 @@ function shift(op: Op, dx: number, dy: number): Op {
 
 interface Card { ops: Op[]; h: number }
 
-export function layoutMasterReport(doc: ReportDoc, style: ReportStyle, set: FontSet): LaidOutReport {
-  const paper = PAPER[style.paper] ?? PAPER.a4;
-  const sc: Scale = style.fontSize === 'sm' ? 0.94 : style.fontSize === 'lg' ? 1.09 : 1;
-  const cols = style.columns === 2 ? 2 : 1;
-  const contentW = paper.w - M.l - M.r;
-  const colW = (contentW - GUT * (cols - 1)) / cols;
-  const colBottom = paper.h - M.b;
+export interface AsyncLayoutOptions {
+  signal?: AbortSignal;
+  onProgress?: (done: number, total: number) => void;
+}
 
+const yieldMain = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+
+export class ReportAbortedError extends Error {
+  constructor() { super('Report layout cancelled'); this.name = 'ReportAbortedError'; }
+}
+
+function finalizeMasterReport(
+  doc: ReportDoc,
+  style: ReportStyle,
+  set: FontSet,
+  sc: Scale,
+  cols: number,
+  colW: number,
+  contentW: number,
+  paper: { w: number; h: number },
+  queue: Card[],
+  items: ReportItem[],
+): LaidOutReport {
+  const colBottom = paper.h - M.b;
   const pages: Page[] = [];
   /** How far down each column of each page content reaches — the flow uses this, never op scanning. */
   const fills: number[][] = [];
@@ -535,10 +551,6 @@ export function layoutMasterReport(doc: ReportDoc, style: ReportStyle, set: Font
 
   let pageIdx = addPage('full');
 
-  /* questions */
-  const items = doc.items ?? [];
-  const maxCard = colBottom - M.t - 20;
-  const queue: Card[] = items.map(it => questionCard(it, style, set, colW, sc, maxCard));
   let guard = 0;
   while (queue.length && guard++ < 4000) {
     const card = queue[0];
@@ -636,4 +648,47 @@ export function layoutMasterReport(doc: ReportDoc, style: ReportStyle, set: Font
   });
 
   return { pages, style, title: doc.title };
+}
+
+function layoutParams(style: ReportStyle) {
+  const paper = PAPER[style.paper] ?? PAPER.a4;
+  const sc: Scale = style.fontSize === 'sm' ? 0.94 : style.fontSize === 'lg' ? 1.09 : 1;
+  const cols = style.columns === 2 ? 2 : 1;
+  const contentW = paper.w - M.l - M.r;
+  const colW = (contentW - GUT * (cols - 1)) / cols;
+  const maxCard = paper.h - M.b - M.t - 20;
+  return { paper, sc, cols, contentW, colW, maxCard };
+}
+
+export function layoutMasterReport(doc: ReportDoc, style: ReportStyle, set: FontSet): LaidOutReport {
+  const { paper, sc, cols, contentW, colW, maxCard } = layoutParams(style);
+  const items = doc.items ?? [];
+  const queue: Card[] = items.map(it => questionCard(it, style, set, colW, sc, maxCard));
+  return finalizeMasterReport(doc, style, set, sc, cols, colW, contentW, paper, queue, items);
+}
+
+/** Time-sliced async version so huge reports stay responsive and cancel cleanly when switching tabs. */
+export async function layoutMasterReportAsync(
+  doc: ReportDoc,
+  style: ReportStyle,
+  set: FontSet,
+  opts: AsyncLayoutOptions = {},
+): Promise<LaidOutReport> {
+  const { paper, sc, cols, contentW, colW, maxCard } = layoutParams(style);
+  const items = doc.items ?? [];
+  const queue: Card[] = new Array(items.length);
+  let sliceStart = typeof performance !== 'undefined' ? performance.now() : 0;
+
+  for (let i = 0; i < items.length; i++) {
+    if (opts.signal?.aborted) throw new ReportAbortedError();
+    queue[i] = questionCard(items[i], style, set, colW, sc, maxCard);
+    if ((i & 31) === 31 && typeof performance !== 'undefined' && performance.now() - sliceStart >= 14) {
+      opts.onProgress?.(i + 1, items.length);
+      await yieldMain();
+      if (opts.signal?.aborted) throw new ReportAbortedError();
+      sliceStart = performance.now();
+    }
+  }
+  opts.onProgress?.(items.length, items.length);
+  return finalizeMasterReport(doc, style, set, sc, cols, colW, contentW, paper, queue, items);
 }
