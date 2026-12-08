@@ -32,9 +32,20 @@ const CHART_TOOLTIP_STYLE = {
 
 /** ── Daily Quiz Hub Card (Time-of-day rhythm & period KPIs, mirroring RJ Tracker ChartsView) ── */
 export function DailyQuizHubCard({ history }: { history: QuizResult[] }) {
+  const [hubOpen, setHubOpen] = useState<boolean>(() => {
+    try { return localStorage.getItem('qmp_daily_hub_open') !== 'false'; } catch { return true; }
+  });
   const [win, setWin] = useState<HubWindow>('month');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+
+  const toggleHub = () => {
+    setHubOpen(prev => {
+      const next = !prev;
+      try { localStorage.setItem('qmp_daily_hub_open', String(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
 
   const scoped = useMemo(() => {
     const now = new Date();
@@ -86,41 +97,59 @@ export function DailyQuizHubCard({ history }: { history: QuizResult[] }) {
 
   return (
     <div className="glass-card p-4 space-y-3.5 animate-fade-in">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div>
-          <h3 className="text-sm font-black text-foreground flex items-center gap-1.5">
-            <TrendingUp className="w-4 h-4 text-primary" />
-            Daily Quiz Hub
-          </h3>
-          <p className="text-[10px] font-semibold text-foreground/45 mt-0.5">
-            Focus rhythm across Morning, Afternoon, Evening & Night
-          </p>
-        </div>
-        <div className="flex items-center gap-1 flex-wrap">
-          {([
-            { id: 'month', label: 'Month' },
-            { id: '7d', label: '7d' },
-            { id: '15d', label: '15d' },
-            { id: '30d', label: '30d' },
-            { id: 'all', label: 'All' },
-            { id: 'custom', label: 'Custom' },
-          ] as const).map(opt => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setWin(opt.id)}
-              className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all ${
-                win === opt.id
-                  ? 'bg-primary text-primary-foreground border-primary shadow-sm'
-                  : 'bg-foreground/[0.04] text-foreground/55 border-border hover:text-foreground'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+      <div className="flex items-start justify-between gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={toggleHub}
+          aria-expanded={hubOpen}
+          data-testid="daily-hub-toggle"
+          className="flex items-center gap-2 text-left min-w-0 group"
+        >
+          <div className="min-w-0">
+            <h3 className="text-sm font-black text-foreground flex items-center gap-1.5">
+              <TrendingUp className="w-4 h-4 text-primary shrink-0" />
+              <span>Daily Quiz Hub</span>
+              <span className="inline-flex items-center justify-center w-5 h-5 rounded-lg bg-foreground/[0.06] border border-border text-foreground/55 group-hover:text-foreground transition-colors ml-0.5">
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${hubOpen ? 'rotate-180' : ''}`} />
+              </span>
+            </h3>
+            <p className="text-[10px] font-semibold text-foreground/45 mt-0.5 truncate">
+              {hubOpen
+                ? 'Focus rhythm across Morning, Afternoon, Evening & Night'
+                : `${fmtDuration(stats.totalSec)} · ${stats.totalQs} Qs · ${stats.activeDays}d · ${stats.avgAcc}% avg`}
+            </p>
+          </div>
+        </button>
+
+        {hubOpen && (
+          <div className="flex items-center gap-1 flex-wrap">
+            {([
+              { id: 'month', label: 'Month' },
+              { id: '7d', label: '7d' },
+              { id: '15d', label: '15d' },
+              { id: '30d', label: '30d' },
+              { id: 'all', label: 'All' },
+              { id: 'custom', label: 'Custom' },
+            ] as const).map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setWin(opt.id)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all ${
+                  win === opt.id
+                    ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                    : 'bg-foreground/[0.04] text-foreground/55 border-border hover:text-foreground'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
+      {hubOpen && (
+        <>
       {win === 'custom' && (
         <div className="grid grid-cols-2 gap-2">
           <input
@@ -185,6 +214,8 @@ export function DailyQuizHubCard({ history }: { history: QuizResult[] }) {
           </div>
         ))}
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -913,17 +913,12 @@ export default function QuizScreen({
           onToggleFlag={() => onToggleFlag(currentIndex)}
           isBookmarked={currentBookmarked}
           onToggleBookmark={handleToggleBookmark}
-          canGoPrev={canGoPrev}
-          isLast={isLast}
-          onPrev={handleHeaderPrev}
-          onNext={handleHeaderNext}
           viewMode={effectiveViewMode}
           onViewModeChange={handleViewModeChange}
           allowPaperMode={canUsePaperMode}
           isPaused={paused}
           onTogglePause={togglePause}
           onPause={doPause}
-          onFinish={handleSubmitAll}
           onExit={() => { doPause(); setShowExitDialog(true); }}
           onEditSettings={onApplySettings ? () => openSheet('settings') : undefined}
           onOpenMode={onApplySettings ? () => openSheet('mode') : undefined}

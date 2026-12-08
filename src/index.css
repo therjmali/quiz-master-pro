@@ -3115,8 +3115,8 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
 .qh-ring-label {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 11.5px; font-weight: 900; line-height: 1;
-  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  font-size: 9.5px; font-weight: 900; line-height: 1; white-space: nowrap;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.04em;
   color: hsl(var(--foreground)); pointer-events: none;
 }
 .qh-pill {
@@ -3158,36 +3158,25 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
   background: none; border: 0; transition: background 0.15s ease;
 }
 .qh-menu-item:hover, .qh-menu-item:focus-visible { background: hsl(var(--foreground) / 0.06); outline: none; }
-.qh-toolbar {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  padding: 5px 10px 7px; border-top: 1px solid hsl(var(--foreground) / 0.06);
+@keyframes qhFlipTap {
+  0%   { transform: perspective(260px) rotateY(-90deg) scale(0.82); opacity: 0.35; }
+  65%  { transform: perspective(260px) rotateY(10deg) scale(1.06); opacity: 1; }
+  100% { transform: perspective(260px) rotateY(0deg) scale(1); opacity: 1; }
 }
-@media (min-width: 640px) { .qh-toolbar { padding: 6px 16px 8px; } }
-.qh-top-nav-btn {
-  display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px;
-  border-radius: 10px; font-size: 11.5px; font-weight: 800;
-  border: 1px solid hsl(var(--foreground) / 0.12); background: hsl(var(--foreground) / 0.04);
-  color: hsl(var(--foreground) / 0.78); transition: transform 0.15s ease, opacity 0.15s ease;
+.qh-btn.qh-flip-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0;
 }
-.qh-top-nav-btn:active:not(:disabled) { transform: scale(0.95); }
-.qh-top-nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.qh-top-nav-btn.is-primary {
+.qh-btn.qh-flip-btn.is-paper {
   background: hsl(var(--primary)); border-color: hsl(var(--primary));
   color: hsl(var(--primary-foreground)); box-shadow: 0 4px 12px -4px hsl(var(--primary) / 0.45);
 }
-.qh-view-switch {
-  display: inline-flex; padding: 2px; border-radius: 10px;
-  background: hsl(var(--foreground) / 0.05); border: 1px solid hsl(var(--foreground) / 0.08);
+.qh-flip-face { display: inline-flex; align-items: center; justify-content: center; animation: qhFlipTap 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.qh-flip-label { display: none; font-size: 11px; font-weight: 800; line-height: 1; }
+@media (min-width: 520px) {
+  .qh-btn.qh-flip-btn { width: auto; padding: 0 10px; }
+  .qh-flip-label { display: inline; }
 }
-.qh-view-opt {
-  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px;
-  border-radius: 8px; font-size: 11px; font-weight: 800; color: hsl(var(--foreground) / 0.55);
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-.qh-view-opt.is-on {
-  background: hsl(var(--primary)); color: hsl(var(--primary-foreground));
-  box-shadow: 0 2px 8px -2px hsl(var(--primary) / 0.4);
-}
+@media (prefers-reduced-motion: reduce) { .qh-flip-face { animation: none; } }
 .prem-paper-list { display: flex; flex-direction: column; gap: 16px; }
 .prem-paper-item {
   content-visibility: auto; contain-intrinsic-size: auto 340px; scroll-margin-top: 14px;
@@ -3863,12 +3852,6 @@ html.qs-serif .qmp-app-root {
   border-color: hsl(var(--primary));
   color: hsl(var(--primary-foreground)) !important;
 }
-.quiz-screen-card[data-qskin] .prem-question-card { position: relative; padding-left: 1rem; }
-.quiz-screen-card[data-qskin] .prem-question-card::before {
-  content: ''; position: absolute; left: 0; top: 1rem; bottom: 1rem; width: 3px; border-radius: 3px;
-  background: hsl(var(--primary));
-}
-.app-dark .quiz-screen-card[data-qskin] .prem-question-card::before { background: hsl(var(--primary)); }
 .quiz-screen-card.qs-serif .quiz-content-scroll,
 .quiz-screen-card.qs-serif .prem-option-btn { font-family: Georgia, 'Times New Roman', serif; }
 

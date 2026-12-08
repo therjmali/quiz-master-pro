@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.25.0] - 2026-12-08
+
+Working PDF Report full-screen viewer, collapsible Daily Quiz Hub card, streamlined quiz header with single-tap Card/Scroll flip button beside Bookmark, restored circular % label, and clean question stem alignment.
+
+### Changed
+- **PDF Report Full-Screen Mode (`ReportPreviewPage`)**: separated zoom `%` reset from the dedicated Full-Screen toggle (`Maximize2` / `Minimize2`), fixed the previously non-functional expand button at `100%` zoom, hid top report toolbars in full-screen reading mode with native Fullscreen API support + `Exit Full` pill + `Escape` key exit for reliable behavior on Android WebView and desktop browsers.
+- **Collapsible Daily Quiz Hub (`StatsScreen` → `DailyQuizHubCard`)**: added a persisted collapse/uncollapse header button showing compact summary metrics (`study time · Qs · days · avg %`) when collapsed.
+- **Streamlined Quiz Attempting Header & Clean Question Stems (`PremiumHeader` & CSS)**:
+  - Removed the redundant top `< Prev` / `Next >` bar (kept bottom `Previous` / `Submit All` / `Next/Finish` controls).
+  - Moved the **Card ↔ Scroll Paper** toggle directly beside the Bookmark/Save button as a single-tap 3D flip button.
+  - Restored centered `%` formatting (`6%`, `100%`) cleanly inside `ProgressRing` without wrapping or overlapping.
+  - Removed the vertical left accent bar beside question text for a cleaner reading card layout.
+
 ## [3.24.0] - 2026-12-08
 
 Fixed Progress Calendar and Daily Log empty-stats bugs when time filters narrow to `Today`, hydrated slim synced quiz history in Statistics, normalized timestamp/numeric guards, and fixed light-mode chart readability.

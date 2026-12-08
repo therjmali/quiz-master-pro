@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   Clock, Flag, Settings2, LogOut, Pause, Play, Bookmark, Pencil, ZoomIn,
-  MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Zap, Palette, Layers, ScrollText,
+  MoreHorizontal, ChevronDown, Zap, Palette, Layers, ScrollText,
 } from 'lucide-react';
 import { formatTimeColon } from '../../utils/scoring';
 import { QuizSettings } from '../../types/quiz';
@@ -28,14 +28,9 @@ interface Props {
   // Flags
   isFlagged: boolean;
   onToggleFlag: () => void;
-  // Bookmark
+  // Bookmark & layout mode
   isBookmarked: boolean;
   onToggleBookmark: () => void;
-  // Navigation & layout
-  canGoPrev?: boolean;
-  isLast?: boolean;
-  onPrev?: () => void;
-  onNext?: () => void;
   viewMode?: 'card' | 'paper';
   onViewModeChange?: (mode: 'card' | 'paper') => void;
   allowPaperMode?: boolean;
@@ -43,7 +38,6 @@ interface Props {
   isPaused: boolean;
   onTogglePause: () => void;
   onPause: () => void;
-  onFinish: () => void;
   onExit: () => void;
   onEditSettings?: () => void;
   onEditQuestion?: () => void;
@@ -63,18 +57,19 @@ interface Props {
 const diffDot = (d?: string) =>
   d === 'easy' ? '🟢' : d === 'hard' ? '🔴' : '🟡';
 
-/** Progress ring used when there is no per-question countdown — clean number centered without %. */
+/** Progress ring used when there is no per-question countdown — crisp % badge centered inside. */
 function ProgressRing({ pct }: { pct: number }) {
   const r = 19; const c = 2 * Math.PI * r;
+  const rounded = Math.round(pct);
   return (
-    <div className="qh-ring" role="img" aria-label={`${Math.round(pct)} percent answered`}>
+    <div className="qh-ring" role="img" aria-label={`${rounded} percent answered`}>
       <svg viewBox="0 0 48 48" className="w-full h-full -rotate-90" aria-hidden="true">
-        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4.5" stroke="currentColor" className="text-foreground/10" />
-        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4.5" strokeLinecap="round" stroke="hsl(var(--primary))"
+        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4" stroke="currentColor" className="text-foreground/10" />
+        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4" strokeLinecap="round" stroke="hsl(var(--primary))"
           strokeDasharray={c} strokeDashoffset={c - (c * Math.min(100, Math.max(0, pct))) / 100}
           style={{ transition: 'stroke-dashoffset 0.5s ease' }} />
       </svg>
-      <span className="qh-ring-label" aria-hidden="true">{Math.round(pct)}</span>
+      <span className="qh-ring-label" aria-hidden="true">{rounded}%</span>
     </div>
   );
 }
@@ -85,10 +80,9 @@ export default function PremiumHeader({
   totalTimeLeft, totalTimerColor, totalTimerBg, totalTimerPct,
   isFlagged, onToggleFlag,
   isBookmarked, onToggleBookmark,
-  canGoPrev = true, isLast = false, onPrev, onNext,
   viewMode = 'card', onViewModeChange, allowPaperMode = true,
   isPaused, onTogglePause,
-  onPause, onFinish, onExit, onEditSettings, onEditQuestion,
+  onPause, onExit, onEditSettings, onEditQuestion,
   currentDifficulty, navOpen = false, onToggleNav,
   saveSignal = 0,
   modeLabel, onOpenMode, onOpenSkin, skinLabel,
@@ -157,8 +151,24 @@ export default function PremiumHeader({
           </div>
         )}
 
-        {/* ── Actions: bookmark · pause · menu · exit ── */}
+        {/* ── Actions: flip view · bookmark (save) · pause · menu · exit ── */}
         <div className="qh-actions">
+          {allowPaperMode && onViewModeChange && (
+            <button
+              type="button"
+              onClick={() => onViewModeChange(viewMode === 'paper' ? 'card' : 'paper')}
+              aria-label={viewMode === 'paper' ? 'Flip to single-card view' : 'Flip to paper scroll view'}
+              aria-pressed={viewMode === 'paper'}
+              data-testid="quiz-view-toggle"
+              title={viewMode === 'paper' ? 'Scroll Paper view (tap to flip to Card)' : 'Card view (tap to flip to Scroll Paper)'}
+              className={`qh-btn qh-flip-btn ${viewMode === 'paper' ? 'is-paper' : 'is-card'}`}
+            >
+              <span key={viewMode} className="qh-flip-face" aria-hidden="true">
+                {viewMode === 'paper' ? <ScrollText className="w-4 h-4" /> : <Layers className="w-4 h-4" />}
+              </span>
+              <span className="qh-flip-label">{viewMode === 'paper' ? 'Scroll' : 'Card'}</span>
+            </button>
+          )}
           <button onClick={onToggleBookmark} aria-label={isBookmarked ? 'Remove Bookmark' : 'Bookmark'} aria-pressed={isBookmarked}
             data-bookmarked={isBookmarked} className={`qh-btn ${isBookmarked ? 'is-mark' : ''}`}>
             {isBookmarked ? <span className="text-[1.05rem] leading-none" aria-hidden="true">🔖</span> : <Bookmark className="w-4 h-4" />}
@@ -204,62 +214,6 @@ export default function PremiumHeader({
 
       {/* ── Segmented progress: one block per question, primary = attempted, ring = where you are ── */}
       <SegmentedProgress answered={answered} currentIndex={currentIndex} />
-
-      {/* ── Top Quick Navigation (Prev / Next) & Card vs Paper View Mode Switcher ── */}
-      {!isPaused && (onPrev || onNext || allowPaperMode) && (
-        <div className="qh-toolbar">
-          <div className="flex items-center gap-1.5">
-            {onPrev && (
-              <button
-                type="button"
-                onClick={onPrev}
-                disabled={currentIndex === 0 || !canGoPrev}
-                data-testid="top-prev-btn"
-                aria-label="Previous question"
-                className="qh-top-nav-btn"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Prev</span>
-              </button>
-            )}
-            {onNext && (
-              <button
-                type="button"
-                onClick={isLast ? onFinish : onNext}
-                data-testid="top-next-btn"
-                aria-label={isLast ? 'Finish quiz' : 'Next question'}
-                className="qh-top-nav-btn is-primary"
-              >
-                <span>{isLast ? 'Finish' : 'Next'}</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {allowPaperMode && onViewModeChange && (
-            <div className="qh-view-switch" role="group" aria-label="Quiz layout view mode" data-testid="quiz-view-toggle">
-              <button
-                type="button"
-                onClick={() => onViewModeChange('card')}
-                aria-pressed={viewMode === 'card'}
-                className={`qh-view-opt ${viewMode === 'card' ? 'is-on' : ''}`}
-              >
-                <Layers className="w-3 h-3" />
-                <span>Card</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onViewModeChange('paper')}
-                aria-pressed={viewMode === 'paper'}
-                className={`qh-view-opt ${viewMode === 'paper' ? 'is-on' : ''}`}
-              >
-                <ScrollText className="w-3 h-3" />
-                <span>Paper</span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

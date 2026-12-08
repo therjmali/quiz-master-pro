@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, FileType2, ListChecks, Loader2, Minus, Plus, Share2, Sparkles, X, Code2, Maximize2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, FileType2, ListChecks, Loader2, Minus, Plus, Share2, Sparkles, X, Code2, Maximize2, Minimize2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageView, ensureFontFaces } from './PdfPages';
 import type { ReportPreviewData } from './reportSession';
@@ -53,12 +53,55 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
   const [busy, setBusy] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [popup, setPopup] = useState<PopupName>(null);
+  const [fullScreen, setFullScreen] = useState(false);
   const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(null);
   const aiCancel = useRef(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [boxW, setBoxW] = useState(360);
   const zoomRef = useRef(1);
   zoomRef.current = zoom;
+
+  const toggleFullScreen = useCallback(() => {
+    setFullScreen(prev => {
+      const next = !prev;
+      if (next) {
+        try {
+          const el = containerRef.current;
+          if (el?.requestFullscreen) {
+            void el.requestFullscreen().catch(() => {});
+          }
+        } catch { /* fallback to in-app fullscreen */ }
+      } else {
+        try {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            void document.exitFullscreen().catch(() => {});
+          }
+        } catch { /* ignore */ }
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) setFullScreen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && fullScreen) {
+        setFullScreen(false);
+        if (document.fullscreenElement && document.exitFullscreen) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [fullScreen]);
 
   const patch = (p: Partial<Opts>) => setOpts(o => ({ ...o, ...p }));
 
@@ -116,7 +159,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
     el.addEventListener('touchmove', move, { passive: false });
     return () => { ro.disconnect(); el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); };
   }, []);
-  const fitWidth = Math.min(Math.max(boxW - 24, 240), 860);
+  const fitWidth = Math.min(Math.max(boxW - (fullScreen ? 12 : 24), 240), fullScreen ? 980 : 860);
   const pageWidth = Math.round(fitWidth * zoom);
   const onVisible = useCallback((i: number) => setPage(i + 1), []);
   const total = built.status === 'ready' ? built.report.pages.length : 0;
@@ -169,8 +212,9 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
 
   return (
     <OverlayLayer layer="panel">
-    <div className="fixed inset-0 flex flex-col bg-background text-foreground animate-fade-in" style={{ paddingTop: 'var(--qmp-inset-top, 0px)', zIndex: 'var(--qmp-z-panel)' }} data-screen="report-preview">
-      {/* top bar */}
+    <div ref={containerRef} className="fixed inset-0 flex flex-col bg-background text-foreground animate-fade-in" style={{ paddingTop: fullScreen ? '0px' : 'var(--qmp-inset-top, 0px)', zIndex: 'var(--qmp-z-panel)' }} data-screen="report-preview" data-fullscreen={fullScreen ? 'true' : undefined}>
+      {/* top bar (hidden cleanly in distraction-free full screen) */}
+      {!fullScreen && (
       <header className="flex items-center gap-2 border-b border-border bg-card/80 px-3 py-2.5 backdrop-blur-xl">
         <button type="button" onClick={onBack} aria-label="Back" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95"><ArrowLeft className="h-4 w-4" /></button>
         <div className="min-w-0 flex-1">
@@ -185,9 +229,10 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
         <button type="button" onClick={() => setMenu(true)} disabled={built.status !== 'ready' || !!busy} aria-label="More formats and share"
           className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95 disabled:opacity-40"><Share2 className="h-4 w-4" /></button>
       </header>
+      )}
 
       {/* report type tabs */}
-      {session && (
+      {!fullScreen && session && (
         <nav className="flex gap-1.5 overflow-x-auto border-b border-border bg-card/40 px-3 py-2 [scrollbar-width:none]" role="tablist" aria-label="Report type">
           {TABS.map(t => (
             <button key={t.key} type="button" role="tab" aria-selected={opts.kind === t.key} onClick={() => patch({ kind: t.key, answers: null })}
@@ -199,7 +244,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
       )}
 
       {/* options: each one opens a small popup window listing every choice (nothing changes by a bare tap) */}
-      {session && opts.kind !== 'revision' && (
+      {!fullScreen && session && opts.kind !== 'revision' && (
         <div className="flex gap-1.5 overflow-x-auto border-b border-border bg-background px-3 py-2 [scrollbar-width:none]" aria-label="Report options">
           <PopupTrigger testId="opt-answers" icon={ANSWER_ICON[answerMode]} label="Answers" value={ANSWER_SHORT[answerMode]} active={answerMode !== 'none'} onClick={() => setPopup('answers')} />
           <PopupTrigger testId="opt-include" icon="📖" label="Include" value={`${includeCount} on`} active={includeCount > 0} onClick={() => setPopup('include')} />
@@ -207,7 +252,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
           <PopupTrigger testId="opt-questions" icon="🎚️" label="Questions" value={`${LEVEL_LABEL[opts.difficulty]} · ${opts.order === 'original' ? 'Book' : 'Attempt'}`} active={opts.difficulty !== 'all'} onClick={() => setPopup('questions')} />
         </div>
       )}
-      {missingAi > 0 && (
+      {!fullScreen && missingAi > 0 && (
         <div className="flex items-center gap-2 border-b border-primary/20 bg-primary/5 px-3 py-2 text-[11px]">
           <Sparkles className="h-4 w-4 shrink-0 text-primary" />
           {aiProgress ? (
@@ -222,6 +267,21 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
             </>
           )}
         </div>
+      )}
+
+      {/* Floating Exit Full Screen pill */}
+      {fullScreen && (
+        <button
+          type="button"
+          onClick={toggleFullScreen}
+          data-testid="report-exit-fullscreen"
+          aria-label="Exit full screen"
+          className="fixed right-3 z-50 flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3 py-1.5 text-[11px] font-black text-foreground shadow-lg backdrop-blur-xl active:scale-95"
+          style={{ top: 'calc(var(--qmp-inset-top, 0px) + 10px)' }}
+        >
+          <Minimize2 className="h-3.5 w-3.5 text-primary" />
+          <span>Exit Full</span>
+        </button>
       )}
 
       {/* pages */}
@@ -299,24 +359,36 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
         )}
       </main>
 
-      {/* floating page / zoom controls */}
+      {/* floating page / zoom / full screen controls */}
       {built.status === 'ready' && (
-        <div className="pointer-events-none absolute inset-x-0 flex justify-center" style={{ bottom: 'calc(var(--qmp-inset-bottom, 0px) + 14px)' }}>
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border bg-card/90 p-1 shadow-2xl backdrop-blur-xl">
-            <button type="button" aria-label="Previous page" onClick={() => goto(page - 1)} disabled={page <= 1} className="grid h-9 w-9 place-items-center rounded-full active:scale-90 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
-            <span className="min-w-[54px] text-center text-[12px] font-black tabular-nums" data-testid="page-indicator">{page} / {total}</span>
-            <button type="button" aria-label="Next page" onClick={() => goto(page + 1)} disabled={page >= total} className="grid h-9 w-9 place-items-center rounded-full active:scale-90 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
+        <div className="pointer-events-none absolute inset-x-0 flex justify-center px-2" style={{ bottom: 'calc(var(--qmp-inset-bottom, 0px) + 14px)' }}>
+          <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 rounded-full border border-border bg-card/90 p-1 shadow-2xl backdrop-blur-xl">
+            <button type="button" aria-label="Previous page" onClick={() => goto(page - 1)} disabled={page <= 1} className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full active:scale-90 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
+            <span className="min-w-[42px] sm:min-w-[50px] text-center text-[11px] sm:text-[12px] font-black tabular-nums" data-testid="page-indicator">{page} / {total}</span>
+            <button type="button" aria-label="Next page" onClick={() => goto(page + 1)} disabled={page >= total} className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full active:scale-90 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
             {session && opts.kind !== 'revision' && (
               <>
-                <span className="mx-1 h-5 w-px bg-border" />
+                <span className="mx-0.5 sm:mx-1 h-5 w-px bg-border" />
                 <button type="button" data-testid="answers-eye" aria-label={ANSWER_ARIA[answerMode]} title={ANSWER_ARIA[answerMode]} onClick={() => setPopup('answers')}
-                  className={`grid h-9 w-9 place-items-center rounded-full active:scale-90 ${answerMode === 'none' ? 'text-foreground/55' : 'text-primary'}`}>{ANSWER_ICON[answerMode]}</button>
+                  className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full active:scale-90 ${answerMode === 'none' ? 'text-foreground/55' : 'text-primary'}`}>{ANSWER_ICON[answerMode]}</button>
               </>
             )}
-            <span className="mx-1 h-5 w-px bg-border" />
-            <button type="button" aria-label="Zoom out" onClick={() => setZoom(z => Math.max(0.6, +(z - 0.2).toFixed(2)))} className="grid h-9 w-9 place-items-center rounded-full active:scale-90"><Minus className="h-4 w-4" /></button>
-            <button type="button" aria-label="Fit to width" onClick={() => setZoom(1)} className="grid h-9 min-w-[44px] place-items-center rounded-full px-1 text-[11px] font-black active:scale-90">{zoom === 1 ? <Maximize2 className="h-3.5 w-3.5" /> : `${Math.round(zoom * 100)}%`}</button>
-            <button type="button" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(3, +(z + 0.2).toFixed(2)))} className="grid h-9 w-9 place-items-center rounded-full active:scale-90"><Plus className="h-4 w-4" /></button>
+            <span className="mx-0.5 sm:mx-1 h-5 w-px bg-border" />
+            <button type="button" aria-label="Zoom out" onClick={() => setZoom(z => Math.max(0.6, +(z - 0.2).toFixed(2)))} className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full active:scale-90"><Minus className="h-4 w-4" /></button>
+            <button type="button" aria-label="Reset zoom to fit width" onClick={() => setZoom(1)} className="grid h-8 sm:h-9 min-w-[38px] sm:min-w-[42px] place-items-center rounded-full px-1 text-[10.5px] sm:text-[11px] font-black tabular-nums text-foreground/75 active:scale-90">{Math.round(zoom * 100)}%</button>
+            <button type="button" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(3, +(z + 0.2).toFixed(2)))} className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full active:scale-90"><Plus className="h-4 w-4" /></button>
+            <span className="mx-0.5 sm:mx-1 h-5 w-px bg-border" />
+            <button
+              type="button"
+              data-testid="report-fullscreen-btn"
+              aria-label={fullScreen ? 'Exit full screen' : 'Enter full screen'}
+              aria-pressed={fullScreen}
+              title={fullScreen ? 'Exit full screen' : 'Full screen'}
+              onClick={toggleFullScreen}
+              className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full transition-colors active:scale-90 ${fullScreen ? 'bg-primary text-primary-foreground' : 'text-foreground/75 hover:bg-foreground/5'}`}
+            >
+              {fullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
           </div>
         </div>
       )}
