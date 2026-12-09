@@ -77,6 +77,9 @@ const LS_SECTIONS: SectionInfo[] = [
   { key: 'qmp_skin_auto_rotate_v1', label: 'Auto-change skin on app open', group: 'preferences' },
   { key: 'qmp_profile', label: 'Profile', group: 'preferences' },
   { key: 'rjquiz:profile', label: 'Profile (display)', group: 'preferences' },
+  { key: 'qmp_widget_config_v1', label: 'Home widget customization', group: 'preferences' },
+  { key: 'qmp_subject_logos_v1', label: 'Subject logos', group: 'library' },
+  { key: 'qmp_widget_subjects_v1', label: 'Widget featured subjects', group: 'preferences' },
 ];
 
 const LS_MAP: Record<string, SectionInfo> = Object.fromEntries(LS_SECTIONS.map(s => [s.key, s]));

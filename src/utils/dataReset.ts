@@ -33,6 +33,7 @@ const PREFERENCE_KEYS = new Set<string>([
   'qmp_onboarding_done', 'qmp_gestures_seen', 'qmp_install_dismissed',
   'qmp_profile', 'rjquiz:profile', 'qmp_exam_dates', 'qmp_notes_config',
   'qmp_weekly_email', 'qmp_study_reminders', 'qmp_user_subjects',
+  'qmp_widget_config_v1', 'qmp_subject_logos_v1', 'qmp_widget_subjects_v1',
 ]);
 
 export async function wipeAllLocalStores(opts: { keepPreferences?: boolean } = {}): Promise<void> {

@@ -190,12 +190,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void updateWidgetData(String json) {
             try {
-                SharedPreferences prefs = getSharedPreferences("rj_widget_prefs", Context.MODE_PRIVATE);
-                prefs.edit().putString("widget_data", json).apply();
-                StudyWidgetProvider.updateAll(MainActivity.this);
-                FocusWidgetProvider.updateAll(MainActivity.this);
-                SubjectWidgetProvider.updateAll(MainActivity.this);
-                ExamWidgetProvider.updateAll(MainActivity.this);
+                WidgetRenderer.saveAndUpdateAsync(MainActivity.this, json);
             } catch (Throwable ignored) {}
         }
 

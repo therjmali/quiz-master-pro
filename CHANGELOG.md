@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.28.0] - 2026-12-09
+
+Ultra-premium adaptive Android widgets: zero text overlap, Widget Studio (themes, sizes, backgrounds & opacity), user profile photo in Main Widget, Subject Logos replacing short names, Total Spend Time tracking, and lag-free background rendering.
+
+### Fixed & Added
+- **Zero Text Overlap on Any Grid (`rj_widget_*.xml`, `WidgetRenderer`, all `AppWidgetProvider`s)**:
+  - Rebuilt widget layouts with non-overlapping `FrameLayout` + vertical `LinearLayout` flows and height-aware `onAppWidgetOptionsChanged` density scaling, eliminating the progress-bar and label overlaps seen on compact launcher heights.
+- **In-App Widget Studio (`Settings → Integrations → Android Widgets`, `WidgetManagerModal`, `widgetConfig.ts`)**:
+  - Added customization for **9 widget themes** (`Auto`, `Obsidian`, `Light`, `AMOLED`, `Ocean`, `Forest`, `Royal`, `Sunset`, `Parchment`), **sizes** (`Compact`, `Standard`, `Large`), **backgrounds** (`Theme`, `Solid`, `Gradient`, or uploaded **Photo Wallpaper**), **opacity (`25–100%`)**, **corners**, **border**, **accent color**, and element toggles.
+- **Profile Photo in Main Widget + Photo Upload (`sectionsB`, `StudyWidgetProvider`)**:
+  - Replaced the left app icon on the Main & Exam widgets with your **User Profile Photo** (added direct photo upload & crop right in **Settings → Account → Profile Photo**; gracefully falls back to emoji/initials or toggleable App Logo).
+- **Subject Logos & Multi-Subject Support + Total Spend Time (`SubjectWidgetProvider`, `App`)**:
+  - Replaced left short-name text badges (`MSN`, `SUBJ`) with crisp **Subject Logos** (smart nursing emojis or custom uploaded logos per subject), added up-to-5 featured subjects support, and displayed **Total Spend Time** (`⏱ Total ...`) across Main, Subject, and Quick Quiz widgets.
+- **Zero-Lag / Zero-Flicker / Zero-Crash Rendering (`WidgetRenderer`, `MainActivity`, `QmNativePlugin`)**:
+  - Offloaded widget persistence and `Canvas` bitmap rendering to a coalesced single-thread background executor with payload deduplication, `goAsync()` broadcasts, and a size-capped `LruCache`.
+
 ## [3.27.0] - 2026-12-08
 
 Inline Daily Quiz Log directly below Progress Calendar (matching RJ Study Tracker), direct Study Time & Android home-screen widget navigation to Today's Daily Log in Stats.

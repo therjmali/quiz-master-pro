@@ -2,20 +2,25 @@
  * Android Home Screen Widget Synchronization & Pinning Bridge for Quiz Master Pro.
  *
  * Keeps Android AppWidgets (Daily Practice, Subject Mastery, Exam Countdown, Quick Quiz)
- * updated with live stats and enables native one-tap widget pinning to the Android launcher.
+ * updated with live stats, customization settings, profile photo, subject logos, and total
+ * spend time with payload deduplication.
  */
 
 import { registerPlugin } from '@capacitor/core';
+import type { WidgetCustomizationConfig } from '../utils/widgetConfig';
 
 export interface ActiveSubjectWidgetData {
   id: string;
   name: string;
   shortName: string;
   icon?: string;
+  logoImage?: string;
+  iconShape?: 'rounded' | 'circle';
   color?: string;
   percent: number;
   solvedQuestions: number;
   totalQuestions: number;
+  totalMinutes?: number;
   activeUnitName?: string;
 }
 
@@ -26,19 +31,31 @@ export interface ExamWidgetData {
   targetPace?: string;
 }
 
+export interface WidgetUserProfileData {
+  name?: string;
+  avatarEmoji?: string;
+  avatarPhoto?: string;
+}
+
 export interface WidgetStats {
   todayQuestions: number;
   targetQuestions: number;
   streakDays: number;
   masteryPercent: number;
-  todayMinutes?: number;
+  todayMinutes: number;
+  totalMinutes: number;
   todayTopics?: number;
   targetTopics?: number;
   syllabusPercent?: number;
   activeTimer?: boolean;
   timerDisplay?: string;
   timerStatus?: string;
+  appTheme?: 'light' | 'dark';
+  userProfile?: WidgetUserProfileData;
+  widgetConfig?: WidgetCustomizationConfig & { customBgData?: string };
   activeSubject?: ActiveSubjectWidgetData;
+  subjects?: ActiveSubjectWidgetData[];
+  widgetSubjectIds?: string[];
   examTarget?: ExamWidgetData;
 }
 
@@ -69,6 +86,8 @@ const getBridge = (): NativeWidgetBridge | undefined => {
   const win = window as unknown as { RJNative?: NativeWidgetBridge; QmNative?: NativeWidgetBridge };
   return win.RJNative || win.QmNative;
 };
+
+let lastSyncSignature = '';
 
 /** Check if the Android launcher supports pinning widgets programmatically (Android 8.0+ / API 26+) */
 export async function isPinWidgetSupportedAsync(): Promise<boolean> {
@@ -123,6 +142,10 @@ export function requestPinWidget(widgetType: WidgetType): boolean {
 /** Sync latest stats to the Android Native AppWidgets */
 export function updateNativeWidgets(stats: WidgetStats): void {
   try {
+    const sig = JSON.stringify(stats);
+    if (sig === lastSyncSignature) return;
+    lastSyncSignature = sig;
+
     const payload = JSON.stringify({
       ...stats,
       todayTopics: stats.todayQuestions,

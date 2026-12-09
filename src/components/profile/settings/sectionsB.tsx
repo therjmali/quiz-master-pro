@@ -1,10 +1,11 @@
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { useAuth } from 'zitejs/auth';
 import { sendWeeklyReport } from 'zitejs/api';
 import {
   Sparkles, KeyRound, LayoutTemplate, Database, Trophy, BookOpenText, Trash2, Bell, Hand, UserRound, Settings2,
-  LogIn, LogOut, Loader2, Send, Check, Smartphone, Plug,
+  LogIn, LogOut, Loader2, Send, Check, Smartphone, Plug, Camera,
 } from 'lucide-react';
+import { fileToSquareAvatarDataUrl } from '../../../utils/widgetConfig';
 import { toast } from 'sonner';
 import { useAccount } from '../../../platform/cloud/useAccount';
 import { signOut, useCloudAuth } from '../../../platform/cloud/authStore';
@@ -218,7 +219,20 @@ export const AccountSection = memo(function AccountSection({ open, onToggle, mar
   const cloud = useCloudAuth();
   const { profile, update } = useProfileStore();
   const [name, setName] = useState(profile.displayName);
+  const avatarFileRef = useRef<HTMLInputElement>(null);
   const [backup, setBackup] = useState<BackupPrefs>(loadBackup);
+
+  const handleAvatarPhotoPick = async (file?: File) => {
+    if (!file) return;
+    try {
+      const url = await fileToSquareAvatarDataUrl(file, 256);
+      update({ avatarUrl: url });
+      toast.success('Profile photo updated (shown in app & widgets!)');
+      markDirty();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Could not load image');
+    }
+  };
 
   const saveName = () => {
     const t = name.trim().slice(0, 24);
@@ -288,16 +302,51 @@ export const AccountSection = memo(function AccountSection({ open, onToggle, mar
               className="h-10 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold disabled:opacity-40">Save</button>
           </div>
         } />
-      <SettingRow id="avatar" title="Avatar" hint="Emoji shown next to your name" inline={false}
+      <SettingRow id="avatar" title="Avatar & Profile Photo" hint="Photo appears on your dashboard & Android main widget" inline={false}
         control={
-          <div className="grid grid-cols-8 gap-1.5">
-            {EMOJIS.map(e => (
-              <button key={e} type="button" aria-pressed={profile.avatarEmoji === e}
-                onClick={() => { update({ avatarEmoji: e }); markDirty(); }}
-                className={`aspect-square text-lg rounded-lg flex items-center justify-center transition-all ${profile.avatarEmoji === e ? 'bg-primary/15 ring-2 ring-primary' : 'bg-foreground/[0.04] hover:bg-foreground/[0.08]'}`}>
-                {e}
-              </button>
-            ))}
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-primary/40 bg-foreground/[0.05] flex items-center justify-center shrink-0">
+                {profile.avatarUrl
+                  ? <img src={profile.avatarUrl} alt="Profile photo" className="w-full h-full object-cover" />
+                  : <span className="text-xl leading-none">{profile.avatarEmoji}</span>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  ref={avatarFileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={e => handleAvatarPhotoPick(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  onClick={() => avatarFileRef.current?.click()}
+                  className="h-9 px-3 rounded-xl bg-primary/15 border border-primary/30 text-primary text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  {profile.avatarUrl ? 'Change Photo' : 'Upload Photo'}
+                </button>
+                {profile.avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => { update({ avatarUrl: '' }); toast.success('Profile photo removed'); markDirty(); }}
+                    className="h-9 px-3 rounded-xl bg-destructive/15 text-destructive text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-8 gap-1.5">
+              {EMOJIS.map(e => (
+                <button key={e} type="button" aria-pressed={profile.avatarEmoji === e}
+                  onClick={() => { update({ avatarEmoji: e }); markDirty(); }}
+                  className={`aspect-square text-lg rounded-lg flex items-center justify-center transition-all ${profile.avatarEmoji === e ? 'bg-primary/15 ring-2 ring-primary' : 'bg-foreground/[0.04] hover:bg-foreground/[0.08]'}`}>
+                  {e}
+                </button>
+              ))}
+            </div>
           </div>
         } />
       {hasBackend() && (

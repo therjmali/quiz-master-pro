@@ -159,6 +159,15 @@ import { updateNativeWidgets, subscribeWidgetActions } from './platform/widgetSy
 import { calculateStreak } from './utils/scoring';
 import { getUpcomingExams, getExamDates } from './utils/examDates';
 import { REMINDER_CHANGED_EVENT } from './utils/studyReminders';
+import { safeTimeTaken, normalizeTimestampMs } from './utils/statsHelpers';
+import { isSameLocalDay } from './utils/dateFormat';
+import {
+  getDefaultSubjectEmoji,
+  prepareWidgetImageDataUrl,
+  useSubjectLogos,
+  useWidgetConfig,
+  useWidgetSubjectIds,
+} from './utils/widgetConfig';
 import type { SubjectStats } from './components/widgets/WidgetManagerModal';
 
 // Navigation config
@@ -292,19 +301,37 @@ function AppScreens({
   const { todos, addTodo, toggleTodo, deleteTodo, updateTodo } = useTodos();
   const pendingTaskCount = useMemo(() => todos.filter(t => !t.completed).length, [todos]);
 
-  // Overall question stats & streak calculation
+  // Overall question stats, total spend time & streak calculation
   const totalQuestionsSolved = useMemo(() => history.reduce((sum, r) => sum + (r.totalQuestions || 0), 0), [history]);
   const streak = useMemo(() => calculateStreak(history.map(r => r.timestamp)), [history]);
-  const todayQuestionCount = useMemo(() => {
-    const today = new Date().toDateString();
-    return history
-      .filter(r => new Date(r.timestamp).toDateString() === today)
-      .reduce((sum, r) => sum + (r.totalQuestions || 0), 0);
+  const { todayQuestionCount, todayQuizMinutes, totalQuizMinutes } = useMemo(() => {
+    const nowDate = new Date();
+    let tQs = 0;
+    let tSec = 0;
+    let allSec = 0;
+    for (const r of history) {
+      const sec = safeTimeTaken(r);
+      allSec += sec;
+      const ms = normalizeTimestampMs(r.timestamp);
+      if (ms > 0 && isSameLocalDay(ms, nowDate)) {
+        tQs += r.totalQuestions || 0;
+        tSec += sec;
+      }
+    }
+    return {
+      todayQuestionCount: tQs,
+      todayQuizMinutes: tSec > 0 ? Math.max(1, Math.round(tSec / 60)) : 0,
+      totalQuizMinutes: allSec > 0 ? Math.max(1, Math.round(allSec / 60)) : 0,
+    };
   }, [history]);
   const avgScore = useMemo(() => {
     if (history.length === 0) return 0;
     return Math.round(history.reduce((a, r) => a + (r.percentage || 0), 0) / history.length);
   }, [history]);
+
+  const [widgetConfig] = useWidgetConfig();
+  const [subjectLogos] = useSubjectLogos();
+  const [widgetSubjectIds] = useWidgetSubjectIds();
 
   const [examTick, setExamTick] = useState(0);
   useEffect(() => {
@@ -314,14 +341,15 @@ function AppScreens({
   }, []);
 
   const subjectStats = useMemo<SubjectStats[]>(() => {
-    const map = new Map<string, { correct: number; attempted: number; total: number; lastTitle: string; lastTs: number }>();
+    const map = new Map<string, { correct: number; attempted: number; total: number; seconds: number; lastTitle: string; lastTs: number }>();
     for (const r of history) {
       const name = (r.subject || '').trim();
       if (!name) continue;
-      const cur = map.get(name) || { correct: 0, attempted: 0, total: 0, lastTitle: '', lastTs: 0 };
+      const cur = map.get(name) || { correct: 0, attempted: 0, total: 0, seconds: 0, lastTitle: '', lastTs: 0 };
       cur.correct += r.correct || 0;
       cur.attempted += (r.correct || 0) + (r.wrong || 0);
       cur.total += r.totalQuestions || 0;
+      cur.seconds += safeTimeTaken(r);
       if (r.timestamp >= cur.lastTs) {
         cur.lastTs = r.timestamp;
         cur.lastTitle = r.quizTitle || '';
@@ -336,69 +364,133 @@ function AppScreens({
         const words = name.split(/[\s/&_-]+/).filter(Boolean);
         const shortName = (words.length > 1 ? words.map(w => w[0]).join('') : name.slice(0, 4)).toUpperCase().slice(0, 5);
         const accuracy = s.attempted > 0 ? Math.round((s.correct / s.attempted) * 100) : 0;
+        const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const custom = subjectLogos[id] || subjectLogos[name];
         return {
-          id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          id,
           name,
           shortName: shortName || 'SUBJ',
+          icon: custom?.emoji || getDefaultSubjectEmoji(name),
+          logoImage: custom?.image,
           color: palette[idx % palette.length],
           solvedQuestions: s.attempted,
           totalQuestions: s.total,
+          totalMinutes: s.seconds > 0 ? Math.max(1, Math.round(s.seconds / 60)) : 0,
           accuracy,
           activeUnitName: s.lastTitle || `${s.total} Qs practiced`,
         };
       });
-  }, [history]);
+  }, [history, subjectLogos]);
 
   const userExams = useMemo(() => { void examTick; return getExamDates(); }, [examTick]);
   const nextExam = useMemo(() => { void examTick; return getUpcomingExams(1)[0] ?? null; }, [examTick]);
 
-  // Keep Android Home Screen Widgets synced with real user history & exam schedule
+  // Keep Android Home Screen Widgets synced with live history, profile photo, subject logos & customization
   useEffect(() => {
+    let cancelled = false;
     const topSubj = subjectStats[0];
     const dailyTarget = profile.dailyQuestionGoal || 50;
     const examPace = nextExam && nextExam.daysLeft > 0
       ? Math.max(20, Math.round(1500 / nextExam.daysLeft))
       : dailyTarget;
-    updateNativeWidgets({
-      todayQuestions: todayQuestionCount,
-      targetQuestions: dailyTarget,
-      streakDays: streak,
-      masteryPercent: avgScore,
-      activeSubject: topSubj
-        ? {
-            id: topSubj.id,
-            name: topSubj.name,
-            shortName: topSubj.shortName,
-            color: topSubj.color,
-            percent: topSubj.accuracy,
-            solvedQuestions: topSubj.solvedQuestions,
-            totalQuestions: topSubj.totalQuestions,
-            activeUnitName: topSubj.activeUnitName,
-          }
-        : {
-            id: 'general',
-            name: 'Subject Mastery',
-            shortName: 'QUIZ',
-            percent: avgScore,
-            solvedQuestions: todayQuestionCount,
-            totalQuestions: dailyTarget,
-            activeUnitName: history.length > 0 ? `${history.length} quizzes completed` : 'Complete a quiz to track subjects',
-          },
-      examTarget: nextExam
-        ? {
-            title: nextExam.title || nextExam.label || nextExam.subject,
-            date: nextExam.date,
-            daysRemaining: nextExam.daysLeft,
-            targetPace: nextExam.daysLeft > 0 ? `⚡ Target: ${examPace} Qs / day` : '⚡ Exam Day!',
-          }
-        : {
-            title: 'Upcoming Exam',
-            date: 'Not set',
-            daysRemaining: -1,
-            targetPace: `⚡ Daily Goal: ${dailyTarget} Qs / day`,
-          },
-    });
-  }, [history, streak, todayQuestionCount, avgScore, profile.dailyQuestionGoal, subjectStats, nextExam]);
+
+    (async () => {
+      const [avatarPhoto, customBgData] = await Promise.all([
+        prepareWidgetImageDataUrl(profile.avatarUrl, 96, 0.84),
+        widgetConfig.bgMode === 'image' ? prepareWidgetImageDataUrl(widgetConfig.customBgImage, 340, 0.8) : Promise.resolve(undefined),
+      ]);
+
+      const chosenSet = new Set(widgetSubjectIds.slice(0, 5));
+      const encodedSubjects: import('./platform/widgetSync').ActiveSubjectWidgetData[] = await Promise.all(
+        subjectStats.map(async (s, idx) => {
+          const shouldEncode = Boolean(s.logoImage && (chosenSet.has(s.id) || (chosenSet.size === 0 && idx < 5)));
+          const logoImage = shouldEncode ? await prepareWidgetImageDataUrl(s.logoImage, 80, 0.82) : undefined;
+          return {
+            id: s.id,
+            name: s.name,
+            shortName: s.shortName,
+            icon: s.icon || getDefaultSubjectEmoji(s.name),
+            logoImage,
+            iconShape: widgetConfig.subjectLogoShape,
+            color: s.color,
+            percent: s.accuracy,
+            solvedQuestions: s.solvedQuestions,
+            totalQuestions: s.totalQuestions,
+            totalMinutes: s.totalMinutes,
+            activeUnitName: s.activeUnitName,
+          };
+        }),
+      );
+
+      if (cancelled) return;
+      const topEncoded = encodedSubjects[0];
+
+      updateNativeWidgets({
+        todayQuestions: todayQuestionCount,
+        targetQuestions: dailyTarget,
+        streakDays: streak,
+        masteryPercent: avgScore,
+        todayMinutes: todayQuizMinutes,
+        totalMinutes: totalQuizMinutes,
+        appTheme: theme === 'dark' ? 'dark' : 'light',
+        userProfile: {
+          name: profile.displayName || 'Scholar',
+          avatarEmoji: profile.avatarEmoji,
+          avatarPhoto,
+        },
+        widgetConfig: {
+          ...widgetConfig,
+          customBgImage: undefined,
+          customBgData,
+        },
+        subjects: encodedSubjects,
+        widgetSubjectIds: widgetSubjectIds.filter(id => encodedSubjects.some(s => s.id === id)).slice(0, 5),
+        activeSubject: topEncoded || {
+          id: topSubj?.id || 'general',
+          name: topSubj?.name || 'Subject Mastery',
+          shortName: topSubj?.shortName || 'QUIZ',
+          icon: '📚',
+          iconShape: widgetConfig.subjectLogoShape,
+          percent: avgScore,
+          solvedQuestions: todayQuestionCount,
+          totalQuestions: dailyTarget,
+          totalMinutes: totalQuizMinutes,
+          activeUnitName: history.length > 0 ? `${history.length} quizzes completed` : 'Complete a quiz to track subjects',
+        },
+        examTarget: nextExam
+          ? {
+              title: nextExam.title || nextExam.label || nextExam.subject,
+              date: nextExam.date,
+              daysRemaining: nextExam.daysLeft,
+              targetPace: nextExam.daysLeft > 0 ? `⚡ Target: ${examPace} Qs / day` : '⚡ Exam Day!',
+            }
+          : {
+              title: 'Upcoming Exam',
+              date: 'Not set',
+              daysRemaining: -1,
+              targetPace: `⚡ Daily Goal: ${dailyTarget} Qs / day`,
+            },
+      });
+    })();
+
+    return () => { cancelled = true; };
+  }, [
+    history,
+    streak,
+    todayQuestionCount,
+    todayQuizMinutes,
+    totalQuizMinutes,
+    avgScore,
+    profile.dailyQuestionGoal,
+    profile.displayName,
+    profile.avatarEmoji,
+    profile.avatarUrl,
+    theme,
+    widgetConfig,
+    widgetSubjectIds,
+    subjectStats,
+    nextExam,
+  ]);
 
   useEffect(() => { screenRef.current = screen; }, [screen]);
   useEffect(() => prefetchScreensWhenIdle(), []);
@@ -1188,10 +1280,16 @@ function AppScreens({
                 targetQuestions: profile.dailyQuestionGoal || 50,
                 streakDays: streak,
                 masteryPercent: avgScore,
+                todayMinutes: todayQuizMinutes,
+                totalMinutes: totalQuizMinutes,
                 subjects: subjectStats,
                 exams: userExams,
                 onStartSubjectQuiz: () => navigateTo('setup'),
                 onStartQuickPractice: () => navigateTo('practice-dashboard'),
+                userName: profile.displayName || 'Scholar',
+                userAvatarUrl: profile.avatarUrl,
+                userAvatarEmoji: profile.avatarEmoji,
+                appTheme: theme === 'dark' ? 'dark' : 'light',
               }}
             />
           </ErrorBoundary>

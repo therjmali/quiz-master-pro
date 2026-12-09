@@ -109,13 +109,7 @@ public class QmNativePlugin extends Plugin {
 
         try {
             Context context = getContext();
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_WIDGET, Context.MODE_PRIVATE);
-            prefs.edit().putString(KEY_WIDGET_DATA, data).apply();
-
-            StudyWidgetProvider.updateAll(context);
-            FocusWidgetProvider.updateAll(context);
-            SubjectWidgetProvider.updateAll(context);
-            ExamWidgetProvider.updateAll(context);
+            WidgetRenderer.saveAndUpdateAsync(context, data);
 
             JSObject res = new JSObject();
             res.put("success", true);
