@@ -9,5 +9,6 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/rj_widget_subject"
+    android:previewLayout="@layout/rj_widget_subject"
     android:widgetCategory="home_screen"
     android:description="@string/rj_widget_subject_desc" />

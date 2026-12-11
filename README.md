@@ -47,7 +47,7 @@ emulator, including a cold start in airplane mode. Each release lists the file's
 - **Smart reminders** — real Android notifications for daily study, due cards, streak saver, exam countdown and a weekly summary, with quiet hours.
 - **AI on your device** — bring your own Gemini, Claude, OpenAI or Cohere key; on *Create* one **AI Generation** switch (ON lists only the keys you saved, as `🔑 Gemini`, `🔑 OpenAI` …; OFF loads MCQs offline); quiz generation, AI tutor chat, photo-to-quiz OCR, 7-day study plans, revision notes, question verification and explanations all run directly from your device with no server.
 - **Data & Trash** — deleted library items and quiz results are restorable for 30 days (and sync), storage meter, data check.
-- **App icon, widgets & device** — custom app icon, install controls, and 4 Android home-screen widgets (Study Stats, Quick Actions, Subject Mastery, Exam Countdown) wired to your live data. Widgets are set up in *Settings → Integrations → Android Widgets*.
+- **App icon, widgets & device** — custom app icon, install controls, and 4 Android home-screen widgets (Study Stats, Quick Actions, Subject Mastery, Exam Countdown) wired to your live data. Widgets are set up in *Settings → Integrations → Android Widgets* (Widget Studio: in the app the preview is the real widget drawn by your phone, with a size picker and a health check; see [docs/WIDGETS.md](docs/WIDGETS.md)).
 - **Small popup windows** — options that used to change by tapping (report options, Light / Dark, the home clock, review options) open a small window listing every choice.
 - **Light & Dark** — exactly two display modes (☀️ Light, 🌙 Dark) in *Settings → Appearance*, plus text size. Older themes (Ink, Papyrus, Liquid Glass) are mapped to Light or Dark automatically; a new install follows the phone once.
 - **Reports** — *Progress*, *Notes*, *Bookmarks* and the results screen make PDF / Word / text / web reports on your device (no internet, no server) as status cards (✅ green correct, ❌ red wrong, ⏭️ yellow skipped) — `Q1.` with a difficulty dot, options with a green ✓ on the answer (the answer is the bold green option, a wrong pick the bold red one; there is no "Ans. -" line and no "You answered" sentence — in the app the same rules show as green ✅ / red ❌ option rows), and the 📖 rationale bullets (no text labels) — one or two columns (the exam paper is black & white: `Ans. 1 (C)`, 📖 bullets, answers shown after each question / at the end / hidden with an eye icon), preview full screen, saved to Downloads / R.J QUIZ with a notification. Tune them in *Settings → Reports & downloads*.
@@ -112,6 +112,7 @@ npm run test:offline   # real-Chrome test: install SW, go offline, reload, deep 
 | --- | --- |
 | `npm run verify:repo` | Checks required files, manifest and icon dimensions, Android resources, workflows, `.gitignore`, and scans for leaked secrets |
 | `npm run verify:dist` | Checks the build: no remote scripts/styles, SPA fallback, precache covers every file, service worker stamped |
+| `npm run test:ui:v329` | Real-Chrome test of the Widget Studio (phone, small phone, phone landscape, tablet portrait/landscape): the page scrolls, the preview is drawn at the real dp size with size chips, only the background is translucent, corners are exact, the Subject widget shows as many rows as fit, exam days are live, plus a faked-Android run of the native preview and the health banner (after `npm run build`) |
 | `npm run test:ui:v33` | Real-Chrome test of widgets in Settings, Light/Dark, the AI switch, the preview answer toggle and a Light-vs-Dark text audit (after `npm run build`) |
 | `npm run test:ui:v310` | Real-Chrome test (Light + Dark, phone + tablet) of the review option states (✅ / ❌ / skipped / multi-answer, no "You answered"), the Rationale and Shuffle switches and every Paste path (after `npm run build`) |
 | `npm run test:ui:v312` | Real-Chrome test of Library edit (no duplicate, nothing in Trash, still opens), damaged-edit repair, finished quizzes not in Drafts, the segmented progress bar, immersive status-bar calls and the Create form reset (after `npm run build`) |
@@ -210,7 +211,7 @@ src/platform/        Accounts, cloud sync engine, auto backups, reminders, on-de
 src/api/             Endpoint definitions for the optional legacy backend (OCR, PDF, e-mail)
 supabase/            quiz_schema.sql (cloud tables, RLS, functions) and its SQL tests
 tests/               Unit tests (npm run test:unit)
-docs/                CLOUD_SETUP.md
+docs/                WIDGETS.md, CLOUD_SETUP.md
 packages/components/ Shared UI primitives
 public/              Manifest, favicon, icons (copied as-is into the build)
 build/               Vite plugins and the service-worker template

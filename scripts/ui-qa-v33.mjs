@@ -85,7 +85,7 @@ async function run(label, w, h) {
   await openSection(page, 'integrations');
   await page.locator('#setting-androidWidgets').click(); await page.waitForTimeout(900);
   const wm = page.getByTestId('widget-manager');
-  ok(`[${label}] Android Widgets opens as its own Settings page`, await wm.isVisible() && /Android Home Screen Widgets/.test(await wm.innerText()));
+  ok(`[${label}] Android Widgets opens as its own Settings page`, await wm.isVisible() && /Android (Widget Studio|Home Screen Widgets)/.test(await wm.innerText()));
   ok(`[${label}] the page is inline (not a floating sheet) and has no close button`, await wm.evaluate(el => getComputedStyle(el).position !== 'fixed') && (await wm.getByRole('button', { name: 'Close' }).count()) === 0);
   ok(`[${label}] widget page fits the screen width`, !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
   await page.screenshot({ path: `${SHOTS}/widgets_${label}.png` });

@@ -157,7 +157,8 @@ import { SyncStatus } from './components/Navbar';
 import { useTodos } from './hooks/useTodos';
 import { updateNativeWidgets, subscribeWidgetActions } from './platform/widgetSync';
 import { calculateStreak } from './utils/scoring';
-import { getUpcomingExams, getExamDates } from './utils/examDates';
+import { getExamDates } from './utils/examDates';
+import { examDaysLeft, formatExamDate, pickNextExam } from './utils/widgetLayoutModel';
 import { REMINDER_CHANGED_EVENT } from './utils/studyReminders';
 import { safeTimeTaken, normalizeTimestampMs } from './utils/statsHelpers';
 import { isSameLocalDay } from './utils/dateFormat';
@@ -383,7 +384,12 @@ function AppScreens({
   }, [history, subjectLogos]);
 
   const userExams = useMemo(() => { void examTick; return getExamDates(); }, [examTick]);
-  const nextExam = useMemo(() => { void examTick; return getUpcomingExams(1)[0] ?? null; }, [examTick]);
+  // The widget counts down to the nearest exam that is today or later (a finished exam must not stay on the widget)
+  const nextExam = useMemo(() => {
+    void examTick;
+    const e = pickNextExam(getExamDates());
+    return e ? { ...e, daysLeft: examDaysLeft(e.date) } : null;
+  }, [examTick]);
 
   // Keep Android Home Screen Widgets synced with live history, profile photo, subject logos & customization
   useEffect(() => {
@@ -461,15 +467,12 @@ function AppScreens({
           ? {
               title: nextExam.title || nextExam.label || nextExam.subject,
               date: nextExam.date,
+              dateISO: nextExam.date,
+              dateLabel: formatExamDate(nextExam.date),
               daysRemaining: nextExam.daysLeft,
               targetPace: nextExam.daysLeft > 0 ? `⚡ Target: ${examPace} Qs / day` : '⚡ Exam Day!',
             }
-          : {
-              title: 'Upcoming Exam',
-              date: 'Not set',
-              daysRemaining: -1,
-              targetPace: `⚡ Daily Goal: ${dailyTarget} Qs / day`,
-            },
+          : undefined,
       });
     })();
 

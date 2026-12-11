@@ -16,6 +16,12 @@ import org.json.JSONObject;
 public class FocusWidgetProvider extends AppWidgetProvider {
 
   @Override
+  public void onReceive(Context context, Intent intent) {
+    super.onReceive(context, intent);
+    WidgetRenderer.onSystemBroadcast(context, intent, this);
+  }
+
+  @Override
   public void onUpdate(final Context context, final AppWidgetManager appWidgetManager, final int[] appWidgetIds) {
     final PendingResult pr = goAsync();
     WidgetRenderer.updateOnBackground(context, new Runnable() {
@@ -48,63 +54,61 @@ public class FocusWidgetProvider extends AppWidgetProvider {
   }
 
   public static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-    try {
-      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.rj_widget_focus);
-      JSONObject obj = WidgetRenderer.readData(context);
-      WidgetRenderer.Config cfg = WidgetRenderer.readConfig(obj);
-      WidgetRenderer.Theme theme = WidgetRenderer.resolveTheme(context, obj, cfg);
-      WidgetRenderer.WidgetBounds bounds = WidgetRenderer.measureBounds(appWidgetManager, appWidgetId, 145, 115, cfg);
+    WidgetRenderer.pushUpdate(context, appWidgetManager, appWidgetId, WidgetRenderer.TYPE_FOCUS);
+  }
 
-      String timerDisplay = "⚡ 20 Qs";
-      String timerStatus = "Practice Ready";
-      int streak = 0;
+  static RemoteViews build(Context context, JSONObject obj, WidgetRenderer.Config cfg, WidgetRenderer.Theme theme, WidgetRenderer.WidgetBounds bounds) {
+    RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.rj_widget_focus);
 
-      if (obj != null) {
-        streak = Math.max(0, obj.optInt("streakDays", 0));
-        String td = obj.optString("timerDisplay", "");
-        if (!td.isEmpty()) timerDisplay = td;
-        String ts = obj.optString("timerStatus", "");
-        int totalMins = Math.max(0, obj.optInt("totalMinutes", 0));
-        if (!ts.isEmpty()) timerStatus = ts;
-        else if (cfg.showTotalTime && totalMins > 0) timerStatus = "⏱ Total " + WidgetRenderer.formatDurationShort(totalMins);
-      }
+    String timerDisplay = "⚡ 20 Qs";
+    String timerStatus = "Practice Ready";
+    int streak = 0;
 
-      WidgetRenderer.applyBackgroundBitmap(context, views, R.id.rj_widget_bg_img, bounds, cfg, theme, "focus");
+    if (obj != null) {
+      streak = Math.max(0, obj.optInt("streakDays", 0));
+      String td = obj.optString("timerDisplay", "");
+      if (!td.isEmpty()) timerDisplay = td;
+      String ts = obj.optString("timerStatus", "");
+      int totalMins = Math.max(0, obj.optInt("totalMinutes", 0));
+      if (!ts.isEmpty()) timerStatus = ts;
+      else if (cfg.showTotalTime && totalMins > 0) timerStatus = "⏱ Total " + WidgetRenderer.formatDurationShort(totalMins);
+    }
 
-      int pad = WidgetRenderer.dpToPx(context, bounds.tightHeight ? 8 : (bounds.spacious ? 13 : 11));
-      views.setViewPadding(R.id.rj_widget_focus_content, pad, pad, pad, pad);
+    WidgetRenderer.applyBackgroundBitmap(context, views, R.id.rj_widget_bg_img, R.id.rj_widget_focus_root, bounds, cfg, theme, "focus");
 
-      views.setTextColor(R.id.rj_widget_focus_label, theme.ctaText);
-      views.setViewVisibility(R.id.rj_widget_focus_streak, cfg.showStreak ? View.VISIBLE : View.GONE);
-      views.setTextViewText(R.id.rj_widget_focus_streak, "🔥 " + streak + "d");
-      views.setTextColor(R.id.rj_widget_focus_streak, theme.streakText);
+    int pad = WidgetRenderer.dpToPx(context, bounds.tightHeight ? 8 : (bounds.spacious ? 13 : 11));
+    views.setViewPadding(R.id.rj_widget_focus_content, pad, pad, pad, pad);
 
-      views.setTextViewText(R.id.rj_widget_focus_timer, timerDisplay);
-      views.setTextColor(R.id.rj_widget_focus_timer, theme.titleText);
+    views.setTextColor(R.id.rj_widget_focus_label, theme.ctaText);
+    views.setViewVisibility(R.id.rj_widget_focus_streak, cfg.showStreak ? View.VISIBLE : View.GONE);
+    views.setTextViewText(R.id.rj_widget_focus_streak, "🔥 " + streak + "d");
+    views.setTextColor(R.id.rj_widget_focus_streak, theme.streakText);
 
-      views.setTextViewText(R.id.rj_widget_focus_status, timerStatus);
-      views.setTextColor(R.id.rj_widget_focus_status, theme.mutedText);
-      views.setTextColor(R.id.rj_widget_focus_btn, Color.WHITE);
-      views.setViewVisibility(R.id.rj_widget_focus_btn, bounds.heightDp >= 82 ? View.VISIBLE : View.GONE);
+    views.setTextViewText(R.id.rj_widget_focus_timer, timerDisplay);
+    views.setTextColor(R.id.rj_widget_focus_timer, theme.titleText);
 
-      float s = bounds.scale;
-      WidgetRenderer.setSp(views, R.id.rj_widget_focus_timer, Math.max(16f, 21f * s));
-      WidgetRenderer.setSp(views, R.id.rj_widget_focus_status, Math.max(8f, 9.5f * s));
-      WidgetRenderer.setSp(views, R.id.rj_widget_focus_btn, Math.max(9f, 10.5f * s));
+    views.setTextViewText(R.id.rj_widget_focus_status, timerStatus);
+    views.setTextColor(R.id.rj_widget_focus_status, theme.mutedText);
+    views.setTextColor(R.id.rj_widget_focus_btn, Color.WHITE);
+    views.setViewVisibility(R.id.rj_widget_focus_btn, bounds.heightDp >= 82 ? View.VISIBLE : View.GONE);
 
-      Intent intent = new Intent(context, MainActivity.class);
-      intent.putExtra("rj_action", "quick-quiz");
-      intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-      PendingIntent pendingIntent = PendingIntent.getActivity(
-          context,
-          1,
-          intent,
-          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-      );
-      views.setOnClickPendingIntent(R.id.rj_widget_focus_root, pendingIntent);
+    float s = bounds.scale;
+    WidgetRenderer.setSp(views, R.id.rj_widget_focus_timer, Math.max(16f, 21f * s));
+    WidgetRenderer.setSp(views, R.id.rj_widget_focus_status, Math.max(8f, 9.5f * s));
+    WidgetRenderer.setSp(views, R.id.rj_widget_focus_btn, Math.max(9f, 10.5f * s));
 
-      appWidgetManager.updateAppWidget(appWidgetId, views);
-    } catch (Throwable ignored) {}
+    Intent intent = new Intent(context, MainActivity.class);
+    intent.putExtra("rj_action", "quick-quiz");
+    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    PendingIntent pendingIntent = PendingIntent.getActivity(
+        context,
+        1,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+    );
+    views.setOnClickPendingIntent(R.id.rj_widget_focus_root, pendingIntent);
+
+      return views;
   }
 
   public static void updateAll(Context context) {
@@ -117,6 +121,8 @@ public class FocusWidgetProvider extends AppWidgetProvider {
           updateAppWidget(context, mgr, id);
         }
       }
-    } catch (Throwable ignored) {}
+    } catch (Throwable t) {
+      android.util.Log.w(WidgetRenderer.TAG, "updateAll failed", t);
+    }
   }
 }

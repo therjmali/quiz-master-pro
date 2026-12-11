@@ -32,6 +32,12 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
   private static final int[] BAR = {R.id.rj_subj_bar1, R.id.rj_subj_bar2, R.id.rj_subj_bar3, R.id.rj_subj_bar4, R.id.rj_subj_bar5};
 
   @Override
+  public void onReceive(Context context, Intent intent) {
+    super.onReceive(context, intent);
+    WidgetRenderer.onSystemBroadcast(context, intent, this);
+  }
+
+  @Override
   public void onUpdate(final Context context, final AppWidgetManager appWidgetManager, final int[] appWidgetIds) {
     final PendingResult pr = goAsync();
     WidgetRenderer.updateOnBackground(context, new Runnable() {
@@ -107,105 +113,104 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
   }
 
   public static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-    try {
-      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.rj_widget_subject);
-      JSONObject root = WidgetRenderer.readData(context);
-      WidgetRenderer.Config cfg = WidgetRenderer.readConfig(root);
-      WidgetRenderer.Theme theme = WidgetRenderer.resolveTheme(context, root, cfg);
-      WidgetRenderer.WidgetBounds bounds = WidgetRenderer.measureBounds(appWidgetManager, appWidgetId, 260, 125, cfg);
+    WidgetRenderer.pushUpdate(context, appWidgetManager, appWidgetId, WidgetRenderer.TYPE_SUBJECT);
+  }
 
-      List<JSONObject> list = collectSubjects(root);
-      int rows = rowsFor(bounds.heightDp, bounds.scale);
-      int shown = Math.min(list.size(), rows);
+  static RemoteViews build(Context context, JSONObject root, WidgetRenderer.Config cfg, WidgetRenderer.Theme theme, WidgetRenderer.WidgetBounds bounds, int appWidgetId) {
+    RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.rj_widget_subject);
 
-      WidgetRenderer.applyBackgroundBitmap(context, views, R.id.rj_widget_bg_img, bounds, cfg, theme, "subj");
+    List<JSONObject> list = collectSubjects(root);
+    int rows = rowsFor(bounds.heightDp, bounds.scale);
+    int shown = Math.min(list.size(), rows);
 
-      int padH = WidgetRenderer.dpToPx(context, bounds.tightHeight ? 10 : (bounds.spacious ? 14 : 12));
-      int padV = WidgetRenderer.dpToPx(context, bounds.tightHeight ? 8 : (bounds.spacious ? 13 : 10));
-      views.setViewPadding(R.id.rj_subj_content, padH, padV, padH, padV);
+    WidgetRenderer.applyBackgroundBitmap(context, views, R.id.rj_widget_bg_img, R.id.rj_widget_subject_root, bounds, cfg, theme, "subj");
 
-      views.setTextColor(R.id.rj_subj_title, theme.mutedText);
-      int sum = 0;
-      int totalSpendAll = root != null ? Math.max(0, root.optInt("totalMinutes", 0)) : 0;
-      for (JSONObject s : list) sum += Math.max(0, Math.min(100, s.optInt("percent", 0)));
-      String avgStr = list.isEmpty() ? "—" : ((sum / list.size()) + "% acc");
-      String headerRight = (cfg.showTotalTime && totalSpendAll > 0)
-          ? ("⏱ " + WidgetRenderer.formatDurationShort(totalSpendAll) + " · " + avgStr)
-          : avgStr;
-      views.setTextViewText(R.id.rj_subj_summary, headerRight);
-      views.setTextColor(R.id.rj_subj_summary, theme.goalStat);
-      WidgetRenderer.setPillBackground(views, R.id.rj_subj_summary, theme.light, false);
+    int padH = WidgetRenderer.dpToPx(context, bounds.tightHeight ? 10 : (bounds.spacious ? 14 : 12));
+    int padV = WidgetRenderer.dpToPx(context, bounds.tightHeight ? 8 : (bounds.spacious ? 13 : 10));
+    views.setViewPadding(R.id.rj_subj_content, padH, padV, padH, padV);
 
-      float sScale = bounds.scale;
-      WidgetRenderer.setSp(views, R.id.rj_subj_title, Math.max(8.5f, 9f * sScale));
-      WidgetRenderer.setSp(views, R.id.rj_subj_summary, Math.max(8.5f, 9.5f * sScale));
+    views.setTextColor(R.id.rj_subj_title, theme.mutedText);
+    int sum = 0;
+    int totalSpendAll = root != null ? Math.max(0, root.optInt("totalMinutes", 0)) : 0;
+    for (JSONObject s : list) sum += Math.max(0, Math.min(100, s.optInt("percent", 0)));
+    String avgStr = list.isEmpty() ? "—" : ((sum / list.size()) + "% acc");
+    String headerRight = (cfg.showTotalTime && totalSpendAll > 0)
+        ? ("⏱ " + WidgetRenderer.formatDurationShort(totalSpendAll) + " · " + avgStr)
+        : avgStr;
+    views.setTextViewText(R.id.rj_subj_summary, headerRight);
+    views.setTextColor(R.id.rj_subj_summary, theme.goalStat);
+    WidgetRenderer.setPillBackground(views, R.id.rj_subj_summary, theme.light, false);
 
-      boolean circleLogo = "circle".equalsIgnoreCase(cfg.subjectLogoShape);
-      int base = 200 + appWidgetId * 16;
+    float sScale = bounds.scale;
+    WidgetRenderer.setSp(views, R.id.rj_subj_title, Math.max(8.5f, 9f * sScale));
+    WidgetRenderer.setSp(views, R.id.rj_subj_summary, Math.max(8.5f, 9.5f * sScale));
 
-      for (int i = 0; i < MAX_ROWS; i++) {
-        if (i < shown) {
-          JSONObject s = list.get(i);
-          int pct = Math.max(0, Math.min(100, s.optInt("percent", 0)));
-          int solved = s.optInt("solvedQuestions", s.optInt("completedTopics", 0));
-          int total = s.optInt("totalQuestions", s.optInt("totalTopics", 0));
-          int subjMins = Math.max(0, s.optInt("totalMinutes", 0));
-          String icon = s.optString("icon", "");
-          String shortName = s.optString("shortName", "QUIZ");
-          String rawName = s.optString("name", "Subject");
-          String cleanName = WidgetRenderer.stripLeadingDuplicateIcon(rawName, icon);
-          String logoImg = s.optString("logoImage", s.optString("image", ""));
-          boolean rowCircle = circleLogo || "circle".equalsIgnoreCase(s.optString("iconShape", ""));
-          int subjColor = WidgetRenderer.parseSubjectColor(s.optString("color", "#38BDF8"), theme.light);
+    boolean circleLogo = "circle".equalsIgnoreCase(cfg.subjectLogoShape);
+    int base = 200 + appWidgetId * 16;
 
-          String unit = s.optString("activeUnitName", "");
-          StringBuilder meta = new StringBuilder();
-          meta.append(total > 0 ? (solved + "/" + total + " Qs") : (pct + "%"));
-          if (cfg.showTotalTime && subjMins > 0) {
-            meta.append(" · ⏱ ").append(WidgetRenderer.formatDurationShort(subjMins));
-          }
-          if (!unit.isEmpty()) {
-            meta.append(" · ").append(unit);
-          }
+    for (int i = 0; i < MAX_ROWS; i++) {
+      if (i < shown) {
+        JSONObject s = list.get(i);
+        int pct = Math.max(0, Math.min(100, s.optInt("percent", 0)));
+        int solved = s.optInt("solvedQuestions", s.optInt("completedTopics", 0));
+        int total = s.optInt("totalQuestions", s.optInt("totalTopics", 0));
+        int subjMins = Math.max(0, s.optInt("totalMinutes", 0));
+        String icon = s.optString("icon", "");
+        String shortName = s.optString("shortName", "QUIZ");
+        String rawName = s.optString("name", "Subject");
+        String cleanName = WidgetRenderer.stripLeadingDuplicateIcon(rawName, icon);
+        String logoImg = s.optString("logoImage", s.optString("image", ""));
+        boolean rowCircle = circleLogo || "circle".equalsIgnoreCase(s.optString("iconShape", ""));
+        int subjColor = WidgetRenderer.parseSubjectColor(s.optString("color", "#38BDF8"), theme.light);
 
-          views.setViewVisibility(ROW[i], View.VISIBLE);
-          WidgetRenderer.applySubjectLogo(views, LOGO[i], logoImg, icon, shortName, cleanName, subjColor, rowCircle, theme);
-          views.setTextViewText(NAME[i], cleanName);
-          views.setTextColor(NAME[i], theme.titleText);
-          views.setTextViewText(PCT[i], pct + "%");
-          views.setTextColor(PCT[i], theme.goalStat);
-          views.setTextViewText(META[i], meta.toString());
-          views.setTextColor(META[i], theme.mutedText);
-
-          WidgetRenderer.setSp(views, NAME[i], Math.max(10.5f, 12f * sScale));
-          WidgetRenderer.setSp(views, PCT[i], Math.max(10f, 11f * sScale));
-          WidgetRenderer.setSp(views, META[i], Math.max(8f, 9f * sScale));
-
-          views.setViewVisibility(BAR[i], cfg.showProgressBar ? View.VISIBLE : View.GONE);
-          if (cfg.showProgressBar) {
-            WidgetRenderer.applyProgressBarBitmap(views, BAR[i], pct, theme.progressTrack, subjColor, theme.goalStat);
-          }
-
-          views.setOnClickPendingIntent(ROW[i], openIntent(context, base + i + 1, rawName));
-        } else {
-          views.setViewVisibility(ROW[i], View.GONE);
+        String unit = s.optString("activeUnitName", "");
+        StringBuilder meta = new StringBuilder();
+        meta.append(total > 0 ? (solved + "/" + total + " Qs") : (pct + "%"));
+        if (cfg.showTotalTime && subjMins > 0) {
+          meta.append(" · ⏱ ").append(WidgetRenderer.formatDurationShort(subjMins));
         }
-      }
+        if (!unit.isEmpty()) {
+          meta.append(" · ").append(unit);
+        }
 
-      views.setViewVisibility(R.id.rj_subj_empty, list.isEmpty() ? View.VISIBLE : View.GONE);
-      views.setTextColor(R.id.rj_subj_empty, theme.mutedText);
-      if (list.size() > shown && shown > 0) {
-        views.setTextViewText(R.id.rj_subj_more, "+" + (list.size() - shown) + " more · resize taller");
-        views.setTextColor(R.id.rj_subj_more, theme.ctaText);
-        views.setViewVisibility(R.id.rj_subj_more, View.VISIBLE);
+        views.setViewVisibility(ROW[i], View.VISIBLE);
+        WidgetRenderer.applySubjectLogo(views, LOGO[i], logoImg, icon, shortName, cleanName, subjColor, rowCircle, theme);
+        views.setTextViewText(NAME[i], cleanName);
+        views.setTextColor(NAME[i], theme.titleText);
+        views.setTextViewText(PCT[i], pct + "%");
+        views.setTextColor(PCT[i], theme.goalStat);
+        views.setTextViewText(META[i], meta.toString());
+        views.setTextColor(META[i], theme.mutedText);
+
+        WidgetRenderer.setSp(views, NAME[i], Math.max(10.5f, 12f * sScale));
+        WidgetRenderer.setSp(views, PCT[i], Math.max(10f, 11f * sScale));
+        WidgetRenderer.setSp(views, META[i], Math.max(8f, 9f * sScale));
+
+        views.setViewVisibility(BAR[i], cfg.showProgressBar ? View.VISIBLE : View.GONE);
+        if (cfg.showProgressBar) {
+          int rowPadH = bounds.tightHeight ? 10 : (bounds.spacious ? 14 : 12);
+          WidgetRenderer.applyProgressBarBitmap(views, BAR[i], pct, theme.progressTrack, subjColor, theme.goalStat, bounds.widthDp - 2 * rowPadH - 34 - 9, 4);
+        }
+
+        views.setOnClickPendingIntent(ROW[i], openIntent(context, base + i + 1, rawName));
       } else {
-        views.setViewVisibility(R.id.rj_subj_more, View.GONE);
+        views.setViewVisibility(ROW[i], View.GONE);
       }
+    }
 
-      views.setOnClickPendingIntent(R.id.rj_subj_header, openIntent(context, base + 15, null));
-      views.setOnClickPendingIntent(R.id.rj_widget_subject_root, openIntent(context, base + 14, list.isEmpty() ? null : list.get(0).optString("name", "")));
-      appWidgetManager.updateAppWidget(appWidgetId, views);
-    } catch (Throwable ignored) {}
+    views.setViewVisibility(R.id.rj_subj_empty, list.isEmpty() ? View.VISIBLE : View.GONE);
+    views.setTextColor(R.id.rj_subj_empty, theme.mutedText);
+    if (list.size() > shown && shown > 0) {
+      views.setTextViewText(R.id.rj_subj_more, "+" + (list.size() - shown) + " more · resize taller");
+      views.setTextColor(R.id.rj_subj_more, theme.ctaText);
+      views.setViewVisibility(R.id.rj_subj_more, View.VISIBLE);
+    } else {
+      views.setViewVisibility(R.id.rj_subj_more, View.GONE);
+    }
+
+    views.setOnClickPendingIntent(R.id.rj_subj_header, openIntent(context, base + 15, null));
+    views.setOnClickPendingIntent(R.id.rj_widget_subject_root, openIntent(context, base + 14, list.isEmpty() ? null : list.get(0).optString("name", "")));
+      return views;
   }
 
   public static void updateAll(Context context) {
@@ -218,6 +223,8 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
           updateAppWidget(context, mgr, id);
         }
       }
-    } catch (Throwable ignored) {}
+    } catch (Throwable t) {
+      android.util.Log.w(WidgetRenderer.TAG, "updateAll failed", t);
+    }
   }
 }

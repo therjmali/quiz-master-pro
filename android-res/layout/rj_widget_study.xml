@@ -66,7 +66,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <Space
+        <FrameLayout
             android:id="@+id/rj_widget_spacer_top"
             android:layout_width="1dp"
             android:layout_height="0dp"
@@ -149,7 +149,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <Space
+        <FrameLayout
             android:id="@+id/rj_widget_spacer_bottom"
             android:layout_width="1dp"
             android:layout_height="0dp"

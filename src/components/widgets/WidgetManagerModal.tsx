@@ -1,12 +1,24 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Overlay from '../ui/Overlay';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Smartphone, Plus, Check, Clock, LayoutGrid, ChevronRight, HelpCircle, BookOpen,
-  Calendar, ArrowRight, Zap, Palette, RotateCcw, Image as ImageIcon, Trash2, Upload,
+  Calendar, ArrowRight, Zap, Palette, RotateCcw, Image as ImageIcon, Trash2, Upload, RefreshCw, ShieldCheck, TriangleAlert,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { requestPinWidget, isPinWidgetSupported, WidgetType } from '../../platform/widgetSync';
+import {
+  requestPinWidget,
+  isPinWidgetSupported,
+  getLastWidgetStats,
+  subscribeWidgetStats,
+  isNativeWidgetPreviewAvailable,
+  inspectNativeWidgets,
+  type NativeWidgetHealth,
+  type WidgetStats,
+  type WidgetType,
+} from '../../platform/widgetSync';
+import WidgetPreviewStage from './WidgetPreviewStage';
+import { examDaysLeft, formatExamDate, pickNextExam } from '../../utils/widgetLayoutModel';
 import type { ExamConfig } from '../../utils/examDates';
 import {
   DEFAULT_WIDGET_CONFIG,
@@ -15,6 +27,7 @@ import {
   fileToWidgetBgDataUrl,
   formatMinutesShort,
   getDefaultSubjectEmoji,
+  prepareWidgetImageDataUrl,
   resolveWidgetThemePreview,
   useSubjectLogos,
   useWidgetConfig,
@@ -137,28 +150,93 @@ export default function WidgetManagerModal({
   const displaySubjects = subjects.length > 0 ? subjects : FALLBACK_SUBJECT_STATS;
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(displaySubjects[0]?.id || 'general');
 
+  // ── live preview plumbing: same data the home-screen widgets get + the settings being edited now ──
+  const nativeAvailable = isNativeWidgetPreviewAvailable();
+  const [statsTick, setStatsTick] = useState(0);
+  useEffect(() => subscribeWidgetStats(() => setStatsTick(t => t + 1)), []);
+
+  const [bgData, setBgData] = useState<string | undefined>(undefined);
+  const [avatarData, setAvatarData] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    if (widgetConfig.bgMode === 'image' && widgetConfig.customBgImage) {
+      prepareWidgetImageDataUrl(widgetConfig.customBgImage, 340, 0.8).then(d => { if (alive) setBgData(d); });
+    } else {
+      setBgData(undefined);
+    }
+    return () => { alive = false; };
+  }, [widgetConfig.bgMode, widgetConfig.customBgImage]);
+  useEffect(() => {
+    let alive = true;
+    prepareWidgetImageDataUrl(userAvatarUrl, 96, 0.84).then(d => { if (alive) setAvatarData(d); });
+    return () => { alive = false; };
+  }, [userAvatarUrl]);
+
+  const previewStats: WidgetStats = useMemo(() => {
+    void statsTick;
+    const last = getLastWidgetStats();
+    const exam = pickNextExam(exams);
+    const fallback: WidgetStats = {
+      todayQuestions,
+      targetQuestions,
+      streakDays,
+      masteryPercent,
+      todayMinutes,
+      totalMinutes,
+      userProfile: { name: userName, avatarEmoji: userAvatarEmoji, avatarPhoto: avatarData },
+      subjects: displaySubjects.map(sub => ({
+        id: sub.id,
+        name: sub.name,
+        shortName: sub.shortName,
+        icon: sub.icon,
+        logoImage: sub.logoImage,
+        color: sub.color,
+        percent: sub.accuracy,
+        solvedQuestions: sub.solvedQuestions,
+        totalQuestions: sub.totalQuestions,
+        totalMinutes: sub.totalMinutes,
+        activeUnitName: sub.activeUnitName,
+      })),
+      examTarget: exam
+        ? {
+            title: exam.title || exam.label || exam.subject,
+            date: exam.date,
+            dateISO: exam.date,
+            dateLabel: formatExamDate(exam.date),
+            daysRemaining: Math.max(0, examDaysLeft(exam.date)),
+          }
+        : undefined,
+    };
+    const base = last ?? fallback;
+    const known = new Set((base.subjects ?? []).map(sub => sub.id));
+    return {
+      ...base,
+      appTheme,
+      userProfile: { ...(base.userProfile || {}), avatarPhoto: base.userProfile?.avatarPhoto || avatarData },
+      widgetSubjectIds: selectedSubjectIds.filter(id => known.has(id)).slice(0, 5),
+      widgetConfig: { ...widgetConfig, customBgImage: undefined, customBgData: bgData ?? base.widgetConfig?.customBgData },
+    };
+  }, [statsTick, exams, todayQuestions, targetQuestions, streakDays, masteryPercent, todayMinutes, totalMinutes, userName, userAvatarEmoji, avatarData, displaySubjects, appTheme, selectedSubjectIds, widgetConfig, bgData]);
+
+  const [health, setHealth] = useState<NativeWidgetHealth | null>(null);
+  const [healthBusy, setHealthBusy] = useState(false);
+  const checkHealth = useCallback(async () => {
+    if (!nativeAvailable) return;
+    setHealthBusy(true);
+    const h = await inspectNativeWidgets();
+    setHealth(h);
+    setHealthBusy(false);
+  }, [nativeAvailable]);
+  useEffect(() => { void checkHealth(); }, [checkHealth]);
+  const placedFor = (k: WidgetType) => {
+    const t = health?.types?.[k];
+    return t && t.placed > 0 && t.widthDp && t.heightDp ? { widthDp: t.widthDp, heightDp: t.heightDp } : null;
+  };
+
   if (!open) return null;
 
   const currentSubject = displaySubjects.find(s => s.id === selectedSubjectId) || displaySubjects[0];
   const themePreview = resolveWidgetThemePreview(widgetConfig, appTheme);
-
-  const today = new Date().toISOString().split('T')[0];
-  const now = new Date(today).getTime();
-  const upcomingExam = exams
-    .map(x => ({ ...x, time: new Date(x.date).getTime() }))
-    .filter(x => !isNaN(x.time) && x.time >= now)
-    .sort((a, b) => a.time - b.time)[0] || exams[0] || {
-      id: 'upcoming-exam',
-      title: 'Add an Exam Date in Dashboard',
-      date: new Date(Date.now() + 30 * 86_400_000).toISOString().split('T')[0],
-      time: '09:00',
-      label: 'Target Exam',
-      subject: 'Exam Preparation',
-      color: 'from-amber-500 to-rose-600',
-    };
-
-  const examDaysLeft = upcomingExam ? Math.max(0, Math.ceil((new Date(upcomingExam.date).getTime() - now) / (1000 * 60 * 60 * 24))) : 0;
-  const examTargetPace = examDaysLeft > 0 ? Math.max(20, Math.round(1500 / examDaysLeft)) : 50;
 
   const handleAddWidget = (type: WidgetType) => {
     const supported = isPinWidgetSupported();
@@ -173,6 +251,7 @@ export default function WidgetManagerModal({
           focus: 'Quick Quiz Launcher',
         };
         toast.success(`📌 ${names[type]} widget request sent to your home screen!`);
+        window.setTimeout(() => { void checkHealth(); }, 2500);
         return;
       }
     }
@@ -212,50 +291,6 @@ export default function WidgetManagerModal({
     }
   };
 
-  const progressPct = Math.min(100, Math.round((todayQuestions / (targetQuestions || 50)) * 100));
-  const useCustomBgImg = widgetConfig.bgMode === 'image' && !!widgetConfig.customBgImage;
-  const cardBgStyle = {
-    borderRadius: `${widgetConfig.cornerRadius}px`,
-    border: widgetConfig.showBorder ? `1px solid ${themePreview.border}` : 'none',
-    background: `linear-gradient(135deg, ${themePreview.bgStart}, ${themePreview.bgEnd})`,
-    opacity: widgetConfig.bgOpacity / 100,
-    boxShadow: '0 14px 30px rgba(0,0,0,0.32)',
-  } as const;
-  const pillStyle = {
-    backgroundColor: themePreview.light ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)',
-    border: `1px solid ${themePreview.light ? 'rgba(15,23,42,0.14)' : 'rgba(255,255,255,0.12)'}`,
-  } as const;
-
-  const isCompact = widgetConfig.size === 'compact';
-  const isLarge = widgetConfig.size === 'large';
-  const padClass = isCompact ? 'p-3' : isLarge ? 'p-4 sm:p-5' : 'p-4';
-  const heroTextSize = isCompact ? 'text-lg' : isLarge ? 'text-2xl' : 'text-xl';
-  const goalTextSize = isCompact ? 'text-xs' : isLarge ? 'text-base' : 'text-sm';
-  const widgetTitle = widgetConfig.headerTitle.trim() || 'RJ QUIZ PRO';
-  const isPhotoAvatar = widgetConfig.headerIdentity === 'avatar' && !!userAvatarUrl;
-  const initials = (userName || 'RJ').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'RJ';
-
-  const AvatarBadge = ({ sizeCls = 'w-6 h-6' }: { sizeCls?: string }) => (
-    <div
-      className={`${sizeCls} rounded-full overflow-hidden shrink-0 flex items-center justify-center font-black text-[10px] border-2`}
-      style={{
-        borderColor: themePreview.primaryStat,
-        background: isPhotoAvatar ? undefined : `linear-gradient(135deg, ${themePreview.primaryStat}, ${themePreview.goalStat})`,
-        color: '#ffffff',
-      }}
-    >
-      {widgetConfig.headerIdentity === 'app-logo' ? (
-        <span className="text-[11px]">🎓</span>
-      ) : isPhotoAvatar ? (
-        <img src={userAvatarUrl} alt="" className="w-full h-full object-cover" />
-      ) : userAvatarEmoji ? (
-        <span className="text-xs leading-none">{userAvatarEmoji}</span>
-      ) : (
-        <span>{initials}</span>
-      )}
-    </div>
-  );
-
   const resolvedSubjMeta = (s: SubjectStats) => {
     const custom = subjectLogos[s.id] || subjectLogos[s.name] || {};
     return {
@@ -264,12 +299,6 @@ export default function WidgetManagerModal({
     };
   };
 
-  const featuredList = selectedSubjectIds.length > 0
-    ? displaySubjects.filter(s => selectedSubjectIds.includes(s.id))
-    : [currentSubject];
-  const avgSubjectPct = featuredList.length
-    ? Math.round(featuredList.reduce((acc, s) => acc + s.accuracy, 0) / featuredList.length)
-    : 0;
   const circleLogo = widgetConfig.subjectLogoShape === 'circle';
   const curLogoMeta = resolvedSubjMeta(currentSubject);
 
@@ -301,7 +330,58 @@ export default function WidgetManagerModal({
         )}
       </div>
 
-      <div className="qmp-panel-body space-y-4 px-5 py-4 sm:px-6">
+      {/* .qmp-panel-body is the scroller of a bottom sheet (flex child, overscroll-behavior: contain). Inline, the
+          page itself scrolls, so a plain block is used: inside a non-flex parent that class swallowed every swipe. */}
+      <div data-testid="widget-body" className={`${inline ? '' : 'qmp-panel-body '}space-y-4 px-5 py-4 sm:px-6`}>
+        {/* Does every widget layout load on this phone? (Android app only) */}
+        {nativeAvailable && (
+          <div
+            data-testid="widget-health"
+            data-state={!health ? 'checking' : health.ok ? 'ok' : 'bad'}
+            className={`rounded-2xl border p-3 ${!health ? 'border-border/20 bg-muted/20' : health.ok ? 'border-emerald-500/25 bg-emerald-500/10' : 'border-destructive/30 bg-destructive/10'}`}
+          >
+            <div className="flex items-start gap-2.5">
+              <div className={`mt-0.5 shrink-0 ${!health ? 'text-muted-foreground' : health.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>
+                {!health ? <RefreshCw className="h-4 w-4 animate-spin" /> : health.ok ? <ShieldCheck className="h-4 w-4" /> : <TriangleAlert className="h-4 w-4" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p data-testid="widget-health-title" className="text-xs font-black text-foreground">
+                  {!health ? 'Checking widgets on this phone…' : health.ok ? 'All 4 widgets load correctly on this phone' : 'Some widgets cannot load on this phone'}
+                </p>
+                {health && (
+                  <p data-testid="widget-health-detail" className="mt-0.5 text-[10.5px] font-medium text-muted-foreground">
+                    {(() => {
+                      const names: Record<WidgetType, string> = { study: 'Daily Practice', subject: 'Subjects', exam: 'Exam', focus: 'Quick Quiz' };
+                      const placed = (Object.keys(names) as WidgetType[]).filter(k => (health.types?.[k]?.placed ?? 0) > 0)
+                        .map(k => `${names[k]} ×${health.types?.[k]?.placed}`);
+                      return placed.length ? `On your home screen: ${placed.join(' · ')}` : 'None on your home screen yet. Pin one below.';
+                    })()}
+                  </p>
+                )}
+                {health && !health.ok && (
+                  <ul className="mt-1 space-y-0.5 text-[10.5px] font-medium text-destructive">
+                    {health.error && <li className="break-words">{health.error}</li>}
+                    {(Object.entries(health.types || {}) as [WidgetType, NonNullable<NativeWidgetHealth['types'][WidgetType]>][])
+                      .filter(([, t]) => !t.ok)
+                      .map(([k, t]) => <li key={k} className="break-words">{k}: {t.error}</li>)}
+                  </ul>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => { void checkHealth(); }}
+                disabled={healthBusy}
+                data-testid="widget-health-recheck"
+                aria-label="Check widgets again"
+                style={{ minHeight: 0, minWidth: 0 }}
+                className="shrink-0 rounded-lg bg-muted/40 px-2.5 py-1.5 text-[10px] font-bold text-foreground hover:bg-muted/60 disabled:opacity-50"
+              >
+                Re-check
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 4 Widget Category Tabs */}
         <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-muted/25 border border-border/15 text-[11px] font-bold">
           {([
@@ -328,69 +408,22 @@ export default function WidgetManagerModal({
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                <LayoutGrid className="w-3.5 h-3.5 text-primary" /> Daily Practice &amp; Goals (4×2)
+                <LayoutGrid className="w-3.5 h-3.5 text-primary" /> Daily Practice &amp; Goals
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted/40 text-muted-foreground capitalize">
                 {widgetConfig.size} · {themePreview.name}
               </span>
             </div>
 
-            <div className={`relative overflow-hidden ${padClass}`} style={cardBgStyle}>
-              {useCustomBgImg && (
-                <img src={widgetConfig.customBgImage} alt="" className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none" />
-              )}
-              <div className="relative z-10 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <AvatarBadge />
-                    <span className="text-[11px] font-black uppercase tracking-wider truncate" style={{ color: themePreview.titleText }}>
-                      {widgetTitle}
-                    </span>
-                  </div>
-                  {widgetConfig.showStreak && (
-                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0" style={{ ...pillStyle, color: themePreview.streakText }}>
-                      🔥 {streakDays}d
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 pt-0.5">
-                  <div>
-                    <p className="text-[9px] font-bold uppercase tracking-wider" style={{ color: themePreview.mutedText }}>QUESTIONS TODAY</p>
-                    <p className={`${heroTextSize} font-black font-mono mt-0.5 leading-tight`} style={{ color: themePreview.primaryStat }}>{todayQuestions} Qs</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-[9px] font-bold uppercase tracking-wider" style={{ color: themePreview.mutedText }}>DAILY TARGET</p>
-                    <p className={`${goalTextSize} font-black font-mono mt-0.5 leading-tight`} style={{ color: themePreview.goalStat }}>{todayQuestions} / {targetQuestions || 50} Target</p>
-                  </div>
-                </div>
-
-                <div>
-                  {widgetConfig.showProgressBar && (
-                    <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: themePreview.light ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.1)' }}>
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${progressPct}%`,
-                          background: `linear-gradient(90deg, ${themePreview.primaryStat}, ${themePreview.goalStat})`,
-                        }}
-                      />
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between text-[9px] mt-1.5 font-bold" style={{ color: themePreview.mutedText }}>
-                    <span className="truncate">
-                      {widgetConfig.showTotalTime
-                        ? `⏱ Total ${formatMinutesShort(totalMinutes)}${todayMinutes > 0 ? ` (${formatMinutesShort(todayMinutes)} today)` : ''} · `
-                        : ''}
-                      {masteryPercent}% Mastery
-                    </span>
-                    {widgetConfig.showCtaFooter && (
-                      <span className="shrink-0 ml-2" style={{ color: themePreview.ctaText }}>Tap to practice ⚡</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <WidgetPreviewStage
+              kind="study"
+              config={widgetConfig}
+              theme={themePreview}
+              stats={previewStats}
+              bgImage={bgData}
+              placed={placedFor('study')}
+              nativeAvailable={nativeAvailable}
+            />
 
             <button
               onClick={() => handleAddWidget('study')}
@@ -407,67 +440,22 @@ export default function WidgetManagerModal({
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-primary" /> Subject Mastery &amp; Logos (4×2)
+                <BookOpen className="w-3.5 h-3.5 text-primary" /> Subject Mastery &amp; Logos
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted/40 text-muted-foreground">
                 {selectedSubjectIds.length > 0 ? `${selectedSubjectIds.length}/5 pinned` : 'Auto-Top'}
               </span>
             </div>
 
-            {/* Live Subject Widget Preview */}
-            <div className="relative overflow-hidden p-3.5" style={cardBgStyle}>
-              {useCustomBgImg && (
-                <img src={widgetConfig.customBgImage} alt="" className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none" />
-              )}
-              <div className="relative z-10">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-[9.5px] font-black uppercase tracking-[0.14em]" style={{ color: themePreview.mutedText }}>
-                    SUBJECT MASTERY
-                  </span>
-                  <span className="text-[9.5px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ ...pillStyle, color: themePreview.goalStat }}>
-                    {widgetConfig.showTotalTime && totalMinutes > 0 ? `⏱ ${formatMinutesShort(totalMinutes)} · ` : ''}{avgSubjectPct}% acc
-                  </span>
-                </div>
-
-                <div className="space-y-1.5">
-                  {featuredList.map(s => {
-                    const lm = resolvedSubjMeta(s);
-                    const subBarPct = Math.min(100, s.accuracy || Math.round((s.solvedQuestions / Math.max(1, s.totalQuestions)) * 100));
-                    return (
-                      <div
-                        key={s.id}
-                        className="rounded-2xl px-2.5 py-2 flex items-center gap-2.5"
-                        style={{ backgroundColor: themePreview.light ? 'rgba(15,23,42,0.045)' : 'rgba(255,255,255,0.05)' }}
-                      >
-                        <QuizSubjectLogoBadge subj={s} logoImg={lm.logoImg} emoji={lm.emoji} circle={circleLogo} />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11.5px] font-bold truncate" style={{ color: themePreview.titleText }}>{s.name}</span>
-                            <span className="text-[10.5px] font-black shrink-0" style={{ color: themePreview.goalStat }}>{s.accuracy}%</span>
-                          </div>
-                          <p className="text-[9px] font-medium truncate mt-0.5" style={{ color: themePreview.mutedText }}>
-                            {s.solvedQuestions}/{s.totalQuestions} Qs
-                            {widgetConfig.showTotalTime && (s.totalMinutes ?? 0) > 0 ? ` · ⏱ ${formatMinutesShort(s.totalMinutes ?? 0)}` : ''}
-                            {s.activeUnitName ? ` · ${s.activeUnitName}` : ''}
-                          </p>
-                          {widgetConfig.showProgressBar && (
-                            <div className="w-full h-1 rounded-full overflow-hidden mt-1" style={{ backgroundColor: themePreview.light ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.1)' }}>
-                              <div
-                                className="h-full rounded-full"
-                                style={{
-                                  width: `${subBarPct}%`,
-                                  background: `linear-gradient(90deg, ${s.color || themePreview.primaryStat}, ${themePreview.goalStat})`,
-                                }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+            <WidgetPreviewStage
+              kind="subject"
+              config={widgetConfig}
+              theme={themePreview}
+              stats={previewStats}
+              bgImage={bgData}
+              placed={placedFor('subject')}
+              nativeAvailable={nativeAvailable}
+            />
 
             {/* Subject Selector & Logo Editor */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
@@ -583,43 +571,20 @@ export default function WidgetManagerModal({
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-primary" /> Exam Countdown &amp; Pace (4×1)
+                <Calendar className="w-3.5 h-3.5 text-primary" /> Exam Countdown &amp; Pace
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted/40 text-muted-foreground">Target Tracker</span>
             </div>
 
-            <div className={`relative overflow-hidden ${padClass}`} style={cardBgStyle}>
-              {useCustomBgImg && (
-                <img src={widgetConfig.customBgImage} alt="" className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none" />
-              )}
-              <div className="relative z-10">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <AvatarBadge sizeCls="w-5 h-5" />
-                    <span className="text-[10px] font-black uppercase tracking-wider truncate" style={{ color: themePreview.mutedText }}>EXAM COUNTDOWN</span>
-                  </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ ...pillStyle, color: themePreview.mutedText }}>
-                    {upcomingExam.date}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between mt-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-black truncate" style={{ color: themePreview.titleText }}>{upcomingExam.title || upcomingExam.label}</p>
-                    <p className="text-[10px] font-bold mt-0.5" style={{ color: themePreview.primaryStat }}>
-                      {examDaysLeft > 0 ? `⚡ Target: ${examTargetPace} Qs / day` : '⚡ Exam Today!'}
-                    </p>
-                  </div>
-                  <div className="px-3 py-1.5 rounded-2xl text-sm font-black shrink-0 ml-2 border" style={{ ...pillStyle, color: themePreview.streakText, borderColor: themePreview.ctaText }}>
-                    {examDaysLeft > 0 ? `${examDaysLeft} Days` : 'TODAY!'}
-                  </div>
-                </div>
-
-                {widgetConfig.showCtaFooter && (
-                  <p className="text-[8.5px] mt-2 font-medium" style={{ color: themePreview.mutedText }}>Tap to view exam schedule &amp; practice tests 🎯</p>
-                )}
-              </div>
-            </div>
+            <WidgetPreviewStage
+              kind="exam"
+              config={widgetConfig}
+              theme={themePreview}
+              stats={previewStats}
+              bgImage={bgData}
+              placed={placedFor('exam')}
+              nativeAvailable={nativeAvailable}
+            />
 
             <button
               onClick={() => handleAddWidget('exam')}
@@ -636,34 +601,20 @@ export default function WidgetManagerModal({
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-chart-4" /> Quick Quiz Launcher (2×2)
+                <Zap className="w-3.5 h-3.5 text-chart-4" /> Quick Quiz Launcher
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted/40 text-muted-foreground">Compact</span>
             </div>
 
-            <div className="max-w-[210px] mx-auto relative overflow-hidden p-3.5 text-center space-y-2" style={cardBgStyle}>
-              {useCustomBgImg && (
-                <img src={widgetConfig.customBgImage} alt="" className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none" />
-              )}
-              <div className="relative z-10 space-y-2">
-                <div className="flex items-center justify-between text-[10px] font-bold">
-                  <span style={{ color: themePreview.ctaText }}>⚡ QUICK QUIZ</span>
-                  {widgetConfig.showStreak && <span style={{ color: themePreview.streakText }}>🔥 {streakDays}d</span>}
-                </div>
-                <div>
-                  <p className="text-2xl font-black font-mono tracking-tight" style={{ color: themePreview.titleText }}>⚡ 20 Qs</p>
-                  <p className="text-[10px] font-medium" style={{ color: themePreview.mutedText }}>
-                    {widgetConfig.showTotalTime && totalMinutes > 0 ? `⏱ Total ${formatMinutesShort(totalMinutes)}` : 'Practice Ready'}
-                  </p>
-                </div>
-                <div
-                  onClick={() => { if (onStartQuickPractice) { onClose(); onStartQuickPractice(); } }}
-                  className="h-7 rounded-xl bg-[#B4452B] hover:bg-[#c54e33] active:scale-95 transition-all cursor-pointer text-white text-[10px] font-bold flex items-center justify-center gap-1 shadow-sm"
-                >
-                  ⏱️ Start Quiz
-                </div>
-              </div>
-            </div>
+            <WidgetPreviewStage
+              kind="focus"
+              config={widgetConfig}
+              theme={themePreview}
+              stats={previewStats}
+              bgImage={bgData}
+              placed={placedFor('focus')}
+              nativeAvailable={nativeAvailable}
+            />
 
             <button
               onClick={() => handleAddWidget('focus')}
@@ -672,6 +623,17 @@ export default function WidgetManagerModal({
               {pinnedWidgets['focus'] ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
               {pinnedWidgets['focus'] ? 'Widget Requested — Tap to Request Again' : 'Pin Quick Quiz Widget to Home Screen'}
             </button>
+            {onStartQuickPractice && (
+              <button
+                type="button"
+                data-testid="widget-start-quick-quiz"
+                onClick={() => { onClose(); onStartQuickPractice(); }}
+                className="w-full h-10 rounded-2xl bg-muted/40 hover:bg-muted/60 text-foreground text-xs font-bold flex items-center justify-center gap-2 transition-all"
+              >
+                ⏱️ Start a Quick Quiz now
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </motion.div>
         )}
 

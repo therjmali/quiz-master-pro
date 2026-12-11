@@ -4,6 +4,43 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.29.0] - 2026-12-11
+
+Widgets repaired and made exact: the Main widget no longer comes out as a blank white card, the Widget Studio scrolls again, and the preview now shows what the home screen shows (in the Android app it *is* the real widget, drawn by the phone).
+
+### Fixed
+- **Main, Exam and Quick Quiz widgets showed only a white card (`rj_widget_study|exam|focus.xml`)**: v3.28.0 used `<Space>` spacers. Android's `RemoteViews` can only inflate a short list of view classes and `Space` is not on it, so the launcher showed its "can't load widget" tile. The spacers are now plain weighted `FrameLayout`s. `tests/widgetNative.test.ts` and `verify-repo` lint every widget layout against the allowed list, and check that every `R.id` / layout / drawable / string the widget Java uses exists.
+- **The Widget Studio could not be scrolled (`WidgetManagerModal`)**: the Settings page used the bottom-sheet scroller class `.qmp-panel-body` (`overscroll-behavior: contain`) inside a plain block, which swallowed every swipe on the Studio. Inline it is now a plain block; only the bottom sheet keeps the scroller. Proven in real Chrome against the v3.28.0 build (wheel on the Studio did nothing there).
+- **The widget on the home screen did not match the preview (`WidgetRenderer`, `WidgetManagerModal`)**:
+  - **Corners / shape**: the card bitmap assumed a 280 dp wide widget and was stretched to the real size, so corners came out oval and with the wrong radius on tablets and wide widgets. It is now drawn at the widget's exact aspect ratio with exactly the radius you picked (`cfg.cornerRadius * k`). Progress bars are drawn at their real size too (round ends on any width).
+  - **Dark fringe and fake opacity**: the XML root kept an opaque dark fill under the card, so light themes got a dark rim and translucent cards never showed the wallpaper. The fill is made transparent once the card is drawn.
+  - **Size**: the renderer used the portrait width and height in both orientations. It now uses the launcher's real size per orientation (portrait = min width × max height, landscape = max width × min height).
+  - **Opacity** in the preview used to fade the text as well; now only the background is translucent, like the phone.
+  - **Subject rows**: the preview listed every pinned subject, the phone shows as many rows as fit the height ("+N more · resize taller"). The preview follows the same rule.
+  - **Custom colours / accent**: the preview now follows the Android palette rules line by line (ink only flips when the background's brightness class differs, accent lightened or darkened for contrast, progress colours).
+  - **Footer** "…% Mastery" was cut off on 250 dp widgets; "(Xm today)" is only added when it fits.
+- **Exam widget**: the days are recounted on the phone each time it redraws (same number the Dashboard shows), "1 Day Left" (not "1 Days"), `TODAY!` only on the exam day, a finished exam never stays on the widget (the nearest exam from today is used), and with no exam it reads "Set Date" instead of "Exam Done". The date label is formatted in the app (`20 Dec 2026`).
+- **"Today" numbers after midnight**: the payload carries the local calendar day (`dayKey`); a widget that was last written yesterday shows 0 for today until the app runs again. The Studio no longer uses the UTC date (off by one before 05:30 in India).
+- **Widgets never stay blank or fail silently**: build and update errors are logged (`adb logcat -s RJWidget`) instead of swallowed, optional parts (photo, bars, logos) fail on their own, and if a widget cannot be built a small "Tap to open" card is pushed.
+- **Widget picker**: the four widgets have their own names (`android:label`) and a preview (`previewLayout`, Android 12+); the Subject widget starts with two sample rows instead of an empty card.
+- Stored widget settings are validated when loaded and on every change (unknown theme/size/mode, bad colours, `NaN`, out-of-range numbers fall back or clamp like the phone does).
+
+### Added
+- **Exact preview in the Android app**: the Studio asks the phone to draw the real widget (`QmNative.renderWidgetPreview` → `WidgetPreview.render`, the same `RemoteViews` the launcher gets, drawn at 2× density) and shows it pixel for pixel. In a browser it shows an HTML replica at the real dp size built from the same rules (`widgetLayoutModel.ts`, `WidgetHtmlPreview`). A chip says which one you see.
+- **Size picker**: *My widget* (the size of the widget you placed) and the usual cell sizes (3×2, 4×2, 4×3 … 4×5) so you can see how it looks when resized, including how many subjects fit.
+- **Widget health check** (`QmNative.inspectWidgets`): loads all four layouts like a launcher does and shows what is placed, or the exact Android error for a layout that cannot load, with *Re-check*.
+- Widgets redraw on date, time and time-zone changes (plus the 30-minute tick) so the exam countdown and "today" numbers turn over by themselves.
+- `docs/WIDGETS.md` (architecture, RemoteViews rules, troubleshooting).
+
+### Tests
+- `tests/widgetNative.test.ts` (22): RemoteViews layout lint, resource wiring without an Android SDK, Java ↔ TypeScript parity of all nine themes, defaults, clamps and size formulas, exam day counting, local day key, preview data rules, config validation, sync layer.
+- `npm run test:ui:v329` (real Chrome, 5 viewports + faked Android bridge): scrolling, exact-size preview, size chips, rows per height, translucency, corner radius, themes, exam days, native image path, health banner, error fallback and retry. `test:ui:v33` assertion updated for the Studio heading.
+- `verify-repo`: 11 new widget contracts.
+
+### Known limits
+- No device or emulator test draws the widgets (the CI emulator only installs, launches and cold-starts the app). The Android code compiles in CI; the first on-device look at the Studio's health banner and the home-screen widgets is the real proof.
+- The Dashboard counts exam days to the end of the exam day (tomorrow's exam reads 2); the widget shows the same number on purpose.
+
 ## [3.28.0] - 2026-12-09
 
 Ultra-premium adaptive Android widgets: zero text overlap, Widget Studio (themes, sizes, backgrounds & opacity), user profile photo in Main Widget, Subject Logos replacing short names, Total Spend Time tracking, and lag-free background rendering.

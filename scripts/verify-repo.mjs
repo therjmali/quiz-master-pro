@@ -368,6 +368,34 @@ if (exists('.github/workflows/ci.yml')) {
   check('no JSX generics like <Component<T>> (tsc accepts them, the production build does not)', !/<[A-Z][A-Za-z]*<[A-Za-z]/.test(read('src/components/profile/TemplatesTab.tsx') + read('src/components/results/DisputeModal.tsx')), 'generic JSX found');
 }
 
+// ---------------------------------------------------------------- v3.29 widgets (white card, scroll lock, exact preview)
+{
+  const REMOTE_OK = new Set(['FrameLayout', 'LinearLayout', 'RelativeLayout', 'GridLayout', 'AnalogClock', 'Button', 'Chronometer', 'ImageButton', 'ImageView', 'ProgressBar', 'TextClock', 'TextView', 'ViewFlipper', 'ListView', 'GridView', 'StackView', 'AdapterViewFlipper', 'ViewStub', 'CheckBox', 'RadioButton', 'RadioGroup', 'Switch']);
+  const layouts = readdirSync(path.join(ROOT, 'android-res/layout')).filter(f => /^rj_widget_.*\.xml$/.test(f));
+  const badTags = [];
+  for (const f of layouts) {
+    const xml = read(`android-res/layout/${f}`).replace(/<!--[\s\S]*?-->/g, '');
+    for (const m of xml.matchAll(/<([A-Za-z][\w.]*)[\s/>]/g)) if (!REMOTE_OK.has(m[1])) badTags.push(`${f}:<${m[1]}>`);
+  }
+  check('v3.29 widgets: every widget layout only uses view classes RemoteViews can inflate (a <Space> turned the Main widget into a blank white card)', layouts.length >= 5 && badTags.length === 0, badTags.join(', '));
+  const renderer = read('android-res/java/WidgetRenderer.java');
+  check('v3.29 widgets: the card is one bitmap with the widget\'s own aspect ratio, exact corner radius, and the XML dark fill is made transparent', renderer.includes('cfg.cornerRadius * k') && renderer.includes('"setBackgroundColor", Color.TRANSPARENT') && !renderer.includes('w / 280f'), 'background drawing');
+  check('v3.29 widgets: the size comes from the launcher per orientation (portrait min width x max height, landscape max width x min height)', renderer.includes('ORIENTATION_LANDSCAPE') && renderer.includes('land ? (maxW > 0 ? maxW : minW)') && renderer.includes('land ? (minH > 0 ? minH : maxH)'), 'measureBounds');
+  const providers = ['Study', 'Subject', 'Exam', 'Focus'].map(k => read(`android-res/java/${k}WidgetProvider.java`));
+  check('v3.29 widgets: a failed widget is logged and replaced by a safe card, never swallowed or left empty', renderer.includes('static void pushUpdate(') && renderer.includes('fallbackViews(') && exists('android-res/layout/rj_widget_fallback.xml') && providers.every(src => !src.includes('catch (Throwable ignored)') && src.includes('WidgetRenderer.pushUpdate(') && src.includes('static RemoteViews build(')), 'push/fallback');
+  const prep = read('scripts/android-prepare.sh');
+  check('v3.29 widgets: receivers are labelled for the picker, redraw on date / time / zone change, and every info file has a previewLayout', prep.includes('android:label="@string/rj_widget_${key}_name"') && ['DATE_CHANGED', 'TIME_SET', 'TIMEZONE_CHANGED'].every(a => prep.includes(`android.intent.action.${a}`)) && ['study', 'subject', 'exam', 'focus'].every(k => read(`android-res/xml/rj_${k}_widget_info.xml`).includes(`android:previewLayout="@layout/rj_widget_${k}"`)), 'manifest/picker');
+  const modal = read('src/components/widgets/WidgetManagerModal.tsx');
+  check('v3.29 widgets: the inline Widget Studio page is a plain block (the sheet-only .qmp-panel-body with overscroll-behavior: contain swallowed every swipe)', modal.includes("inline ? '' : 'qmp-panel-body '") && !modal.includes('className="qmp-panel-body'), 'scroll wrapper');
+  const plugin = read('android-res/java/QmNativePlugin.java');
+  const prev = read('android-res/java/WidgetPreview.java');
+  check('v3.29 widgets: in the Android app the Studio shows the real widget (same RemoteViews, drawn on the phone) and can say why a layout fails to load', plugin.includes('renderWidgetPreview') && plugin.includes('inspectWidgets') && prev.includes('.apply(ctx, new FrameLayout(ctx))') && read('src/platform/widgetSync.ts').includes('renderNativeWidgetPreview') && read('src/components/widgets/WidgetPreviewStage.tsx').includes('WidgetHtmlPreview'), 'native preview');
+  const app = read('src/App.tsx');
+  check('v3.29 widgets: exam = nearest exam from today (finished ones skipped), days recounted by the phone from dateISO, the day key is the local day', app.includes('pickNextExam(getExamDates())') && app.includes('dateISO: nextExam.date') && renderer.includes('static int examDaysLeft(String iso)') && read('src/utils/widgetLayoutModel.ts').includes('getFullYear()') && !/toISOString\(\)\.split\('T'\)\[0\]/.test(modal), 'exam/day');
+  check('v3.29 widgets: stored settings are validated (normalizeWidgetConfig) on load and on every update', read('src/utils/widgetConfig.ts').includes('export function normalizeWidgetConfig') && read('src/utils/widgetConfig.ts').includes('normalizeWidgetConfig({ ...prev, ...patch })'), 'config');
+  check('v3.29 widgets: tests, docs and changelog are in place', exists('tests/widgetNative.test.ts') && exists('scripts/ui-qa-v329.mjs') && exists('docs/WIDGETS.md') && read('package.json').includes('"test:ui:v329"') && read('CHANGELOG.md').includes('## [3.29.0]'), 'tests/docs');
+}
+
 // ---------------------------------------------------------------- .gitignore hygiene
 if (exists('.gitignore')) {
   const gi = read('.gitignore');

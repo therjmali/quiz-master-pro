@@ -1,7 +1,9 @@
 package com.rjmali.quizmaster;
 
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -18,12 +20,16 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Base64;
+import android.util.Log;
 import android.util.LruCache;
 import android.util.TypedValue;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONObject;
 
+import java.util.Calendar;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
@@ -50,6 +56,190 @@ final class WidgetRenderer {
 
   private WidgetRenderer() {}
 
+  static final String TAG = "RJWidget";
+
+  static final int TYPE_STUDY = 0;
+  static final int TYPE_SUBJECT = 1;
+  static final int TYPE_EXAM = 2;
+  static final int TYPE_FOCUS = 3;
+
+  private static volatile long lastBroadcastRefresh = 0L;
+
+  static int typeFromName(String name) {
+    if ("subject".equalsIgnoreCase(name)) return TYPE_SUBJECT;
+    if ("exam".equalsIgnoreCase(name)) return TYPE_EXAM;
+    if ("focus".equalsIgnoreCase(name)) return TYPE_FOCUS;
+    return TYPE_STUDY;
+  }
+
+  static String typeName(int type) {
+    switch (type) {
+      case TYPE_SUBJECT: return "subject";
+      case TYPE_EXAM: return "exam";
+      case TYPE_FOCUS: return "focus";
+      default: return "study";
+    }
+  }
+
+  static Class<?> providerClass(int type) {
+    switch (type) {
+      case TYPE_SUBJECT: return SubjectWidgetProvider.class;
+      case TYPE_EXAM: return ExamWidgetProvider.class;
+      case TYPE_FOCUS: return FocusWidgetProvider.class;
+      default: return StudyWidgetProvider.class;
+    }
+  }
+
+  /** Size (dp) used until the launcher reports the real one. */
+  static int[] defaultSizeDp(int type) {
+    switch (type) {
+      case TYPE_SUBJECT: return new int[] {260, 125};
+      case TYPE_EXAM: return new int[] {260, 88};
+      case TYPE_FOCUS: return new int[] {145, 115};
+      default: return new int[] {260, 120};
+    }
+  }
+
+  /** The single place that turns saved data + settings into the RemoteViews of one widget type. */
+  static RemoteViews buildViews(Context ctx, int type, JSONObject root, Config cfg, Theme theme, WidgetBounds bounds, int widgetId) {
+    switch (type) {
+      case TYPE_SUBJECT: return SubjectWidgetProvider.build(ctx, root, cfg, theme, bounds, widgetId);
+      case TYPE_EXAM: return ExamWidgetProvider.build(ctx, root, cfg, theme, bounds);
+      case TYPE_FOCUS: return FocusWidgetProvider.build(ctx, root, cfg, theme, bounds);
+      default: return StudyWidgetProvider.build(ctx, root, cfg, theme, bounds);
+    }
+  }
+
+  /** Builds and pushes one widget. A widget is never left blank: if anything fails a small safe card is pushed. */
+  static void pushUpdate(Context ctx, AppWidgetManager mgr, int widgetId, int type) {
+    RemoteViews views = null;
+    try {
+      JSONObject root = readData(ctx);
+      Config cfg = readConfig(root);
+      Theme theme = resolveTheme(ctx, root, cfg);
+      int[] d = defaultSizeDp(type);
+      WidgetBounds bounds = measureBounds(ctx, mgr, widgetId, d[0], d[1], cfg);
+      views = buildViews(ctx, type, root, cfg, theme, bounds, widgetId);
+    } catch (Throwable t) {
+      Log.e(TAG, "build failed for " + typeName(type) + " widget " + widgetId, t);
+    }
+    if (views != null) {
+      try {
+        mgr.updateAppWidget(widgetId, views);
+        return;
+      } catch (Throwable t) {
+        Log.e(TAG, "updateAppWidget failed for " + typeName(type) + " widget " + widgetId, t);
+      }
+    }
+    try {
+      mgr.updateAppWidget(widgetId, fallbackViews(ctx, type));
+    } catch (Throwable t) {
+      Log.e(TAG, "fallback widget failed", t);
+    }
+  }
+
+  static RemoteViews fallbackViews(Context ctx, int type) {
+    RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.rj_widget_fallback);
+    Intent intent = new Intent(ctx, MainActivity.class);
+    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    PendingIntent pi = PendingIntent.getActivity(ctx, 40 + type, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    v.setOnClickPendingIntent(R.id.rj_widget_fallback_root, pi);
+    return v;
+  }
+
+  static void updateAll(Context ctx) {
+    StudyWidgetProvider.updateAll(ctx);
+    SubjectWidgetProvider.updateAll(ctx);
+    FocusWidgetProvider.updateAll(ctx);
+    ExamWidgetProvider.updateAll(ctx);
+  }
+
+  /** Re-draws every widget when the calendar day, clock or time zone changes (today's numbers and exam days move). */
+  static void onSystemBroadcast(Context ctx, Intent intent, final android.content.BroadcastReceiver receiver) {
+    if (ctx == null || intent == null) return;
+    String a = intent.getAction();
+    if (!Intent.ACTION_DATE_CHANGED.equals(a) && !Intent.ACTION_TIME_CHANGED.equals(a) && !Intent.ACTION_TIMEZONE_CHANGED.equals(a)) return;
+    long now = System.currentTimeMillis();
+    if (now - lastBroadcastRefresh < 3000L) return;
+    lastBroadcastRefresh = now;
+    final Context app = ctx.getApplicationContext();
+    final android.content.BroadcastReceiver.PendingResult pr = receiver != null ? receiver.goAsync() : null;
+    EXEC.execute(new Runnable() {
+      @Override
+      public void run() {
+        try {
+          updateAll(app);
+        } catch (Throwable t) {
+          Log.w(TAG, "date-change refresh failed", t);
+        } finally {
+          if (pr != null) pr.finish();
+        }
+      }
+    });
+  }
+
+  /** yyyy-MM-dd of the device's current local day. */
+  static String todayKey() {
+    Calendar c = Calendar.getInstance();
+    return String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+  }
+
+  /** True when the saved numbers were written on an earlier day, so "today" values must read as zero. */
+  static boolean isStaleDay(JSONObject root) {
+    if (root == null) return false;
+    String k = root.optString("dayKey", "");
+    return !k.isEmpty() && !k.equals(todayKey());
+  }
+
+  /**
+   * Days shown on the exam widget: -1 = exam is over, 0 = exam is today, n >= 1 = the same "days left" number
+   * the Dashboard shows (counted to the end of the exam day, so tomorrow's exam reads 2).
+   * Integer.MIN_VALUE when the date cannot be read.
+   */
+  static int examDaysLeft(String iso) {
+    int cal = daysUntil(iso);
+    if (cal == Integer.MIN_VALUE) return Integer.MIN_VALUE;
+    if (cal < 0) return -1;
+    if (cal == 0) return 0;
+    try {
+      String[] p = iso.trim().split("-");
+      Calendar end = Calendar.getInstance();
+      end.clear();
+      end.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2].substring(0, 2)), 23, 59, 59);
+      double diff = end.getTimeInMillis() - System.currentTimeMillis();
+      return Math.max(1, (int) Math.ceil(diff / 86400000.0));
+    } catch (Throwable t) {
+      return Integer.MIN_VALUE;
+    }
+  }
+
+  static String examDaysLabel(int days) {
+    if (days == Integer.MIN_VALUE) return "Set Date";
+    if (days < 0) return "Exam Done";
+    if (days == 0) return "TODAY!";
+    return days == 1 ? "1 Day Left" : days + " Days Left";
+  }
+
+  /** Whole days from today to an ISO date (yyyy-MM-dd). Integer.MIN_VALUE when it cannot be read. */
+  static int daysUntil(String iso) {
+    try {
+      if (iso == null) return Integer.MIN_VALUE;
+      String[] p = iso.trim().split("-");
+      if (p.length < 3 || p[2].length() < 2) return Integer.MIN_VALUE;
+      Calendar target = Calendar.getInstance();
+      target.clear();
+      target.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2].substring(0, 2)), 0, 0, 0);
+      Calendar today = Calendar.getInstance();
+      today.set(Calendar.HOUR_OF_DAY, 0);
+      today.set(Calendar.MINUTE, 0);
+      today.set(Calendar.SECOND, 0);
+      today.set(Calendar.MILLISECOND, 0);
+      return (int) Math.round((target.getTimeInMillis() - today.getTimeInMillis()) / 86400000.0);
+    } catch (Throwable t) {
+      return Integer.MIN_VALUE;
+    }
+  }
+
   static void saveAndUpdateAsync(final Context rawCtx, final String json) {
     if (rawCtx == null) return;
     final Context ctx = rawCtx.getApplicationContext();
@@ -67,11 +257,10 @@ final class WidgetRenderer {
             prefs.edit().putString(KEY_DATA, safeJson).apply();
           }
           if (seq != WRITE_SEQ.get()) return;
-          StudyWidgetProvider.updateAll(ctx);
-          SubjectWidgetProvider.updateAll(ctx);
-          FocusWidgetProvider.updateAll(ctx);
-          ExamWidgetProvider.updateAll(ctx);
-        } catch (Throwable ignored) {}
+          updateAll(ctx);
+        } catch (Throwable t) {
+          Log.w(TAG, "saveAndUpdate failed", t);
+        }
       }
     });
   }
@@ -83,7 +272,9 @@ final class WidgetRenderer {
       public void run() {
         try {
           task.run();
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+          Log.w(TAG, "widget task failed", t);
+        }
       }
     });
   }
@@ -343,19 +534,36 @@ final class WidgetRenderer {
     float scale;
   }
 
-  static WidgetBounds measureBounds(AppWidgetManager mgr, int widgetId, int defW, int defH, Config cfg) {
-    WidgetBounds b = new WidgetBounds();
-    b.widthDp = defW;
-    b.heightDp = defH;
+  /** Real size of one placed widget. Portrait = (MIN_WIDTH x MAX_HEIGHT), landscape = (MAX_WIDTH x MIN_HEIGHT). */
+  static WidgetBounds measureBounds(Context ctx, AppWidgetManager mgr, int widgetId, int defW, int defH, Config cfg) {
+    int w = defW;
+    int h = defH;
     try {
       Bundle opts = mgr.getAppWidgetOptions(widgetId);
       if (opts != null) {
-        int w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-        int h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        if (w > 40) b.widthDp = w;
-        if (h > 30) b.heightDp = h;
+        int minW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int maxW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        int minH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        int maxH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        if (maxW > 0 && minW > 0 && maxW < minW) { int t = maxW; maxW = minW; minW = t; }
+        if (maxH > 0 && minH > 0 && maxH < minH) { int t = maxH; maxH = minH; minH = t; }
+        boolean land = ctx != null && ctx.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int pw = land ? (maxW > 0 ? maxW : minW) : (minW > 0 ? minW : maxW);
+        int ph = land ? (minH > 0 ? minH : maxH) : (maxH > 0 ? maxH : minH);
+        if (pw > 40) w = pw;
+        if (ph > 30) h = ph;
       }
-    } catch (Throwable ignored) {}
+    } catch (Throwable t) {
+      Log.w(TAG, "measureBounds failed, using defaults", t);
+    }
+    return boundsFixed(w, h, cfg);
+  }
+
+  /** Bounds for an exact size (also used by the in-app preview so it lays out like the real widget). */
+  static WidgetBounds boundsFixed(int widthDp, int heightDp, Config cfg) {
+    WidgetBounds b = new WidgetBounds();
+    b.widthDp = Math.max(60, widthDp);
+    b.heightDp = Math.max(40, heightDp);
     boolean userCompact = "compact".equalsIgnoreCase(cfg.size);
     boolean userLarge = "large".equalsIgnoreCase(cfg.size);
     b.tightHeight = b.heightDp < 100 || (userCompact && b.heightDp < 130);
@@ -365,34 +573,41 @@ final class WidgetRenderer {
     return b;
   }
 
-  static void applyBackgroundBitmap(Context ctx, RemoteViews views, int imgViewId, WidgetBounds bounds, Config cfg, Theme theme, String tag) {
-    int maxPixels = "subj".equals(tag) ? 48000 : 58000;
-    float aspect = Math.max(0.45f, Math.min(3.5f, (float) bounds.widthDp / Math.max(40, bounds.heightDp)));
-    int h = (int) Math.round(Math.sqrt(maxPixels / aspect));
-    int w = Math.max(120, Math.round(h * aspect));
-    w = clamp(w, 120, 320);
-    h = clamp(h, 76, 230);
+  /**
+   * Paints the card (gradient or photo, opacity, border, corner radius) into one bitmap that has exactly the
+   * widget's aspect ratio. One bitmap pixel is 1/k dp in both directions, so the corners are round (not
+   * oval) and have the radius the user picked, whatever the widget size. The XML root background is made
+   * transparent afterwards, otherwise its dark fill shows through translucent cards and corner gaps.
+   */
+  static void applyBackgroundBitmap(Context ctx, RemoteViews views, int imgViewId, int rootViewId, WidgetBounds bounds, Config cfg, Theme theme, String tag) {
+    int budget = "subj".equals(tag) ? 90000 : 110000;
+    float wd = Math.max(60f, bounds.widthDp);
+    float hd = Math.max(40f, bounds.heightDp);
+    float k = (float) Math.sqrt(budget / (wd * hd));
+    k = Math.max(0.5f, Math.min(2.0f, k));
+    int w = clamp(Math.round(wd * k), 60, 1400);
+    int h = clamp(Math.round(hd * k), 40, 1000);
 
     boolean useImageBg = "image".equalsIgnoreCase(cfg.bgMode) && !TextUtils.isEmpty(cfg.customBgData);
     String imgHash = useImageBg ? Integer.toHexString(cfg.customBgData.hashCode()) : "0";
-    String key = "bg:" + w + "x" + h + ":" + theme.bgStart + ":" + theme.bgEnd + ":" + theme.border
+    String key = "bg2:" + w + "x" + h + ":" + theme.bgStart + ":" + theme.bgEnd + ":" + theme.border
         + ":" + cfg.bgOpacity + ":" + cfg.cornerRadius + ":" + cfg.showBorder + ":" + imgHash + ":" + theme.light;
     Bitmap bmp = BITMAP_CACHE.get(key);
     if (bmp == null) {
-      bmp = renderBackgroundBitmap(w, h, cfg, theme, useImageBg);
+      bmp = renderBackgroundBitmap(w, h, k, cfg, theme, useImageBg);
       if (bmp != null) BITMAP_CACHE.put(key, bmp);
     }
     if (bmp != null) {
       views.setImageViewBitmap(imgViewId, bmp);
+      views.setInt(rootViewId, "setBackgroundColor", Color.TRANSPARENT);
     }
   }
 
-  private static Bitmap renderBackgroundBitmap(int w, int h, Config cfg, Theme theme, boolean useImageBg) {
+  private static Bitmap renderBackgroundBitmap(int w, int h, float k, Config cfg, Theme theme, boolean useImageBg) {
     try {
       Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
       Canvas canvas = new Canvas(out);
-      float minSide = Math.min(w, h);
-      float radiusPx = Math.min(minSide * 0.45f, (cfg.cornerRadius * (w / 280f)) + 2f);
+      float radiusPx = Math.min(Math.min(w, h) * 0.5f, cfg.cornerRadius * k);
       RectF rect = new RectF(0f, 0f, w, h);
       Path clip = new Path();
       clip.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW);
@@ -422,15 +637,19 @@ final class WidgetRenderer {
       canvas.restore();
 
       if (cfg.showBorder) {
+        float sw = Math.max(1f, k);
         Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(1.5f);
+        stroke.setStrokeWidth(sw);
         stroke.setColor(Color.argb(theme.light ? 150 : 185, Color.red(theme.border), Color.green(theme.border), Color.blue(theme.border)));
-        RectF bRect = new RectF(0.75f, 0.75f, w - 0.75f, h - 0.75f);
-        canvas.drawRoundRect(bRect, radiusPx, radiusPx, stroke);
+        float inset = sw / 2f;
+        RectF bRect = new RectF(inset, inset, w - inset, h - inset);
+        float br = Math.max(0f, radiusPx - inset);
+        canvas.drawRoundRect(bRect, br, br, stroke);
       }
       return out;
-    } catch (Throwable ignored) {
+    } catch (Throwable t) {
+      Log.w(TAG, "background bitmap failed", t);
       return null;
     }
   }
@@ -598,17 +817,18 @@ final class WidgetRenderer {
     }
   }
 
-  static void applyProgressBarBitmap(RemoteViews views, int imgViewId, int pct, Theme theme) {
-    applyProgressBarBitmap(views, imgViewId, pct, theme.progressTrack, theme.progressStart, theme.progressEnd);
+  /** The bar is drawn at the size it is shown (3 px per dp) so its ends stay round on any widget width. */
+  static void applyProgressBarBitmap(RemoteViews views, int imgViewId, int pct, Theme theme, int barWidthDp, int barHeightDp) {
+    applyProgressBarBitmap(views, imgViewId, pct, theme.progressTrack, theme.progressStart, theme.progressEnd, barWidthDp, barHeightDp);
   }
 
-  static void applyProgressBarBitmap(RemoteViews views, int imgViewId, int pct, int trackColor, int startColor, int endColor) {
+  static void applyProgressBarBitmap(RemoteViews views, int imgViewId, int pct, int trackColor, int startColor, int endColor, int barWidthDp, int barHeightDp) {
     int clamped = clamp(pct, 0, 100);
-    String key = "pb:" + clamped + ":" + trackColor + ":" + startColor + ":" + endColor;
+    final int w = clamp(barWidthDp * 3, 90, 1500);
+    final int h = clamp(barHeightDp * 3, 6, 30);
+    String key = "pb2:" + w + "x" + h + ":" + clamped + ":" + trackColor + ":" + startColor + ":" + endColor;
     Bitmap bmp = BITMAP_CACHE.get(key);
     if (bmp == null) {
-      final int w = 220;
-      final int h = 10;
       try {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
@@ -624,7 +844,9 @@ final class WidgetRenderer {
         }
         bmp = out;
         BITMAP_CACHE.put(key, bmp);
-      } catch (Throwable ignored) {}
+      } catch (Throwable t) {
+        Log.w(TAG, "progress bar bitmap failed", t);
+      }
     }
     if (bmp != null) {
       views.setImageViewBitmap(imgViewId, bmp);

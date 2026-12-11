@@ -19,6 +19,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONObject;
+
 import java.util.Collections;
 
 /**
@@ -162,6 +164,50 @@ public class QmNativePlugin extends Plugin {
 
         res.put("pinned", ok);
         call.resolve(res);
+    }
+
+    private static int intArg(PluginCall call, String name) {
+        Integer v = call.getInt(name, 0);
+        return v == null ? 0 : v;
+    }
+
+    /**
+     * Draws the real widget (same RemoteViews the launcher gets) into a PNG data URL so the Widget Studio
+     * preview is pixel-identical to the home screen. Resolves {ok, png, widthDp, heightDp, placedWidthDp?, error?}.
+     */
+    @PluginMethod
+    public void renderWidgetPreview(final PluginCall call) {
+        final String type = call.getString("type", "study");
+        final String payload = call.getString("payload", "");
+        final int widthDp = intArg(call, "widthDp");
+        final int heightDp = intArg(call, "heightDp");
+        bridge.executeOnMainThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSONObject r = WidgetPreview.render(getContext(), type, payload, widthDp, heightDp);
+                    call.resolve(new JSObject(r.toString()));
+                } catch (Throwable t) {
+                    call.reject("renderWidgetPreview failed: " + t.getMessage());
+                }
+            }
+        });
+    }
+
+    /** Loads every widget layout like the launcher does and reports which work, how many are placed and why one fails. */
+    @PluginMethod
+    public void inspectWidgets(final PluginCall call) {
+        bridge.executeOnMainThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSONObject r = WidgetPreview.inspect(getContext());
+                    call.resolve(new JSObject(r.toString()));
+                } catch (Throwable t) {
+                    call.reject("inspectWidgets failed: " + t.getMessage());
+                }
+            }
+        });
     }
 
     @PluginMethod

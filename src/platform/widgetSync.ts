@@ -6,8 +6,9 @@
  * spend time with payload deduplication.
  */
 
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { WidgetCustomizationConfig } from '../utils/widgetConfig';
+import { localDayKey } from '../utils/widgetLayoutModel';
 
 export interface ActiveSubjectWidgetData {
   id: string;
@@ -27,6 +28,10 @@ export interface ActiveSubjectWidgetData {
 export interface ExamWidgetData {
   title: string;
   date: string;
+  /** yyyy-MM-dd; lets the widget recount the days itself every time it redraws */
+  dateISO?: string;
+  /** e.g. "20 Dec 2026" */
+  dateLabel?: string;
   daysRemaining: number;
   targetPace?: string;
 }
@@ -57,6 +62,8 @@ export interface WidgetStats {
   subjects?: ActiveSubjectWidgetData[];
   widgetSubjectIds?: string[];
   examTarget?: ExamWidgetData;
+  /** local calendar day the numbers were written on (the widget zeroes "today" values on a later day) */
+  dayKey?: string;
 }
 
 export type WidgetType = 'study' | 'focus' | 'subject' | 'exam';
@@ -73,11 +80,43 @@ export interface WidgetIntentAction {
   subject?: string | null;
 }
 
+/** Result of drawing the real widget on the phone (same RemoteViews the launcher gets). */
+export interface NativeWidgetPreview {
+  ok: boolean;
+  /** data:image/png;base64,... drawn at 2x density */
+  png?: string;
+  widthDp?: number;
+  heightDp?: number;
+  /** size of the widget the user already placed on the home screen (when there is one) */
+  placedWidthDp?: number;
+  placedHeightDp?: number;
+  error?: string;
+}
+
+export interface NativeWidgetHealthType {
+  ok: boolean;
+  error?: string;
+  /** widgets of this type on the home screen */
+  placed: number;
+  widthDp?: number;
+  heightDp?: number;
+}
+
+export interface NativeWidgetHealth {
+  ok: boolean;
+  /** set when the check itself could not run */
+  error?: string;
+  sdk?: number;
+  types: Partial<Record<WidgetType, NativeWidgetHealthType>>;
+}
+
 interface QmNativePluginType {
   pinShortcut(options: { icon: string; label?: string }): Promise<{ supported: boolean; pinned: boolean }>;
   updateWidgetData(options: { data: string }): Promise<{ success: boolean }>;
   isPinWidgetSupported(): Promise<{ supported: boolean }>;
   requestPinWidget(options: { type: string }): Promise<{ pinned: boolean }>;
+  renderWidgetPreview(options: { type: string; payload: string; widthDp: number; heightDp: number }): Promise<NativeWidgetPreview>;
+  inspectWidgets(): Promise<NativeWidgetHealth>;
 }
 
 const QmNative = registerPlugin<QmNativePluginType>('QmNative');
@@ -139,20 +178,42 @@ export function requestPinWidget(widgetType: WidgetType): boolean {
   }
 }
 
+let lastStats: WidgetStats | null = null;
+const statsListeners = new Set<() => void>();
+
+/** Called whenever the app pushes new numbers to the widgets (the Studio redraws its preview on it). */
+export function subscribeWidgetStats(listener: () => void): () => void {
+  statsListeners.add(listener);
+  return () => { statsListeners.delete(listener); };
+}
+
+/** The newest numbers the app pushed to the widgets (the Studio draws its preview from the same data). */
+export function getLastWidgetStats(): WidgetStats | null {
+  return lastStats;
+}
+
+/** The exact JSON the Android side stores and draws from. */
+export function buildWidgetPayload(stats: WidgetStats, now: number = Date.now()): string {
+  return JSON.stringify({
+    ...stats,
+    dayKey: stats.dayKey || localDayKey(new Date(now)),
+    todayTopics: stats.todayQuestions,
+    targetTopics: stats.targetQuestions,
+    syllabusPercent: stats.masteryPercent,
+    updatedAt: now,
+  });
+}
+
 /** Sync latest stats to the Android Native AppWidgets */
 export function updateNativeWidgets(stats: WidgetStats): void {
   try {
-    const sig = JSON.stringify(stats);
+    lastStats = stats;
+    statsListeners.forEach(fn => { try { fn(); } catch { /* listener errors never block the sync */ } });
+    const sig = JSON.stringify({ ...stats, dayKey: stats.dayKey || localDayKey() });
     if (sig === lastSyncSignature) return;
     lastSyncSignature = sig;
 
-    const payload = JSON.stringify({
-      ...stats,
-      todayTopics: stats.todayQuestions,
-      targetTopics: stats.targetQuestions,
-      syllabusPercent: stats.masteryPercent,
-      updatedAt: Date.now(),
-    });
+    const payload = buildWidgetPayload(stats);
 
     const bridge = getBridge();
     if (bridge?.updateWidgetData) {
@@ -162,6 +223,51 @@ export function updateNativeWidgets(stats: WidgetStats): void {
     }
   } catch {
     // best-effort
+  }
+}
+
+/** True inside the Android app, where the real widget can be drawn for the Studio preview. */
+export function isNativeWidgetPreviewAvailable(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Asks the phone to draw the real widget (same code path as the home screen) so the Studio can show it
+ * pixel for pixel. widthDp/heightDp <= 0 means "the size of the widget placed on the home screen".
+ * Never throws: a failure comes back as { ok: false, error }.
+ */
+export async function renderNativeWidgetPreview(
+  type: WidgetType,
+  stats: WidgetStats,
+  size: { widthDp: number; heightDp: number } = { widthDp: 0, heightDp: 0 },
+): Promise<NativeWidgetPreview> {
+  if (!isNativeWidgetPreviewAvailable()) return { ok: false, error: 'Native preview is only available in the Android app.' };
+  try {
+    const res = await QmNative.renderWidgetPreview({
+      type,
+      payload: buildWidgetPayload(stats),
+      widthDp: Math.round(size.widthDp),
+      heightDp: Math.round(size.heightDp),
+    });
+    if (res && res.ok && typeof res.png === 'string' && res.png.startsWith('data:image/')) return res;
+    return { ok: false, error: res?.error || 'The phone returned no preview image.' };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Loads every widget layout on this phone and reports what works (null outside the Android app). */
+export async function inspectNativeWidgets(): Promise<NativeWidgetHealth | null> {
+  if (!isNativeWidgetPreviewAvailable()) return null;
+  try {
+    const res = await QmNative.inspectWidgets();
+    return res && typeof res === 'object' && res.types ? res : null;
+  } catch (e) {
+    return { ok: false, types: {}, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
