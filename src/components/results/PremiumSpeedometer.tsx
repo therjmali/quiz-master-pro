@@ -251,7 +251,7 @@ export default function PremiumSpeedometer({ percentage, precisePct, netScore, m
 
       {/* SVG Speedometer — click to replay */}
       <div
-        className="relative w-[290px] h-[230px] sm:w-[330px] sm:h-[260px] cursor-pointer group"
+        className="relative w-[290px] h-[238px] sm:w-[330px] sm:h-[268px] cursor-pointer group"
         onClick={handleClick}
         title="Click to replay animation"
       >
@@ -271,7 +271,8 @@ export default function PremiumSpeedometer({ percentage, precisePct, netScore, m
           </span>
         </div>
 
-        <svg viewBox="0 0 320 260" className="w-full h-full relative z-10">
+        {/* the 50 label sits above the dial at y = 2, so the view starts 10 units higher or its top half is cut off */}
+        <svg viewBox="0 -10 320 270" className="w-full h-full relative z-10">
           <defs>
             <linearGradient id={gradId} x1="0%" y1="100%" x2="100%" y2="0%">
               {gradStops.map(([offset, color]) => (

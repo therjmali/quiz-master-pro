@@ -84,3 +84,10 @@ from the ids / layouts / drawables / strings in `android-res`, add an empty `Mai
 stubs of the Capacitor classes it uses (`Plugin`, `PluginCall`, `PluginMethod`, `JSObject`, `CapacitorPlugin`). Avoid
 `\u` sequences in Java sources (Java processes them before parsing) and keep every API call safe for Android 7
 (minSdk 24) or guard it with `Build.VERSION.SDK_INT`.
+
+## Subject Mastery rows (v3.30)
+`name ........ score %` over `✅correct ❌wrong ⏭️skipped · attempted/total Qs · ⏱ time`. The % is the **Progress score** (net of negative
+marking), the same number Progress shows for that subject; the header is the weighted score of all rows (`NN% score`). Under 300 dp wide the
+"Qs" word and the time are left out. Payload fields: `correct`, `wrong`, `skipped`, `scoreNet`, `scoreMax` (older payloads without them
+still draw the old `solved/total Qs` line). A row tap opens **Progress filtered to that subject** (`open-subject` + the subject name).
+Code: `utils/subjectStats.ts`, `utils/widgetSubjectMeta.ts`, `SubjectWidgetProvider.subjectMeta` / `overallScorePct`.

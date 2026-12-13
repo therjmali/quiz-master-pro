@@ -33,15 +33,21 @@ export function activeSwitchFilters(f: SwitchFilters): number {
   return (f.query.trim() ? 1 : 0) + (f.subjects.length ? 1 : 0) + (f.preset !== 'all' ? 1 : 0);
 }
 
+/** The [from, to] window (ms, either side NaN = open) a date preset means, in local time. Shared by every date filter. */
+export function dateWindow(preset: DatePreset, fromDay: string, toDay: string, now: number = Date.now()): { from: number; to: number } {
+  const startToday = new Date(now); startToday.setHours(0, 0, 0, 0);
+  let from = NaN, to = NaN;
+  if (preset === 'today') from = startToday.getTime();
+  else if (preset === '7d') from = startToday.getTime() - 6 * DAY;
+  else if (preset === '30d') from = startToday.getTime() - 29 * DAY;
+  else if (preset === 'custom') { from = dayStart(fromDay); const t = dayStart(toDay); to = Number.isNaN(t) ? NaN : t + DAY - 1; }
+  return { from, to };
+}
+
 /** Pure: returns a NEW array; the history list is never changed or re-ordered in place. */
 export function filterSwitchList(list: readonly QuizResult[], f: SwitchFilters, now: number = Date.now()): QuizResult[] {
   const q = f.query.trim().toLowerCase();
-  const startToday = new Date(now); startToday.setHours(0, 0, 0, 0);
-  let from = NaN, to = NaN;
-  if (f.preset === 'today') from = startToday.getTime();
-  else if (f.preset === '7d') from = startToday.getTime() - 6 * DAY;
-  else if (f.preset === '30d') from = startToday.getTime() - 29 * DAY;
-  else if (f.preset === 'custom') { from = dayStart(f.from); const t = dayStart(f.to); to = Number.isNaN(t) ? NaN : t + DAY - 1; }
+  const { from, to } = dateWindow(f.preset, f.from, f.to, now);
 
   const out = list.filter(r => {
     if (q && !`${r.quizTitle || ''} ${subjectOf(r)}`.toLowerCase().includes(q)) return false;

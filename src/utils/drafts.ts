@@ -1,6 +1,8 @@
 /**
  * Quiz drafts: leaving a quiz keeps your progress.
- *  - at most 5 drafts (the oldest is dropped when a 6th arrives);
+ *  - at most 5 drafts you leave yourself (the oldest is dropped when a 6th arrives);
+ *  - a practice series (one Progress practice split into several quizzes) is kept apart: its parts do not count
+ *    towards those 5 and never push them out, so "split into 4" really leaves 4 drafts (up to MAX_SERIES_DRAFTS);
  *  - one draft per quiz (same questions = same draft, however often you leave and come back);
  *  - drafts sync between your devices (section `qmp_drafts_v1`), so a quiz left on the phone can be resumed
  *    on the tablet. The newest save wins when two devices changed the same draft.
@@ -13,6 +15,7 @@ import { getDeviceIdentity } from '../platform/cloud/device';
 
 export const DRAFTS_KEY = 'qmp_drafts_v1';
 export const MAX_DRAFTS = 5;
+export const MAX_SERIES_DRAFTS = 20;
 export const DRAFTS_EVENT = 'qm:drafts-changed';
 const DATA_APPLIED_EVENT = 'qm:cloud-data-applied';
 
@@ -31,6 +34,17 @@ export interface SessionBlob {
   targetFolderId?: string | null;
 }
 
+/** Set on the drafts of a practice series (a Progress practice split into equal quizzes). */
+export interface DraftSeries {
+  id: string;
+  /** 1-based */
+  part: number;
+  parts: number;
+  /** question range of this part inside the whole practice, 1-based inclusive ("Q 26-50") */
+  from: number;
+  to: number;
+}
+
 export interface Draft {
   id: string;
   title: string;
@@ -42,6 +56,7 @@ export interface Draft {
   deviceId: string;
   deviceName: string;
   session: SessionBlob;
+  series?: DraftSeries;
 }
 
 /** cyrb53 over the sorted question texts: the same quiz gives the same id even when the order is shuffled. */
@@ -82,11 +97,19 @@ function parseDraft(id: string, raw: unknown): Draft | null {
   } catch { return null; }
 }
 
-/** Newest first, at most MAX_DRAFTS. Extra / broken entries are removed from storage. */
+/** Keeps the newest MAX_DRAFTS of your own drafts and the newest MAX_SERIES_DRAFTS practice parts; returns the kept ids. */
+function trimmed(all: Draft[]): Draft[] {
+  const sorted = [...all].sort((a, b) => b.savedAt - a.savedAt);
+  const own = sorted.filter(d => !d.series).slice(0, MAX_DRAFTS);
+  const series = sorted.filter(d => d.series).slice(0, MAX_SERIES_DRAFTS);
+  return [...own, ...series].sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** Newest first. Your own drafts are capped at MAX_DRAFTS, practice parts at MAX_SERIES_DRAFTS. Extra / broken entries are removed from storage. */
 export function listDrafts(): Draft[] {
   const raw = readRaw();
-  const all = Object.entries(raw).map(([id, v]) => parseDraft(id, v)).filter((d): d is Draft => !!d).sort((a, b) => b.savedAt - a.savedAt);
-  const keep = all.slice(0, MAX_DRAFTS);
+  const all = Object.entries(raw).map(([id, v]) => parseDraft(id, v)).filter((d): d is Draft => !!d);
+  const keep = trimmed(all);
   if (keep.length !== Object.keys(raw).length) {
     const next: Record<string, string> = {};
     for (const d of keep) next[d.id] = raw[d.id] ?? JSON.stringify(d);
@@ -97,11 +120,22 @@ export function listDrafts(): Draft[] {
 
 export const getDraft = (id: string): Draft | undefined => listDrafts().find(d => d.id === id);
 
+/** Rewrites storage with the trimmed set of drafts found in `raw`. */
+function commit(raw: Record<string, string>): void {
+  const all = Object.entries(raw).map(([k, v]) => parseDraft(k, v)).filter((d): d is Draft => !!d);
+  const next: Record<string, string> = {};
+  for (const d of trimmed(all)) next[d.id] = raw[d.id] ?? JSON.stringify(d);
+  writeRaw(next);
+}
+
 /** Creates or replaces the draft of this quiz. Returns it, or null when there is nothing worth keeping. */
 export function upsertDraft(session: SessionBlob, now = Date.now()): Draft | null {
   if (!session?.quizData?.length) return null;
   const id = draftIdFor(session.quizData);
   const dev = (() => { try { return getDeviceIdentity(); } catch { return { id: '', name: 'This device' }; } })();
+  const raw = readRaw();
+  // a practice part stays a practice part however often it is saved
+  const series = parseDraft(id, raw[id])?.series;
   const draft: Draft = {
     id,
     title: session.settings?.quizTitle?.trim() || session.quizData[0]?.question?.slice(0, 48) || 'Untitled quiz',
@@ -113,14 +147,10 @@ export function upsertDraft(session: SessionBlob, now = Date.now()): Draft | nul
     deviceId: dev.id,
     deviceName: dev.name,
     session: { ...session, savedAt: now },
+    ...(series ? { series } : {}),
   };
-  const raw = readRaw();
   raw[id] = JSON.stringify(draft);
-  // keep only the newest MAX_DRAFTS
-  const ids = Object.keys(raw).map(k => ({ k, t: parseDraft(k, raw[k])?.savedAt ?? 0 })).sort((a, b) => b.t - a.t);
-  const next: Record<string, string> = {};
-  ids.slice(0, MAX_DRAFTS).forEach(x => { next[x.k] = raw[x.k]; });
-  writeRaw(next);
+  commit(raw);
   return draft;
 }
 
@@ -128,10 +158,25 @@ export function upsertDraft(session: SessionBlob, now = Date.now()): Draft | nul
 export function putDraft(d: Draft): void {
   const raw = readRaw();
   raw[d.id] = JSON.stringify(d);
-  const ids = Object.keys(raw).map(k => ({ k, t: parseDraft(k, raw[k])?.savedAt ?? 0 })).sort((a, b) => b.t - a.t);
-  const next: Record<string, string> = {};
-  ids.slice(0, MAX_DRAFTS).forEach(x => { next[x.k] = raw[x.k]; });
-  writeRaw(next);
+  commit(raw);
+}
+
+/**
+ * Saves a whole practice series at once. Part 1 gets the newest time stamp so the Drafts list reads Part 1, 2, 3 ...
+ * A part that already exists (same questions) is replaced - the caller tells the person first when it had progress.
+ */
+export function putSeriesDrafts(drafts: readonly Draft[], now = Date.now()): Draft[] {
+  const raw = readRaw();
+  const saved = drafts.map((d, i) => ({ ...d, savedAt: now - i }));
+  for (const d of saved) raw[d.id] = JSON.stringify(d);
+  commit(raw);
+  return saved;
+}
+
+/** Drafts of this id that already have answers (so replacing them would lose progress). */
+export function draftsWithProgress(ids: readonly string[]): Draft[] {
+  const want = new Set(ids);
+  return listDrafts().filter(d => want.has(d.id) && d.answered > 0);
 }
 
 export function removeDraft(id: string): void {

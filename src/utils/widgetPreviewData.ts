@@ -65,6 +65,12 @@ export function statsToPreviewData(
       totalQuestions: s.totalQuestions || 0,
       totalMinutes: Math.max(0, Math.round(s.totalMinutes || 0)),
       activeUnitName: s.activeUnitName || '',
+      // the breakdown the row shows (✅ ❌ ⏭️); stays undefined for payloads written by an older app version
+      correct: Number.isFinite(s.correct) ? Math.max(0, Math.round(s.correct as number)) : undefined,
+      wrong: Number.isFinite(s.wrong) ? Math.max(0, Math.round(s.wrong as number)) : undefined,
+      skipped: Number.isFinite(s.skipped) ? Math.max(0, Math.round(s.skipped as number)) : undefined,
+      scoreNet: Number.isFinite(s.scoreNet) ? (s.scoreNet as number) : undefined,
+      scoreMax: Number.isFinite(s.scoreMax) ? (s.scoreMax as number) : undefined,
     };
   });
 

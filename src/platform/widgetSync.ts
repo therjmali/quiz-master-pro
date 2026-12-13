@@ -23,6 +23,13 @@ export interface ActiveSubjectWidgetData {
   totalQuestions: number;
   totalMinutes?: number;
   activeUnitName?: string;
+  /** question breakdown shown on the widget row (✅ ❌ ⏭️); absent in payloads from older app versions */
+  correct?: number;
+  wrong?: number;
+  skipped?: number;
+  /** marks behind `percent`, so the header can show the weighted score of all rows */
+  scoreNet?: number;
+  scoreMax?: number;
 }
 
 export interface ExamWidgetData {

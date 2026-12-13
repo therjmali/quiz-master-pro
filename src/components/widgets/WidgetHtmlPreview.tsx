@@ -2,6 +2,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { argbToCss, type WidgetCustomizationConfig, type WidgetThemeMeta } from '../../utils/widgetConfig';
 import { boundsFixed, subjectRowsFor, SUBJECT_MAX_ROWS, type WidgetKind } from '../../utils/widgetLayoutModel';
 import { formatMinutesShort } from '../../utils/widgetConfig';
+import { subjectMetaLine } from '../../utils/widgetSubjectMeta';
+import { overallScorePct } from '../../utils/subjectStats';
 
 export interface PreviewSubject {
   id: string;
@@ -14,6 +16,11 @@ export interface PreviewSubject {
   totalQuestions: number;
   totalMinutes: number;
   activeUnitName?: string;
+  correct?: number;
+  wrong?: number;
+  skipped?: number;
+  scoreNet?: number;
+  scoreMax?: number;
 }
 
 export interface WidgetPreviewData {
@@ -266,8 +273,7 @@ export default function WidgetHtmlPreview({ kind, widthDp, heightDp, config, the
     const list = data.subjects;
     const rows = subjectRowsFor(b.heightDp, s);
     const shown = Math.min(list.length, rows, SUBJECT_MAX_ROWS);
-    const sum = list.reduce((acc, x) => acc + clamp(x.percent, 0, 100), 0);
-    const avg = list.length ? `${Math.trunc(sum / list.length)}% acc` : '—';
+    const avg = list.length ? `${overallScorePct(list)}% score` : '—';
     const headerRight = config.showTotalTime && data.totalMinutes > 0 ? `⏱ ${formatMinutesShort(data.totalMinutes)} · ${avg}` : avg;
     const circle = config.subjectLogoShape === 'circle';
     return (
@@ -283,11 +289,7 @@ export default function WidgetHtmlPreview({ kind, widthDp, heightDp, config, the
         <div style={{ flex: 1, minHeight: 0, marginTop: 4, overflow: 'hidden' }}>
           {list.length === 0 && <div style={{ marginTop: 8 }}><Txt size={11} color={theme.mutedText} bold={false}>Complete a quiz once to load your subjects</Txt></div>}
           {list.slice(0, shown).map(x => {
-            const meta = [
-              x.totalQuestions > 0 ? `${x.solvedQuestions}/${x.totalQuestions} Qs` : `${x.percent}%`,
-              config.showTotalTime && x.totalMinutes > 0 ? `⏱ ${formatMinutesShort(x.totalMinutes)}` : '',
-              x.activeUnitName || '',
-            ].filter(Boolean).join(' · ');
+            const meta = subjectMetaLine(x, { showTime: config.showTotalTime, widthDp: b.widthDp });
             return (
               <div key={x.id} data-testid="widget-subject-row" style={{ display: 'flex', alignItems: 'center', padding: '3px 0' }}>
                 <div style={{ width: 34, height: 34, flexShrink: 0, borderRadius: circle ? '50%' : 9, overflow: 'hidden', boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', background: rgba(x.color, 0.16), border: `1px solid ${rgba(x.color, 0.38)}`, fontSize: 16, lineHeight: 1 }}>

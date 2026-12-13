@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.30.0] - 2026-12-13
+
+Progress gets a real **filter centre**, **practice** moves under the net score and splits into draft quizzes, the **Subject Mastery widget** shows the same numbers as Progress and opens it filtered, and the **Library** shows (and edits) each quiz's subject and folder.
+
+### Added
+- **Progress filter centre (`ProgressFilterSheet`)**: one *Filters* button opens a premium sheet built like the *Jump to a quiz* popup. Filter by **subject** (several at once), **folder** (a folder includes its sub-folders, plus *No folder*), **date** (any / today / 7 / 30 days / range), **sort** (newest, oldest, top %, low %), **difficulty** and a search box. Every quiz that passes the filters is listed with its ✅ ❌ ⏭️ numbers and score; **tap a row (left or centre) to tick it**, **Select all** ticks everything shown, and the **arrow on the right opens that quiz's own dashboard**. The whole Progress screen - score gauge, breakdown, lists, reports, practice - is the **combined report of exactly those quizzes** (nothing ticked = every quiz that passes the filters). Removable chips under the title show what is on.
+- **Practice under the net score**: the *Lifetime Score* card now ends with a Practice card (❌ wrong and ⏭️ skipped of the current scope). It opens a sheet: pick ❌ / ⏭️, the **practice range** (Q 1-N), and **split into equal quizzes** (e.g. 100 questions into 4 quizzes of 25). All parts are saved to **Drafts** and Part 1 opens at once. Names carry the filter and the range, e.g. `OBG · Last 7 days · Low % first · Wrong+Skip (Q 1-25)`. A finished part is an ordinary quiz in History. The latest attempt of a question inside the scope decides (a mistake you fixed on a retake is not practised again); the old *Practice Mistakes* bank stays as a small *Mistake book* link.
+- **Drafts**: practice parts have their own cap (20) and never push out your own 5 drafts; the rail shows `🎯 Practice · Part 2/4 · Q 26-50` and the header counts them apart.
+- **Library cards show subject and folder** as two tappable chips (`＋ Subject` / `＋ Folder` when empty). Tapping one opens the **Edit window** on that field. The window now has **dropdowns of the subjects and folders that already exist** and `➕ New subject…` / `➕ New folder…` (with *Inside* for sub-folders) for custom ones. Choosing a folder files the quiz there (a quiz already filed elsewhere is **moved**, never copied or deleted); a new subject is remembered for the other pickers.
+- **Subject Mastery widget rows**: score %, `✅255 ❌92 ⏭️81 · 347/428 Qs · ⏱ 3h 57m`. Under 300 dp wide the *Qs* word and the time are dropped so the counts always fit. The header is the weighted score of all rows (`56% score`). **Tapping a row opens Progress already filtered to that subject** (main quizzes, every difficulty, nothing ticked), even when Progress is already open.
+
+### Changed
+- **The % on the Subject widget is now the Progress score** (net of negative marking, the big gauge), not accuracy. Before, the widget said 73 % for a subject whose Progress gauge said 54 %. Accuracy is no longer on the widget. Retry-practice attempts are left out of the widget like they are on Progress.
+- The widget row no longer shows the last quiz title (the counts replace it).
+- Progress no longer has the old inline *Filter everything* panel (single subject + *unit* = quiz title). An old single-subject filter is carried over once; the unit filter is replaced by ticking quizzes.
+- Starting a quiz (`startQuiz`) and a practice draft now share one preparation function (`utils/quizPrep.ts`), so a quiz opened from a draft behaves exactly like a fresh one. Resuming a saved quiz also clears the practice link of an earlier run.
+- The Progress / quiz gauge's **50 label was cut off at the top**; the dial now has 10 units of room above it.
+
+### Tests
+- New unit tests: `progressScope`, `practiceSeries` (pool, equal split, names, drafts caps), `quizFolders`, `subjectStats` (the owner's FON 428 / OBG 182 numbers reproduce 54 % and 60 %); `scripts/ui-qa-v330.mjs` (real Chrome: filter centre on phone and tablet, practice → 4 drafts → finish Part 1, widget tap, Library chips + Edit window, Studio preview). Repository contracts added for each feature; the shuffle contract now reads `utils/quizPrep.ts`.
+
+### Not tested
+- Android code (`SubjectWidgetProvider.java`) was only syntax-checked in the sandbox (no Android SDK); the CI Android job compiles it, but the row layout, the emoji rendering on a real launcher and the tap-to-Progress hand-off were not tried on a phone.
+
 ## [3.29.0] - 2026-12-11
 
 Widgets repaired and made exact: the Main widget no longer comes out as a blank white card, the Widget Studio scrolls again, and the preview now shows what the home screen shows (in the Android app it *is* the real widget, drawn by the phone).

@@ -46,7 +46,15 @@ export interface SubjectStats {
   solvedQuestions: number;
   totalQuestions: number;
   totalMinutes?: number;
+  /** correct / attempted */
   accuracy: number;
+  /** Progress-style score % (net of negative marking); what the widget shows as the big number */
+  scorePct?: number;
+  correct?: number;
+  wrong?: number;
+  skipped?: number;
+  scoreNet?: number;
+  scoreMax?: number;
   activeUnitName?: string;
 }
 
@@ -191,7 +199,8 @@ export default function WidgetManagerModal({
         icon: sub.icon,
         logoImage: sub.logoImage,
         color: sub.color,
-        percent: sub.accuracy,
+        percent: sub.scorePct ?? sub.accuracy,
+        correct: sub.correct, wrong: sub.wrong, skipped: sub.skipped, scoreNet: sub.scoreNet, scoreMax: sub.scoreMax,
         solvedQuestions: sub.solvedQuestions,
         totalQuestions: sub.totalQuestions,
         totalMinutes: sub.totalMinutes,

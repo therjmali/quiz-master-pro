@@ -170,6 +170,8 @@ import {
   useWidgetSubjectIds,
 } from './utils/widgetConfig';
 import type { SubjectStats } from './components/widgets/WidgetManagerModal';
+import { computeSubjectRows } from './utils/subjectStats';
+import { matchSubjectName, scopeForSubject, setProgressScope } from './utils/progressScope';
 
 // Navigation config
 import {
@@ -342,29 +344,14 @@ function AppScreens({
   }, []);
 
   const subjectStats = useMemo<SubjectStats[]>(() => {
-    const map = new Map<string, { correct: number; attempted: number; total: number; seconds: number; lastTitle: string; lastTs: number }>();
-    for (const r of history) {
-      const name = (r.subject || '').trim();
-      if (!name) continue;
-      const cur = map.get(name) || { correct: 0, attempted: 0, total: 0, seconds: 0, lastTitle: '', lastTs: 0 };
-      cur.correct += r.correct || 0;
-      cur.attempted += (r.correct || 0) + (r.wrong || 0);
-      cur.total += r.totalQuestions || 0;
-      cur.seconds += safeTimeTaken(r);
-      if (r.timestamp >= cur.lastTs) {
-        cur.lastTs = r.timestamp;
-        cur.lastTitle = r.quizTitle || '';
-      }
-      map.set(name, cur);
-    }
+    // same numbers the Progress screen shows for a subject filter (see utils/subjectStats.ts)
     const palette = ['#38BDF8', '#34D399', '#FB7185', '#FBBF24', '#A78BFA', '#F472B6'];
-    return [...map.entries()]
-      .sort((a, b) => b[1].total - a[1].total)
-      .slice(0, 8)
-      .map(([name, s], idx) => {
+    return computeSubjectRows(history, { timeOf: safeTimeTaken })
+      .map((s, idx) => {
+        const name = s.name;
         const words = name.split(/[\s/&_-]+/).filter(Boolean);
         const shortName = (words.length > 1 ? words.map(w => w[0]).join('') : name.slice(0, 4)).toUpperCase().slice(0, 5);
-        const accuracy = s.attempted > 0 ? Math.round((s.correct / s.attempted) * 100) : 0;
+        const accuracy = s.accuracy;
         const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
         const custom = subjectLogos[id] || subjectLogos[name];
         return {
@@ -378,6 +365,9 @@ function AppScreens({
           totalQuestions: s.total,
           totalMinutes: s.seconds > 0 ? Math.max(1, Math.round(s.seconds / 60)) : 0,
           accuracy,
+          scorePct: s.scorePct,
+          correct: s.correct, wrong: s.wrong, skipped: s.skipped,
+          scoreNet: s.net, scoreMax: s.max,
           activeUnitName: s.lastTitle || `${s.total} Qs practiced`,
         };
       });
@@ -419,7 +409,8 @@ function AppScreens({
             logoImage,
             iconShape: widgetConfig.subjectLogoShape,
             color: s.color,
-            percent: s.accuracy,
+            percent: s.scorePct ?? s.accuracy,
+            correct: s.correct, wrong: s.wrong, skipped: s.skipped, scoreNet: s.scoreNet, scoreMax: s.scoreMax,
             solvedQuestions: s.solvedQuestions,
             totalQuestions: s.totalQuestions,
             totalMinutes: s.totalMinutes,
@@ -640,13 +631,21 @@ function AppScreens({
 
   // Handle Android home-screen widget taps (Today's Practice Stats, Quick Quiz, Subject Mastery, Exam Countdown)
   useEffect(() => {
-    return subscribeWidgetActions(({ action }) => {
+    return subscribeWidgetActions(({ action, subject }) => {
       if (action === 'open-stats-today' || action === 'open-stats') openStatsSection('daily-today');
       else if (action === 'quick-quiz') navigateTo('practice-dashboard');
-      else if (action === 'open-subject') navigateTo('setup');
+      else if (action === 'open-subject') {
+        // A Subject Mastery row opens Progress already filtered to that subject (main quizzes, all difficulties, nothing hand-picked),
+        // i.e. the same numbers the row showed. The widget sends the subject name it was drawn with.
+        const name = matchSubjectName(subject, historyRef.current) ?? (subject || '').trim();
+        setProgressScope(scopeForSubject(name));
+        try { localStorage.setItem('qmp_pref_profile_session', JSON.stringify('main')); localStorage.setItem('qmp_pref_profile_diff', JSON.stringify('all')); } catch { /* storage unavailable */ }
+        window.dispatchEvent(new Event('qmp-progress-reset-extras'));
+        navigateTo('profile');
+      }
       else if (action === 'open-exam') navigateTo('dashboard');
     });
-  }, [navigateTo, openStatsSection]);
+  }, [navigateTo, openStatsSection, historyRef]);
 
   /** Load full quiz detail and navigate to results */
   const viewResultWithDetail = useCallback(async (summary: QuizResult, origin?: Screen) => {
@@ -1059,6 +1058,7 @@ function AppScreens({
                     navigateTo('settings');
                     screenMetaRef.current = { ...screenMetaRef.current, settingsView: 'trash' };
                   }}
+                  onLibraryChanged={() => { markDirty(); onCloudDirty('library', 'immediate'); }}
                   onEditQuiz={(id, title, subject, notes, timestamp) => {
                     // An edit is an immutable UPDATE of the one record (by id), never remove + add again: see utils/historyEdit.ts
                     const edit = applyHistoryEdit(historyRef.current, id, { quizTitle: title, subject, notes, timestamp });
@@ -1263,6 +1263,8 @@ function AppScreens({
               onOpenReportPreview={handleOpenReportPreview}
               onOpenDailyLog={() => openStatsSection('daily-today')}
               onOpenSettings={openSettings}
+              quizSettings={settings}
+              onStartPracticeDraft={id => { if (quiz.resumeFromDraft(id)) setScreen('quiz'); }}
             />
           </ErrorBoundary>
         )}

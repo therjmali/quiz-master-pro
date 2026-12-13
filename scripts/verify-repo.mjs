@@ -351,7 +351,7 @@ if (exists('.github/workflows/ci.yml')) {
   check('questions: all 15 kinds exist and each one has a guide example (so the guide cannot drift from the parser)', kindIds.length === 15 && kindIds.every(k => new RegExp(`^  ${k}: \\{\\n    title:`, 'm').test(qGuide)), 'a question kind has no example in src/question/guide.ts');
   check('questions: the importer reports every bad block with its number and line, never silently skips', qParse.includes("issues.push({ label, line: i + 1, reason: out.reason") && qParse.includes('needsImages') && read('src/utils/quizParser.ts').includes("parseQuestions as parseMcqText"), 'the importer lost its error reporting');
   check('questions: scoring goes through the engine (part marks are opt-in) and keeps the old rule for classic quizzes', read('src/utils/scoring.ts').includes('questionMarks(q, userAnswers[i]') && /partial = false/.test(qAns) && !/correctAnswer\)?\s*\?\s*correct\+\+/.test(read('src/utils/scoring.ts')), 'scoring bypasses the question engine');
-  check('questions: fixed-order kinds are never shuffled and answers are normalised when a quiz starts', read('src/hooks/useQuizSession.ts').includes('canShuffleOptions(q)') && read('src/hooks/useQuizSession.ts').includes('normalizeQuestion(raw)') && qKinds.includes('FIXED_ORDER_KINDS'), 'option shuffling can break A&R / statements / match / sequence');
+  check('questions: fixed-order kinds are never shuffled and answers are normalised when a quiz starts', read('src/utils/quizPrep.ts').includes('canShuffleOptions(q)') && read('src/utils/quizPrep.ts').includes('normalizeQuestion(raw)') && read('src/hooks/useQuizSession.ts').includes('prepareQuiz(questions, s)') && qKinds.includes('FIXED_ORDER_KINDS'), 'option shuffling can break A&R / statements / match / sequence');
   check('questions: the quiz and review draw kinds through QuestionBody and keep the classic layout for classic questions', read('src/components/quiz/QuizScreen.tsx').includes('needsQuestionBody(q) ? <QuestionBody') && read('src/components/results/ReviewCard.tsx').includes('needsQuestionBody(q)') && read('src/components/quiz/QuizScreen.tsx').includes("role={isMulti ? 'group' : 'radiogroup'}"), 'question layouts are not wired');
   check('questions: the full-screen picture viewer is built on the shared Overlay', read('src/components/ImageViewer.tsx').includes("from './ui/Overlay'") && read('src/components/QuestionImage.tsx').includes('ImageViewer'), 'the picture viewer bypasses Overlay');
   check('questions: docs/QUESTION_TYPES.md exists and the part-marks switch is in the scoring panel', exists('docs/QUESTION_TYPES.md') && read('src/components/setup/SettingsPanel.tsx').includes('partial-marking-row'), 'question-type docs or the part-marks switch are missing');
@@ -394,6 +394,36 @@ if (exists('.github/workflows/ci.yml')) {
   check('v3.29 widgets: exam = nearest exam from today (finished ones skipped), days recounted by the phone from dateISO, the day key is the local day', app.includes('pickNextExam(getExamDates())') && app.includes('dateISO: nextExam.date') && renderer.includes('static int examDaysLeft(String iso)') && read('src/utils/widgetLayoutModel.ts').includes('getFullYear()') && !/toISOString\(\)\.split\('T'\)\[0\]/.test(modal), 'exam/day');
   check('v3.29 widgets: stored settings are validated (normalizeWidgetConfig) on load and on every update', read('src/utils/widgetConfig.ts').includes('export function normalizeWidgetConfig') && read('src/utils/widgetConfig.ts').includes('normalizeWidgetConfig({ ...prev, ...patch })'), 'config');
   check('v3.29 widgets: tests, docs and changelog are in place', exists('tests/widgetNative.test.ts') && exists('scripts/ui-qa-v329.mjs') && exists('docs/WIDGETS.md') && read('package.json').includes('"test:ui:v329"') && read('CHANGELOG.md').includes('## [3.29.0]'), 'tests/docs');
+}
+
+// ---------------------------------------------------------------- v3.30 progress filter centre, practice series, widget rows, library edit
+{
+  const prog = read('src/components/profile/ProgressScreen.tsx');
+  const sheet = read('src/components/profile/ProgressFilterSheet.tsx');
+  const pract = read('src/components/profile/PracticeSetupSheet.tsx');
+  const scope = read('src/utils/progressScope.ts');
+  const drafts = read('src/utils/drafts.ts');
+  const series = read('src/utils/practiceSeries.ts');
+  const java = read('android-res/java/SubjectWidgetProvider.java');
+  const lib = read('src/components/library/LibraryScreen.tsx');
+  check('v3.30 progress: the whole screen is built from ONE scope (filters + hand-picked quizzes) held in progressScope.ts; the old single subject / unit state is gone',
+    prog.includes('resolveScope(sessionFiltered, scope, facts)') && prog.includes('const masterFiltered = resolved.scoped') && prog.includes('useProgressScope()') && !prog.includes('profileSubjectFilter') && !prog.includes('profileUnitFilter') && !prog.includes('showFilterBar'), 'ProgressScreen scope');
+  check('v3.30 progress: the filter centre is built on the shared Overlay, ticks a quiz on row tap and opens its dashboard from the arrow at the right',
+    sheet.includes("from '../ui/Overlay'") && sheet.includes('data-testid="pf-row-toggle"') && sheet.includes('data-testid="pf-row-open"') && sheet.includes('onOpenQuiz(r)') && sheet.includes('pf-select-all') && !sheet.includes('createPortal'), 'filter sheet');
+  check('v3.30 progress: filters cover subject, folder, date, sort and difficulty; ticks that a filter hides are dropped',
+    ['pf-subject-', 'pf-folder-', 'pf-date-', 'pf-sort-', 'pf-diff-'].every(t => sheet.includes(t)) && sheet.includes('const keep = new Set(filterScope(history, next, facts).map(keyOfResult))'), 'filter rows');
+  check('v3.30 progress: nothing ticked = every filtered quiz; stale ticks fall back to all (never an empty screen)', scope.includes('scoped.length ? { candidates, scoped, tickedCount: scoped.length } : { candidates, scoped: candidates, tickedCount: 0 }'), 'resolveScope');
+  check('v3.30 practice: lives under the net score of the lifetime card, counts wrong + skipped of the scope, and uses the sheet; the mistake book stays as a small link',
+    prog.includes('data-testid="progress-practice"') && prog.indexOf('data-testid="progress-practice"') > prog.indexOf('Net Score</span>') && prog.includes('<PracticeSetupSheet') && prog.includes('data-testid="progress-mistake-book"') && !prog.includes('Practice Mistakes ('), 'practice card');
+  check('v3.30 practice: equal split, names with the filter and the Q range, latest attempt decides, every part is a normal draft',
+    series.includes('export function splitEqual') && series.includes("(Q ${from}-${to})") && series.includes('win === it') && series.includes('series: { id, part: p.part, parts: p.parts, from: p.from, to: p.to }') && pract.includes('createSeriesDrafts(series)') && pract.includes('onStart(saved[0].id)'), 'practice series');
+  check('v3.30 drafts: practice parts have their own cap and never push out the drafts you left yourself; a resumed quiz clears an old practice link',
+    drafts.includes('MAX_SERIES_DRAFTS') && drafts.includes('sorted.filter(d => !d.series).slice(0, MAX_DRAFTS)') && drafts.includes('...(series ? { series } : {})') && read('src/hooks/useQuizSession.ts').includes('practiceMetaRef.current = null; // a resumed quiz'), 'drafts series');
+  check('v3.30 widgets: a Subject Mastery row shows the Progress score %, ✅ ❌ ⏭️ and attempted/total; the header is the weighted score; a tap opens Progress filtered to that subject',
+    java.includes('static String subjectMeta(') && java.includes('"% score"') && !java.includes('% acc') && read('src/utils/subjectStats.ts').includes("filterBySession(history as QuizResult[], 'main')") && read('src/App.tsx').includes('setProgressScope(scopeForSubject(name))') && read('src/App.tsx').includes("navigateTo('profile');") && read('src/App.tsx').includes('computeSubjectRows(history'), 'subject widget');
+  check('v3.30 library: every card shows subject and folder as tappable chips; the Edit window offers existing subjects / folders and "new" ones; a folder change moves the one filed copy',
+    lib.includes('<SubjectFolderChips') && lib.includes('<EditQuizDialog') && read('src/components/library/EditQuizDialog.tsx').includes('➕ New subject…') && read('src/components/library/EditQuizDialog.tsx').includes('➕ New folder…') && lib.includes('fileQuizInFolder(tree, target, folderId, questions)') && read('src/utils/quizFolders.ts').includes('moveNode(root, links[0].file.id, folderId)'), 'library edit');
+  check('v3.30: tests, docs and changelog are in place', exists('tests/progressScope.test.ts') && exists('tests/practiceSeries.test.ts') && exists('tests/quizFolders.test.ts') && exists('tests/subjectStats.test.ts') && exists('scripts/ui-qa-v330.mjs') && read('package.json').includes('test:ui:v330') && read('CHANGELOG.md').includes('## [3.30.0]'), 'v3.30 tests / changelog');
 }
 
 // ---------------------------------------------------------------- .gitignore hygiene

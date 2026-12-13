@@ -104,6 +104,53 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
     return rows;
   }
 
+  /**
+   * Weighted score of every row (sum of net marks / sum of max marks), like the Progress gauge; rows from an older app
+   * version carry no marks, then it is the plain average of their percents. Mirrors overallScorePct in utils/subjectStats.ts.
+   */
+  static int overallScorePct(List<JSONObject> list) {
+    if (list.isEmpty()) return 0;
+    int sumPct = 0;
+    double net = 0, max = 0;
+    boolean marks = true;
+    for (JSONObject s : list) {
+      sumPct += Math.max(0, Math.min(100, s.optInt("percent", 0)));
+      if (s.has("scoreNet") && s.has("scoreMax")) { net += s.optDouble("scoreNet", 0); max += s.optDouble("scoreMax", 0); }
+      else marks = false;
+    }
+    if (marks && max > 0) return (int) Math.max(0, Math.min(100, (net / max) * 100));
+    return sumPct / list.size();
+  }
+
+  /**
+   * Second line of a row: "✅255 ❌92 ⏭️81 · 347/428 Qs · ⏱ 3h 57m". Under 300 dp wide the "Qs" word and the time are left
+   * out so the counts always fit. Mirrors subjectMetaLine in utils/widgetSubjectMeta.ts (the Studio preview uses that one).
+   */
+  static String subjectMeta(JSONObject s, boolean showTime, int widthDp) {
+    boolean wide = widthDp >= 300;
+    boolean breakdown = s.has("correct") && s.has("wrong") && s.has("skipped");
+    int pct = Math.max(0, Math.min(100, s.optInt("percent", 0)));
+    int solved = s.optInt("solvedQuestions", s.optInt("completedTopics", 0));
+    int total = s.optInt("totalQuestions", s.optInt("totalTopics", 0));
+    int mins = Math.max(0, s.optInt("totalMinutes", 0));
+    StringBuilder meta = new StringBuilder();
+    if (breakdown) {
+      meta.append("✅").append(s.optInt("correct", 0)).append(" ❌").append(s.optInt("wrong", 0)).append(" ⏭️").append(s.optInt("skipped", 0));
+    }
+    if (total > 0) {
+      if (meta.length() > 0) meta.append(" · ");
+      meta.append(solved).append("/").append(total);
+      if (wide) meta.append(" Qs");
+    } else if (!breakdown) {
+      meta.append(pct).append("%");
+    }
+    if (wide && showTime && mins > 0) {
+      if (meta.length() > 0) meta.append(" · ");
+      meta.append("⏱ ").append(WidgetRenderer.formatDurationShort(mins));
+    }
+    return meta.toString();
+  }
+
   private static PendingIntent openIntent(Context context, int requestCode, String subjectName) {
     Intent intent = new Intent(context, MainActivity.class);
     intent.putExtra("rj_action", "open-subject");
@@ -130,10 +177,8 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
     views.setViewPadding(R.id.rj_subj_content, padH, padV, padH, padV);
 
     views.setTextColor(R.id.rj_subj_title, theme.mutedText);
-    int sum = 0;
     int totalSpendAll = root != null ? Math.max(0, root.optInt("totalMinutes", 0)) : 0;
-    for (JSONObject s : list) sum += Math.max(0, Math.min(100, s.optInt("percent", 0)));
-    String avgStr = list.isEmpty() ? "—" : ((sum / list.size()) + "% acc");
+    String avgStr = list.isEmpty() ? "—" : (overallScorePct(list) + "% score");
     String headerRight = (cfg.showTotalTime && totalSpendAll > 0)
         ? ("⏱ " + WidgetRenderer.formatDurationShort(totalSpendAll) + " · " + avgStr)
         : avgStr;
@@ -152,9 +197,6 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
       if (i < shown) {
         JSONObject s = list.get(i);
         int pct = Math.max(0, Math.min(100, s.optInt("percent", 0)));
-        int solved = s.optInt("solvedQuestions", s.optInt("completedTopics", 0));
-        int total = s.optInt("totalQuestions", s.optInt("totalTopics", 0));
-        int subjMins = Math.max(0, s.optInt("totalMinutes", 0));
         String icon = s.optString("icon", "");
         String shortName = s.optString("shortName", "QUIZ");
         String rawName = s.optString("name", "Subject");
@@ -163,15 +205,7 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
         boolean rowCircle = circleLogo || "circle".equalsIgnoreCase(s.optString("iconShape", ""));
         int subjColor = WidgetRenderer.parseSubjectColor(s.optString("color", "#38BDF8"), theme.light);
 
-        String unit = s.optString("activeUnitName", "");
-        StringBuilder meta = new StringBuilder();
-        meta.append(total > 0 ? (solved + "/" + total + " Qs") : (pct + "%"));
-        if (cfg.showTotalTime && subjMins > 0) {
-          meta.append(" · ⏱ ").append(WidgetRenderer.formatDurationShort(subjMins));
-        }
-        if (!unit.isEmpty()) {
-          meta.append(" · ").append(unit);
-        }
+        String meta = subjectMeta(s, cfg.showTotalTime, bounds.widthDp);
 
         views.setViewVisibility(ROW[i], View.VISIBLE);
         WidgetRenderer.applySubjectLogo(views, LOGO[i], logoImg, icon, shortName, cleanName, subjColor, rowCircle, theme);
@@ -179,7 +213,7 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
         views.setTextColor(NAME[i], theme.titleText);
         views.setTextViewText(PCT[i], pct + "%");
         views.setTextColor(PCT[i], theme.goalStat);
-        views.setTextViewText(META[i], meta.toString());
+        views.setTextViewText(META[i], meta);
         views.setTextColor(META[i], theme.mutedText);
 
         WidgetRenderer.setSp(views, NAME[i], Math.max(10.5f, 12f * sScale));

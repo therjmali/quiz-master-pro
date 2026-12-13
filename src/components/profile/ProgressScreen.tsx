@@ -1,6 +1,14 @@
-import { useState, useMemo, useCallback } from 'react';
-import { Trophy, Target, Clock, Zap, Flame, BarChart2, Loader2, Filter, ChevronDown, Calculator, Cloud, CloudOff, Crosshair, Settings } from 'lucide-react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
+import { Trophy, Target, Clock, Zap, Flame, BarChart2, Loader2, Filter, Calculator, Cloud, CloudOff, Crosshair, Settings, X, ChevronRight, ListChecks } from 'lucide-react';
 import { usePersistedState } from '../../hooks/usePersistedState';
+import { loadFileTree, ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
+import { buildFolderIndex, buildFolderMembership } from '../../utils/quizFolders';
+import {
+  DEFAULT_SCOPE, activeFilterCount, dateLabel, folderFacts, isScopeActive, practiceScopeWords, resolveScope, scopeParts, SCOPE_SORTS, useProgressScope, NO_FOLDER, type ProgressScope,
+} from '../../utils/progressScope';
+import { buildPracticePool } from '../../utils/practiceSeries';
+import ProgressFilterSheet from './ProgressFilterSheet';
+import PracticeSetupSheet from './PracticeSetupSheet';
 import { useAccount } from '../../platform/cloud/useAccount';
 import { useCloudAuth } from '../../platform/cloud/authStore';
 import { useSyncState } from '../../platform/cloud/syncEngine';
@@ -9,7 +17,7 @@ import { QuestionBreakdownStrip, DifficultyDistributionBar } from '../results/Sc
 import LifetimeNegMarkingPanel from './LifetimeNegMarkingPanel';
 import { applyNegativeMarkingToAll, removeNegativeMarkingFromAll, applyNegativeMarkingToFiltered, removeNegativeMarkingFromFiltered, getQuizKey } from '../../utils/negativeMarkingStore';
 import { toast } from 'sonner';
-import { QuizQuestion, QuizResult, RationalePrefs, AIMode, ReportOrder } from '../../types/quiz';
+import { QuizQuestion, QuizResult, QuizSettings, RationalePrefs, AIMode, ReportOrder } from '../../types/quiz';
 import { formatTime, calculateStreak } from '../../utils/scoring';
 import { computeRank } from '../../utils/rank';
 import { useProfileStore } from '../../hooks/useProfileStore';
@@ -43,6 +51,10 @@ interface Props {
   onOpenDailyLog?: () => void;
   /** Opens Settings (optionally at one section, e.g. "updates", "backup", "cloud"). */
   onOpenSettings: (section?: string) => void;
+  /** The quiz settings new quizzes use (a practice series is made with them). */
+  quizSettings: QuizSettings;
+  /** A practice series was saved to Drafts: open this draft (part 1) as the running quiz. */
+  onStartPracticeDraft: (draftId: string) => void;
 }
 
 /** Compute question-level stats respecting difficulty filter */
@@ -134,7 +146,7 @@ export default function ProgressScreen({
   history, setHistory, rationaleCache, getAiRationale, onDeleteHistory,
   onPracticeMistakes, onViewResult, isSyncing, rationalePrefs,
   onRationalePrefsChange, reportHelper, onReportHelperChange,
-  onOpenReportPreview, onOpenDailyLog, onOpenSettings,
+  onOpenReportPreview, onOpenDailyLog, onOpenSettings, quizSettings, onStartPracticeDraft,
 }: Props) {
   const account = useAccount();
   const cloudAuth = useCloudAuth();
@@ -144,57 +156,49 @@ export default function ProgressScreen({
   const [profileReportOrder, setProfileReportOrder] = usePersistedState<ReportOrder>('profile_report_order', 'attempt');
   const { profile } = useProfileStore();
 
-  // Lifted filter state - persisted so they survive reload
-  const [profileSubjectFilter, setProfileSubjectFilter] = usePersistedState('profile_subject', 'all');
-  const [profileUnitFilter, setProfileUnitFilter] = usePersistedState<string | null>('profile_unit', null);
+  // The scope (filters + ticked quizzes) lives in one tiny store so a widget tap can set it before this screen is on screen.
+  const [scope, setScope] = useProgressScope();
   const [profileDiffFilter, setProfileDiffFilter] = usePersistedState<DiffFilter>('profile_diff', 'all');
   const [sessionMode, setSessionMode] = usePersistedState<SessionMode>('profile_session', 'main');
-  const [showFilterBar, setShowFilterBar] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [showPractice, setShowPractice] = useState(false);
+  // a widget tap asks for a clean view of one subject: main quizzes, every difficulty
+  useEffect(() => {
+    const reset = () => { setSessionMode('main'); setProfileDiffFilter('all'); };
+    window.addEventListener('qmp-progress-reset-extras', reset);
+    return () => window.removeEventListener('qmp-progress-reset-extras', reset);
+  }, [setSessionMode, setProfileDiffFilter]);
 
   const authName = cloudAuth.user?.name || account.name || 'Student';
   const displayName = profile.displayName || authName;
-  const setSubject = useCallback((v: string) => { setProfileSubjectFilter(v); setProfileUnitFilter(null); }, [setProfileSubjectFilter, setProfileUnitFilter]);
 
-  // Compute filtered data - session -> subject -> unit
+  // session -> filters + ticks. Folder facts come from the Organizer tree (refreshed when the Organizer changes).
   const sessionFiltered = useMemo(() => filterBySession(history, sessionMode), [history, sessionMode]);
-  const subjectFiltered = useMemo(() => {
-    if (profileSubjectFilter === 'all') return sessionFiltered;
-    return sessionFiltered.filter(r => r.subject === profileSubjectFilter);
-  }, [sessionFiltered, profileSubjectFilter]);
-  const masterFiltered = useMemo(() => {
-    if (!profileUnitFilter) return subjectFiltered;
-    return subjectFiltered.filter(r => r.quizTitle === profileUnitFilter);
-  }, [subjectFiltered, profileUnitFilter]);
+  const [orgTick, setOrgTick] = useState(0);
+  useEffect(() => {
+    const on = () => setOrgTick(t => t + 1);
+    window.addEventListener(ORGANIZER_CHANGED_EVENT, on);
+    return () => window.removeEventListener(ORGANIZER_CHANGED_EVENT, on);
+  }, []);
+  const tree = useMemo(() => { void orgTick; try { return loadFileTree(); } catch { return null; } }, [orgTick, history]);
+  const membership = useMemo(() => (tree ? buildFolderMembership(tree, sessionFiltered) : []), [tree, sessionFiltered]);
+  const folderIndex = useMemo(() => (tree ? buildFolderIndex(tree, sessionFiltered) : new Map()), [tree, sessionFiltered]);
+  const facts = useMemo(() => folderFacts(membership), [membership]);
+  const folderNames = useMemo(() => new Map(membership.map(f => [f.id, f.name] as const)), [membership]);
+  const resolved = useMemo(() => resolveScope(sessionFiltered, scope, facts), [sessionFiltered, scope, facts]);
+  const masterFiltered = resolved.scoped;
 
   // Attempts of the current scope with their questions loaded from this device (never mutated).
-  const { results: master, missing: missingDetails } = useHydratedResults(masterFiltered);
+  const { results: master, missing: missingDetails, loading: loadingDetails } = useHydratedResults(masterFiltered);
 
   const [showNegPanel, setShowNegPanel] = useState(false);
   const filteredQuizIds = useMemo(() => masterFiltered.map(r => getQuizKey(r)), [masterFiltered]);
-  const isSubjectFiltered = profileSubjectFilter !== 'all';
+  /** true when the scope leaves some quizzes out (a filter or hand-picked quizzes) */
+  const isNarrowed = masterFiltered.length < sessionFiltered.length;
 
-  const hasActiveFilter = sessionMode !== 'main' || profileSubjectFilter !== 'all' || profileUnitFilter !== null || profileDiffFilter !== 'all';
-  const masterFilterCount = (sessionMode !== 'main' ? 1 : 0) + (profileSubjectFilter !== 'all' ? 1 : 0) + (profileUnitFilter ? 1 : 0) + (profileDiffFilter !== 'all' ? 1 : 0);
-
-  const subjects = useMemo(() => {
-    const map = new Map<string, { count: number; totalPct: number }>();
-    history.forEach(r => {
-      if (r.subject) {
-        const prev = map.get(r.subject) || { count: 0, totalPct: 0 };
-        prev.count++;
-        prev.totalPct += r.percentage;
-        map.set(r.subject, prev);
-      }
-    });
-    return Array.from(map.entries())
-      .map(([name, { count, totalPct }]) => ({ name, count, avg: Math.round(totalPct / count) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [history]);
-
-  const units = useMemo(() => {
-    const set = new Set(subjectFiltered.map(r => r.quizTitle).filter(Boolean));
-    return Array.from(set) as string[];
-  }, [subjectFiltered]);
+  const scopeOn = isScopeActive(scope);
+  const hasActiveFilter = scopeOn || sessionMode !== 'main' || profileDiffFilter !== 'all';
+  const masterFilterCount = activeFilterCount(scope) + (resolved.tickedCount > 0 ? 1 : 0) + (sessionMode !== 'main' ? 1 : 0) + (profileDiffFilter !== 'all' ? 1 : 0) + (scope.sort !== 'new' ? 1 : 0);
 
   const stats = useMemo(() => computeFilteredStats(master, profileDiffFilter), [master, profileDiffFilter]);
   // Streak counts ALL quiz attempts - any daily attempt keeps the streak alive
@@ -204,12 +208,12 @@ export default function ProgressScreen({
   const filterLabel = useMemo(() => {
     const parts: string[] = [];
     if (sessionMode !== 'main') parts.push(getSessionLabel(sessionMode));
-    if (profileSubjectFilter !== 'all') parts.push(profileSubjectFilter);
-    if (profileUnitFilter) parts.push(profileUnitFilter.length > 25 ? profileUnitFilter.slice(0, 25) + '…' : profileUnitFilter);
+    parts.push(...scopeParts(scope, folderNames));
+    if (resolved.tickedCount > 0) parts.push(`${resolved.tickedCount} picked`);
     if (profileDiffFilter !== 'all') parts.push(`${profileDiffFilter === 'easy' ? '🟢' : profileDiffFilter === 'medium' ? '🟡' : '🔴'} ${profileDiffFilter}`);
     if (parts.length === 0) return '';
     return `${parts.join(' · ')} (${masterFiltered.length} results)`;
-  }, [sessionMode, profileSubjectFilter, profileUnitFilter, profileDiffFilter, masterFiltered.length]);
+  }, [sessionMode, scope, folderNames, resolved.tickedCount, profileDiffFilter, masterFiltered.length]);
 
   const handlePracticeMistakes = () => {
     const activeMistakes = getActiveMistakes();
@@ -220,16 +224,15 @@ export default function ProgressScreen({
 
   const clearAllFilters = () => {
     setSessionMode('main');
-    setProfileSubjectFilter('all');
-    setProfileUnitFilter(null);
+    setScope(DEFAULT_SCOPE);
     setProfileDiffFilter('all');
   };
 
   // ── One master list for everything below: pills, report tiles, breakdown strip and question lists ──
   // `master` = the attempts in the current dashboard scope (session -> subject -> unit), with their questions
   // loaded from this device. It is never changed; the status filter only decides what is shown.
-  const scope = useMemo(() => summarizeResults(master, profileDiffFilter), [master, profileDiffFilter]);
-  const scopeCounts = useMemo(() => toCounts(scope), [scope]);
+  const summary = useMemo(() => summarizeResults(master, profileDiffFilter), [master, profileDiffFilter]);
+  const scopeCounts = useMemo(() => toCounts(summary), [summary]);
   const attemptItems = useMemo(() => flattenAttempts(master, profileDiffFilter), [master, profileDiffFilter]);
   // Bookmarks are per question text, so 🔖 lists each bookmarked question once (its latest attempt in scope).
   const { bookmarkedSet, toggleBookmark } = useQuestionBookmarks();
@@ -250,6 +253,10 @@ export default function ProgressScreen({
   }, [displayedItems, selected]);
   // the number in the heading: the static pill number for one status, the live size otherwise
   const listTotal = selected.length === 0 ? barCounts.all : selected.length === 1 && selected[0] !== 'bookmarked' ? barCounts[selected[0]] : listItems.length;
+
+  // The questions a practice would use: still wrong / skipped in their latest attempt inside this scope.
+  const practicePool = useMemo(() => buildPracticePool(attemptItems, ['wrong', 'skipped']), [attemptItems]);
+  const practiceWords = useMemo(() => practiceScopeWords(scope, folderNames, resolved.tickedCount), [scope, folderNames, resolved.tickedCount]);
 
   const cloudChip = account.signedIn
     ? syncState.phase === 'syncing'
@@ -278,76 +285,56 @@ export default function ProgressScreen({
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowFilterBar(p => !p)}
-            aria-expanded={showFilterBar}
+            onClick={() => setShowFilters(true)}
+            aria-haspopup="dialog"
+            data-testid="progress-filters-open"
             className={`relative flex items-center gap-1.5 text-[11px] font-bold px-3 py-2 rounded-xl border transition-all active:scale-95 ${
               hasActiveFilter ? 'bg-primary/15 border-primary/30 text-primary' : 'bg-card border-border text-foreground/50 hover:border-foreground/20'
             }`}
           >
             <Filter className="w-3 h-3" />
             <span>Filters</span>
-            <ChevronDown className={`w-3 h-3 transition-transform ${showFilterBar ? 'rotate-180' : ''}`} />
             {masterFilterCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[8px] font-black flex items-center justify-center">{masterFilterCount}</span>
+              <span data-testid="progress-filter-badge" className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[8px] font-black flex items-center justify-center">{masterFilterCount}</span>
             )}
           </button>
           <SessionSelector history={history} value={sessionMode} onChange={setSessionMode} compact />
         </div>
       </div>
 
-      {/* Unified Filter Bar */}
-      <div className={`overflow-hidden transition-all duration-300 ease-in-out mb-3 ${showFilterBar ? 'max-h-[600px] opacity-100' : 'max-h-0 opacity-0'}`} aria-hidden={!showFilterBar}>
-        <div className="glass-card p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-[9px] font-black uppercase tracking-widest text-foreground/40">🔍 Filter Everything</h4>
-            {hasActiveFilter && (
-              <button onClick={clearAllFilters} className="text-[10px] font-bold text-destructive/60 hover:text-destructive transition-colors">Clear All</button>
-            )}
+      {/* What the whole screen is built from: one removable chip per active filter, plus the hand-picked quizzes */}
+      {hasActiveFilter && (
+        <div className="mb-3 flex items-center gap-2 animate-fade-in" data-testid="scope-strip" data-quizzes={masterFiltered.length}>
+          <div className="qmp-capsules min-w-0 flex-1">
+            {scope.subjects.map(sub => <ScopeChip key={`s-${sub}`} label={`📚 ${sub}`} onRemove={() => setScope(p => ({ ...p, subjects: p.subjects.filter(x => x !== sub), selected: [] }))} />)}
+            {scope.folders.map(f => <ScopeChip key={`f-${f}`} label={`📁 ${f === NO_FOLDER ? 'No folder' : folderNames.get(f) ?? 'Folder'}`} onRemove={() => setScope(p => ({ ...p, folders: p.folders.filter(x => x !== f), selected: [] }))} />)}
+            {scope.preset !== 'all' && <ScopeChip label={`📅 ${dateLabel(scope)}`} onRemove={() => setScope(p => ({ ...p, preset: 'all', from: '', to: '', selected: [] }))} />}
+            {scope.query.trim() && <ScopeChip label={`🔎 ${scope.query.trim().slice(0, 16)}`} onRemove={() => setScope(p => ({ ...p, query: '', selected: [] }))} />}
+            {scope.sort !== 'new' && <ScopeChip label={`↕ ${SCOPE_SORTS.find(x => x.v === scope.sort)?.long}`} onRemove={() => setScope(p => ({ ...p, sort: 'new' }))} />}
+            {resolved.tickedCount > 0 && <ScopeChip label={`✔ ${resolved.tickedCount} picked`} strong onRemove={() => setScope(p => ({ ...p, selected: [] }))} />}
+            {profileDiffFilter !== 'all' && <ScopeChip label={`${profileDiffFilter === 'easy' ? '🟢' : profileDiffFilter === 'medium' ? '🟡' : '🔴'} ${profileDiffFilter}`} onRemove={() => setProfileDiffFilter('all')} />}
+            {sessionMode !== 'main' && <ScopeChip label={`🏋️ ${getSessionLabel(sessionMode)}`} onRemove={() => setSessionMode('main')} />}
           </div>
-          {subjects.length > 0 && (
-            <div>
-              <p className="text-[9px] font-black uppercase tracking-widest text-foreground/25 mb-2">🔖 Subject</p>
-              <div className="qmp-capsules">
-                <FilterBtn active={profileSubjectFilter === 'all'} onClick={() => setSubject('all')}>🌐 All</FilterBtn>
-                {subjects.map(s => (
-                  <FilterBtn key={s.name} active={profileSubjectFilter === s.name} onClick={() => setSubject(s.name)}>
-                    {s.name} <span className="text-foreground/25 ml-0.5">({s.count})</span>
-                  </FilterBtn>
-                ))}
-              </div>
-            </div>
-          )}
-          {units.length > 1 && (
-            <div className="pl-3 border-l-2 border-primary/20">
-              <p className="text-[9px] font-black uppercase tracking-widest text-foreground/20 mb-2">📁 Unit / Topic</p>
-              <div className="qmp-capsules">
-                <FilterBtn active={!profileUnitFilter} onClick={() => setProfileUnitFilter(null)} small>All Units</FilterBtn>
-                {units.map(u => (
-                  <FilterBtn key={u} active={profileUnitFilter === u} onClick={() => setProfileUnitFilter(u)} small>
-                    {u && u.length > 22 ? u.slice(0, 22) + '…' : u}
-                  </FilterBtn>
-                ))}
-              </div>
-            </div>
-          )}
-          <div>
-            <p className="text-[9px] font-black uppercase tracking-widest text-foreground/25 mb-2">🎯 Difficulty Level</p>
-            <div className="qmp-capsules">
-              <FilterBtn active={profileDiffFilter === 'all'} onClick={() => setProfileDiffFilter('all')}>All</FilterBtn>
-              <FilterBtn active={profileDiffFilter === 'easy'} onClick={() => setProfileDiffFilter('easy')}>🟢 Easy</FilterBtn>
-              <FilterBtn active={profileDiffFilter === 'medium'} onClick={() => setProfileDiffFilter('medium')}>🟡 Medium</FilterBtn>
-              <FilterBtn active={profileDiffFilter === 'hard'} onClick={() => setProfileDiffFilter('hard')}>🔴 Hard</FilterBtn>
-            </div>
-          </div>
-          {hasActiveFilter && (
-            <div className="flex items-center gap-2 p-2.5 bg-primary/8 border border-primary/15 rounded-xl">
-              <span className="text-[9px]">🔍</span>
-              <p className="text-[10px] font-bold text-primary/80 flex-1 truncate">{filterLabel}</p>
-              <span className="text-[10px] font-black text-foreground/30">{statusCounts.all}Q</span>
-            </div>
-          )}
+          <button type="button" onClick={clearAllFilters} data-testid="scope-clear" className="shrink-0 text-[10px] font-black uppercase tracking-wider text-destructive/70 active:scale-95" style={{ minHeight: 0, minWidth: 0 }}>Clear</button>
         </div>
-      </div>
+      )}
+
+      {showFilters && (
+        <ProgressFilterSheet
+          history={sessionFiltered} scope={scope} onScopeChange={setScope} membership={membership} folderIndex={folderIndex}
+          difficulty={profileDiffFilter} onDifficultyChange={setProfileDiffFilter}
+          onOpenQuiz={r => { setShowFilters(false); onViewResult(r); }}
+          onClose={() => setShowFilters(false)}
+        />
+      )}
+
+      {showPractice && (
+        <PracticeSetupSheet
+          items={attemptItems} scopeWords={practiceWords} scopeLine={practiceWords.join(' · ')} quizSettings={quizSettings}
+          onStart={id => { setShowPractice(false); onStartPracticeDraft(id); }}
+          onClose={() => setShowPractice(false)}
+        />
+      )}
 
       {/* ── Premium status hero ── */}
       <section className="qmp-status-hero glass-card relative overflow-hidden p-4 sm:p-6 mb-4" aria-label="Your status">
@@ -429,10 +416,6 @@ export default function ProgressScreen({
           </div>
         )}
 
-        <button onClick={handlePracticeMistakes}
-          className="relative mt-3 w-full flex items-center justify-center gap-1.5 bg-destructive/10 border border-destructive/25 text-destructive text-xs font-bold py-2.5 px-4 rounded-xl transition-all active:scale-95">
-          <Crosshair className="w-3.5 h-3.5" /> Practice Mistakes ({getActiveMistakes().length})
-        </button>
       </section>
 
       {/* ── Lifetime Score ── */}
@@ -486,8 +469,31 @@ export default function ProgressScreen({
             <div className="flex flex-col items-center"><span className="text-primary font-black text-3xl">{stats.netScore % 1 === 0 ? stats.netScore : stats.netScore.toFixed(2)}</span><span className="text-[9px] text-primary/60 uppercase tracking-widest mt-0.5">Net Score</span></div>
           </div>
 
+          {/* Practice: the wrong + skipped questions of THIS scope, cut into equal quizzes */}
+          <button type="button" onClick={() => setShowPractice(true)} disabled={practicePool.questions.length === 0}
+            data-testid="progress-practice" data-wrong={statusCounts.wrong} data-skipped={statusCounts.skipped} data-pool={practicePool.questions.length}
+            className="relative z-10 mt-4 flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-destructive/25 bg-gradient-to-r from-destructive/12 via-amber-500/10 to-transparent px-4 py-3 text-left transition-all active:scale-[0.985] disabled:opacity-50">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-destructive/30 bg-destructive/15 text-destructive"><Crosshair className="h-5 w-5" aria-hidden /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[10px] font-black uppercase tracking-[0.14em] text-foreground/45">Practice</span>
+              <span className="mt-0.5 flex items-center gap-3 text-[15px] font-black tabular-nums text-foreground">
+                <span>❌ {statusCounts.wrong}</span><span>⏭️ {statusCounts.skipped}</span>
+              </span>
+              <span className="mt-0.5 block truncate text-[10.5px] font-semibold text-foreground/50" data-testid="practice-card-line">
+                {practicePool.questions.length > 0 ? `${practicePool.questions.length} to fix · tap to split into quizzes`
+                  : loadingDetails && statusCounts.wrong + statusCounts.skipped > 0 ? 'Loading the questions…'
+                  : statusCounts.wrong + statusCounts.skipped > 0 ? 'Question details are not on this device'
+                  : scope.subjects.length || isNarrowed ? 'Nothing to fix in this selection 🎉' : 'Nothing to fix yet 🎉'}
+              </span>
+            </span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-foreground text-background"><ChevronRight className="h-4 w-4" aria-hidden /></span>
+          </button>
+          <button type="button" onClick={handlePracticeMistakes} data-testid="progress-mistake-book" className="relative z-10 mx-auto mt-1.5 flex items-center gap-1 text-[10.5px] font-bold text-foreground/45 active:scale-95" style={{ minHeight: 0 }}>
+            <ListChecks className="h-3 w-3" aria-hidden /> Mistake book ({getActiveMistakes().length})
+          </button>
+
           <QuestionBreakdownStrip totalQ={statusCounts.all} correct={statusCounts.correct} wrong={statusCounts.wrong} skipped={statusCounts.skipped} className="relative z-10 mt-4" />
-          <DifficultyDistributionBar easy={scope.easy} medium={scope.medium} hard={scope.hard} className="relative z-10 mt-3" />
+          <DifficultyDistributionBar easy={summary.easy} medium={summary.medium} hard={summary.hard} className="relative z-10 mt-3" />
 
           <div className="relative z-10 flex items-center justify-center gap-3 mt-3 text-[10px] text-foreground/25 font-bold">
             <span>{masterFiltered.length} quizzes</span><span>·</span><span>{statusCounts.all} questions</span><span>·</span>
@@ -505,11 +511,11 @@ export default function ProgressScreen({
               passMark={50}
               showDecimalPct={profile.showDecimalPct}
               onClose={() => setShowNegPanel(false)}
-              filteredQuizIds={isSubjectFiltered ? filteredQuizIds : undefined}
+              filteredQuizIds={isNarrowed ? filteredQuizIds : undefined}
               allQuizIds={filteredQuizIds}
-              subjectLabel={isSubjectFiltered ? profileSubjectFilter : undefined}
+              subjectLabel={isNarrowed ? 'selected' : undefined}
               onApplyAll={(marksPerQ, negMarks) => {
-                const updated = isSubjectFiltered
+                const updated = isNarrowed
                   ? applyNegativeMarkingToFiltered(filteredQuizIds, marksPerQ, negMarks)
                   : applyNegativeMarkingToAll(marksPerQ, negMarks);
                 setHistory?.(updated);
@@ -554,11 +560,9 @@ export default function ProgressScreen({
           onReportHelperChange={onReportHelperChange}
           onOpenPreviewPage={onOpenReportPreview}
           getAiRationale={getAiRationale}
-          controlledSubject={profileSubjectFilter === 'all' ? null : profileSubjectFilter}
-          controlledUnit={profileUnitFilter}
+          controlledSubject={null}
+          controlledUnit={null}
           controlledDiffFilter={profileDiffFilter}
-          onSubjectChange={v => setProfileSubjectFilter(v || 'all')}
-          onUnitChange={setProfileUnitFilter}
           onDiffFilterChange={setProfileDiffFilter}
           // History holds lightweight summaries (empty quizData); the report panel fetches full details on demand.
         />
@@ -566,9 +570,9 @@ export default function ProgressScreen({
 
       {/* ── Every question of the scope: All | ✅ | ❌ | ⏭️ | 🔖 (same bar as the quiz reports) ── */}
       <StatusFilterBar className="mt-4 mb-3" selected={selected} onToggle={toggle} counts={barCounts} testId="progress-status-filter" ariaLabel="Question filters (select one or more)" />
-      {scope.unavailableQuizzes > 0 && (
+      {summary.unavailableQuizzes > 0 && (
         <p className="mb-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300" data-testid="details-unavailable-note">
-          {scope.unavailableQuizzes} quiz{scope.unavailableQuizzes === 1 ? '' : 'zes'} ({scope.unavailableQuestions} questions) {scope.unavailableQuizzes === 1 ? 'has' : 'have'} no question details on this device. Totals use the saved scores; the lists and reports leave {scope.unavailableQuizzes === 1 ? 'it' : 'them'} out.{missingDetails > 0 && profileDiffFilter !== 'all' ? ' The difficulty filter can not include them.' : ''}
+          {summary.unavailableQuizzes} quiz{summary.unavailableQuizzes === 1 ? '' : 'zes'} ({summary.unavailableQuestions} questions) {summary.unavailableQuizzes === 1 ? 'has' : 'have'} no question details on this device. Totals use the saved scores; the lists and reports leave {summary.unavailableQuizzes === 1 ? 'it' : 'them'} out.{missingDetails > 0 && profileDiffFilter !== 'all' ? ' The difficulty filter can not include them.' : ''}
         </p>
       )}
 
@@ -582,10 +586,11 @@ export default function ProgressScreen({
   );
 }
 
-function FilterBtn({ active, onClick, children, small }: { active: boolean; onClick: () => void; children: React.ReactNode; small?: boolean }) {
+function ScopeChip({ label, onRemove, strong }: { label: string; onRemove: () => void; strong?: boolean }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} className="qmp-capsule" style={small ? { height: '2rem', fontSize: '0.72rem' } : undefined}>
-      {children}
-    </button>
+    <span className={`qmp-capsule !h-8 gap-1.5 !pl-3 !pr-1.5 !text-[0.72rem] ${strong ? '!border-primary/50 !bg-primary/15 !text-primary' : ''}`} data-testid="scope-chip">
+      <span className="max-w-[10rem] truncate">{label}</span>
+      <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} className="grid h-5 w-5 place-items-center rounded-full bg-foreground/10 text-foreground/60 active:scale-90" style={{ minHeight: 0, minWidth: 0 }}><X className="h-3 w-3" /></button>
+    </span>
   );
 }

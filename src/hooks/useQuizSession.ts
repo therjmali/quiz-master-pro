@@ -1,9 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { totalTimerSeconds } from '../utils/examModes';
+import { prepareQuiz } from '../utils/quizPrep';
 import { reconfigure, type ClockPolicy } from '../utils/quizReconfig';
 import { QuizQuestion, QuizSettings, QuizResult, Screen } from '../types/quiz';
 import { calculateScore } from '../utils/scoring';
-import { canShuffleOptions, normalizeQuestion } from '../question/answers';
 import { saveConfidenceRecord } from '../utils/confidenceTracker';
 import { addWrongQuestionsToSR } from '../utils/spacedRepetition';
 import { toast } from 'sonner';
@@ -176,17 +175,9 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     questionStartAccRef.current = 0;
     practiceMetaRef.current = practiceMeta || null;
     const s = settingsRef.current;
-    const tl = s.timerMode === 'per-question' ? s.timerValue * (s.timerUnit === 'min' ? 60 : 1) : 0;
-    const totalSecs = totalTimerSeconds(s, questions.length);
+    const { ordered, secondsPerQuestion: tl, totalSeconds: totalSecs } = prepareQuiz(questions, s);
     totalTimeLeftRef.current = totalSecs;
     setTotalTimeLeft(totalSecs);
-    const processed = questions.map((raw, originalIdx) => {
-      const q = normalizeQuestion(raw);
-      // Options that point at numbered statements / pairs / items, or that read as a fixed scale, keep their order.
-      const shuffle = s.shuffleOptions && canShuffleOptions(q);
-      return { ...q, originalIndex: originalIdx, shuffledOpts: shuffle ? [...q.options].sort(() => Math.random() - 0.5) : [...q.options] };
-    });
-    const ordered = s.shuffleQuestions ? [...processed].sort(() => Math.random() - 0.5) : processed;
     const initialTimePerQ = new Array(ordered.length).fill(tl);
     setQuizData(ordered);
     setCurrentIndex(0);
@@ -201,11 +192,12 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     setAdaptiveDifficulty('medium');
   }, [settingsRef]);
 
-  const handleResumeSession = useCallback(() => {
+  const handleResumeSession = useCallback((announce?: string) => {
     try {
       const raw = localStorage.getItem(SESSION_KEY);
       if (!raw) return false;
       finishedRef.current = false;
+      practiceMetaRef.current = null; // a resumed quiz is a normal quiz, never a left-over practice link from an earlier run
       const { quizData: qd, settings: qs, currentIndex: ci, userAnswers: ua,
         flaggedQuestions: fq, accumulatedTime: at, timeLeftPerQ: tl,
         forcedNext: fn, totalTimeLeft: ttl, targetFolderId: savedFolderId } = JSON.parse(raw);
@@ -231,7 +223,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
       setConfidenceLevels(new Array(qd.length).fill(null));
       setHasSavedSession(false);
       setIsPaused(false);
-      toast.success('Quiz resumed! ✅');
+      toast.success(announce || 'Quiz resumed! ✅');
       return true;
     } catch { toast.error('Could not resume session.'); return false; }
   }, [settingsRef]);
@@ -265,7 +257,8 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     if (!d) { toast.error('That draft is no longer available.'); return false; }
     try { localStorage.setItem(SESSION_KEY, JSON.stringify({ ...d.session, savedAt: Date.now() })); } catch { /* storage full */ }
     lastDraftAtRef.current = Date.now();
-    return handleResumeSession();
+    // a practice part that was never opened is a fresh start, not a "resume"
+    return handleResumeSession(d.series && d.answered === 0 ? `🎯 Practice · Part ${d.series.part} of ${d.series.parts} · ${d.total} questions` : undefined);
   }, [handleResumeSession]);
 
   /** The quiz is done: from now on nothing may turn it back into a draft or a resumable session. */

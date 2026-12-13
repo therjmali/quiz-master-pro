@@ -17,6 +17,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@project/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@project/components/ui/dialog';
+import EditQuizDialog, { type EditQuizValues } from './EditQuizDialog';
+import { addFolder, buildFolderIndex, fileQuizInFolder, keyOfResult, listFolders, type FolderRef } from '../../utils/quizFolders';
+import { addUserSubject, getUserSubjects } from '../../utils/subjects';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
 import { usePinnedQuizzes } from '../../hooks/usePinnedQuizzes';
 import { formatTime } from '../../utils/scoring';
@@ -25,7 +28,7 @@ import { toast } from 'sonner';
 import { getHistorySync, setHistory } from '../../utils/historyStore';
 import FileManager from './FileManager';
 import QuizExportImportModal from '../QuizExportImportModal';
-import { loadFileTree, saveFileTree, findNode as findNodeInTree, createFile, findDuplicateFile, createFolder as createFolderInTree, ROOT_ID, FileNode, getAllFiles, updateNode as updateNodeInTree } from '../../utils/fileTree';
+import { loadFileTree, saveFileTree, findNode as findNodeInTree, createFile, findDuplicateFile, createFolder as createFolderInTree, ROOT_ID, FileNode, getAllFiles, updateNode as updateNodeInTree, ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
@@ -34,6 +37,8 @@ interface Props {
   onDeleteHistory: (id: string) => void;
   onPracticeMistakes: (qs: QuizQuestion[]) => void;
   onHistoryChanged?: () => void;
+  /** The Organizer tree changed (a quiz was filed in a folder from the Edit window): mark the library for cloud sync. */
+  onLibraryChanged?: () => void;
   onEditQuiz?: (id: string, title: string, subject: string, notes?: string, timestamp?: number) => void;
   onOpenReportPreview?: (data: import('../reports/ReportPreviewPage').ReportPreviewData) => void;
   /** Jump to the main Trash (Profile -> Trash) */
@@ -65,15 +70,34 @@ interface LibraryCardActions {
   remove: (r: QuizResult) => void;
   practice: (r: QuizResult) => void;
   togglePin: (pinId: string) => void;
-  edit: (r: QuizResult) => void;
+  edit: (r: QuizResult, focus?: 'subject' | 'folder') => void;
   addToFolder: (r: QuizResult) => void;
   exportQuiz: (r: QuizResult) => void;
   importQuiz: () => void;
 }
 
-const LibraryCard = memo(function LibraryCard({ result, idx, isPinned, actionsRef }: {
+/** Subject + folder of a quiz as two small buttons: tap one to open the Edit window on that field. A missing one shows "＋ Subject" / "＋ Folder". */
+function SubjectFolderChips({ subject, folders, onEditChip, compact }: { subject?: string; folders?: readonly FolderRef[]; onEditChip?: (f: 'subject' | 'folder') => void; compact?: boolean }) {
+  const text = compact ? 'text-[8px]' : 'text-[9px]';
+  const base = `${text} font-bold px-1.5 py-0.5 rounded border truncate ${compact ? 'max-w-[84px]' : 'max-w-[11rem]'} active:scale-95 transition-transform`;
+  const stop = (f: 'subject' | 'folder') => (e: React.MouseEvent) => { e.stopPropagation(); onEditChip?.(f); };
+  const first = folders?.[0];
+  const more = (folders?.length ?? 0) - 1;
+  return (
+    <>
+      <button type="button" data-testid="card-subject-chip" onClick={stop('subject')} title="Change subject" style={{ minHeight: 0, minWidth: 0 }}
+        className={`${base} ${subject ? 'text-primary/70 bg-primary/10 border-primary/20' : 'text-foreground/35 bg-foreground/5 border-dashed border-foreground/15'}`}>{subject || '＋ Subject'}</button>
+      <button type="button" data-testid="card-folder-chip" onClick={stop('folder')} title={first ? `Folder: ${first.path.join(' / ')}` : 'File in a folder'} style={{ minHeight: 0, minWidth: 0 }}
+        className={`${base} ${first ? 'text-emerald-500/80 bg-emerald-500/10 border-emerald-500/20' : 'text-foreground/35 bg-foreground/5 border-dashed border-foreground/15'}`}>{first ? `📁 ${first.name}${more > 0 ? ` +${more}` : ''}` : '＋ Folder'}</button>
+    </>
+  );
+}
+
+const LibraryCard = memo(function LibraryCard({ result, idx, isPinned, actionsRef, folders }: {
   result: QuizResult; idx: number; isPinned: boolean;
   actionsRef: React.MutableRefObject<LibraryCardActions>;
+  /** folder(s) the quiz is filed in (shown as a chip) */
+  folders?: readonly FolderRef[];
 }) {
   const handlers = useMemo(() => {
     const pinId = result.id || String(result.timestamp);
@@ -83,17 +107,19 @@ const LibraryCard = memo(function LibraryCard({ result, idx, isPinned, actionsRe
       onPractice: () => actionsRef.current.practice(result),
       onTogglePin: () => actionsRef.current.togglePin(pinId),
       onEdit: () => actionsRef.current.edit(result),
+      onEditChip: (field: 'subject' | 'folder') => actionsRef.current.edit(result, field),
       onAddToFolder: () => actionsRef.current.addToFolder(result),
       onExport: () => actionsRef.current.exportQuiz(result),
       onImport: () => actionsRef.current.importQuiz(),
     };
   }, [result, actionsRef]);
-  return <LibraryCardBody result={result} idx={idx} isPinned={isPinned} {...handlers} />;
+  return <LibraryCardBody result={result} idx={idx} isPinned={isPinned} folders={folders} {...handlers} />;
 });
 
 /* ─── Quiz Card with Swipe-to-Delete + Long-Press ────────────────── */
-function LibraryCardBody({ result, idx, isPinned, onView, onDelete, onPractice, onTogglePin, onEdit, onAddToFolder, onExport, onImport }: {
+function LibraryCardBody({ result, idx, isPinned, folders, onEditChip, onView, onDelete, onPractice, onTogglePin, onEdit, onAddToFolder, onExport, onImport }: {
   result: QuizResult; idx: number; isPinned: boolean;
+  folders?: readonly FolderRef[]; onEditChip?: (field: 'subject' | 'folder') => void;
   onView: () => void; onDelete: () => void; onPractice: () => void; onTogglePin: () => void;
   onEdit?: () => void; onAddToFolder?: () => void; onExport?: () => void; onImport?: () => void;
 }) {
@@ -189,7 +215,9 @@ function LibraryCardBody({ result, idx, isPinned, onView, onDelete, onPractice, 
             <span className="text-[9px] font-black text-amber-400/70 uppercase tracking-widest">Pinned</span>
           </div>
         )}
-        <button onClick={() => { if (!didLongPress.current) onView(); }} className="w-full flex items-center gap-3 p-4 text-left active:bg-foreground/5">
+        <div role="button" tabIndex={0} data-testid="library-card-main" onClick={() => { if (!didLongPress.current) onView(); }}
+          onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onView(); } }}
+          className="w-full flex items-center gap-3 p-4 text-left active:bg-foreground/5 cursor-pointer">
           <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${THUMB_COLORS[idx % THUMB_COLORS.length]} flex items-center justify-center flex-shrink-0 text-lg font-black text-white border border-foreground/10`}>
             {initial.length === 1 && initial !== '📝' ? initial : '📝'}
           </div>
@@ -204,9 +232,7 @@ function LibraryCardBody({ result, idx, isPinned, onView, onDelete, onPractice, 
               {result.attemptType === 'practice' && (
                 <span className="text-[9px] font-bold text-amber-400/80 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">🏋️ P#{result.attemptNumber || '?'}</span>
               )}
-              {result.subject && (
-                <span className="text-[9px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">{result.subject}</span>
-              )}
+              <SubjectFolderChips subject={result.subject} folders={folders} onEditChip={onEditChip} />
               <span className="text-[10px] text-foreground/35">{formatDateDMY(result.timestamp)}</span>
               <span className="text-[10px] text-foreground/25">·</span>
               <span className="text-[10px] text-foreground/35">{formatTime(result.timeTaken)}</span>
@@ -222,7 +248,7 @@ function LibraryCardBody({ result, idx, isPinned, onView, onDelete, onPractice, 
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-foreground/20 flex-shrink-0 ml-1" />
-        </button>
+        </div>
         <div className="flex border-t border-border">
           <button onClick={onTogglePin}
             className={`flex items-center justify-center gap-1 px-3 py-2.5 text-[11px] font-bold transition-all active:scale-95 border-r border-border ${isPinned ? 'text-amber-400 hover:bg-amber-500/5' : 'text-foreground/25 hover:text-amber-400 hover:bg-amber-500/5'}`}>
@@ -304,8 +330,9 @@ function SectionHeader({ title, count, sub }: { title: string; count: number; su
 }
 
 /* ─── Grid Quiz Card (2-col grid view with SVG score ring + full action bar) ── */
-function GridQuizCard({ result, idx, isPinned, onView, onPractice, onDelete, onTogglePin, onEdit, onAddToFolder }: {
+function GridQuizCard({ result, idx, isPinned, folders, onEditChip, onView, onPractice, onDelete, onTogglePin, onEdit, onAddToFolder }: {
   result: QuizResult; idx: number; isPinned: boolean;
+  folders?: readonly FolderRef[]; onEditChip?: (field: 'subject' | 'folder') => void;
   onView: () => void; onPractice: () => void; onDelete: () => void;
   onTogglePin: () => void; onEdit?: () => void; onAddToFolder?: () => void;
 }) {
@@ -325,7 +352,9 @@ function GridQuizCard({ result, idx, isPinned, onView, onPractice, onDelete, onT
           <span className="text-[8px] font-black text-amber-400/70 uppercase tracking-widest">Pinned</span>
         </div>
       )}
-      <button onClick={onView} className="w-full p-3 pb-2 text-left active:bg-foreground/5">
+      <div role="button" tabIndex={0} data-testid="library-card-main" onClick={onView}
+        onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onView(); } }}
+        className="w-full p-3 pb-2 text-left active:bg-foreground/5 cursor-pointer">
         <div className={`w-full aspect-[4/3] rounded-xl mb-2.5 flex flex-col items-center justify-center ${bgClr} border gap-1`}>
           <div className="relative w-14 h-14">
             <svg className="w-14 h-14 -rotate-90" viewBox="0 0 40 40">
@@ -343,16 +372,14 @@ function GridQuizCard({ result, idx, isPinned, onView, onPractice, onDelete, onT
         </div>
         <p className="text-xs font-bold text-foreground truncate leading-snug">{result.quizTitle || `Quiz · ${result.totalQuestions} Qs`}</p>
         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-          {result.subject && (
-            <span className="text-[8px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20 truncate max-w-[80px]">{result.subject}</span>
-          )}
+          <SubjectFolderChips subject={result.subject} folders={folders} onEditChip={onEditChip} compact />
           <span className="text-[9px] text-foreground/30">{formatDateShort(result.timestamp)}</span>
           <span className="text-[9px] text-foreground/25">{result.totalQuestions} Qs · {formatTime(result.timeTaken)}</span>
         </div>
         <div className="mt-2 h-1 bg-muted/60 rounded-full overflow-hidden">
           <div className={`h-full rounded-full transition-all ${scoreBar(pct)}`} style={{ width: `${pct}%` }} />
         </div>
-      </button>
+      </div>
       {mistakes > 0 && (
         <div className="px-3 pb-2">
           <button onClick={onPractice}
@@ -577,7 +604,7 @@ function FolderPickerSheet({ open, onClose, quiz, onDone }: {
 }
 
 /* ─── Main Library Screen ──────────────────────────────────────────── */
-export default function LibraryScreen({ history, onViewResult, onDeleteHistory, onPracticeMistakes, onHistoryChanged, onEditQuiz, onOpenReportPreview, onOpenTrash }: Props) {
+export default function LibraryScreen({ history, onViewResult, onDeleteHistory, onPracticeMistakes, onHistoryChanged, onLibraryChanged, onEditQuiz, onOpenReportPreview, onOpenTrash }: Props) {
   const [activeTab, setActiveTab] = usePersistedState<LibTab>('lib_tab', 'history');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -600,11 +627,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
   const [showExportImport, setShowExportImport] = useState(false);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
   const [editTarget, setEditTarget] = useState<QuizResult | null>(null);
-  const [editTitle, setEditTitle] = useState('');
-  const [editSubject, setEditSubject] = useState('');
-  const [editNotes, setEditNotes] = useState('');
-  const [editDate, setEditDate] = useState('');
-  const [editTime, setEditTime] = useState('');
+  const [editFocus, setEditFocus] = useState<'subject' | 'folder' | undefined>(undefined);
   const [folderPickerQuiz, setFolderPickerQuiz] = useState<QuizResult | null>(null);
   const [singleExportQuiz, setSingleExportQuiz] = useState<QuizResult | null>(null);
   const [contextMenuTab, setContextMenuTab] = useState<'export' | 'import'>('export');
@@ -619,37 +642,76 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
   // Force FileManager to refresh after adding quiz from history
   const [fmKey, setFmKey] = useState(0);
 
-  const handleEditSave = () => {
-    if (!editTarget) return;
-    const newTitle = editTitle.trim();
-    const newSubject = editSubject.trim();
-    const newNotes = editNotes.trim();
+  // Which folder(s) each quiz sits in (refreshed when the Organizer changes) + the lists the Edit window offers
+  const [orgTick, setOrgTick] = useState(0);
+  useEffect(() => {
+    const on = () => setOrgTick(t => t + 1);
+    window.addEventListener(ORGANIZER_CHANGED_EVENT, on);
+    return () => window.removeEventListener(ORGANIZER_CHANGED_EVENT, on);
+  }, []);
+  const folderIndex = useMemo(() => { void orgTick; try { return buildFolderIndex(loadFileTree(), history); } catch { return new Map<string, FolderRef[]>(); } }, [history, orgTick, fmKey]);
+  const folderChoices = useMemo(() => { void orgTick; try { return listFolders(loadFileTree()); } catch { return []; } }, [orgTick, fmKey, editTarget]);
+  const subjectChoices = useMemo(() => {
+    const set = new Map<string, string>();
+    for (const r of history) { const sub = (r.subject || '').trim(); if (sub) set.set(sub.toLowerCase(), sub); }
+    for (const sub of getUserSubjects()) { const t = sub.trim(); if (t && !set.has(t.toLowerCase())) set.set(t.toLowerCase(), t); }
+    return [...set.values()].sort((a, b) => a.localeCompare(b));
+  }, [history, editTarget]);
+
+  const handleEditSave = async (v: EditQuizValues) => {
+    const target = editTarget;
+    if (!target) return;
+    setEditTarget(null);
+    const newTitle = v.title.trim();
+    const newSubject = v.subject.trim();
+    const newNotes = v.notes.trim();
     // Build new timestamp from date+time if changed
     let newTimestamp: number | undefined;
-    if (editDate) {
-      const [y, m, d] = editDate.split('-').map(Number);
-      const [hh, mm] = editTime ? editTime.split(':').map(Number) : [0, 0];
+    if (v.date) {
+      const [y, m, d] = v.date.split('-').map(Number);
+      const [hh, mm] = v.time ? v.time.split(':').map(Number) : [0, 0];
       const built = new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0).getTime();
-      if (built !== editTarget.timestamp) newTimestamp = built;
+      if (built !== target.timestamp) newTimestamp = built;
     }
+    if (v.subjectIsNew && newSubject) { try { addUserSubject(newSubject); } catch { /* storage unavailable */ } }
+
+    // 1) the folder first: the link of the filed copy follows the quiz when onEditQuiz then changes its date / id
+    let folderNote = '';
+    if (v.folder.kind !== 'keep') {
+      try {
+        const tree = loadFileTree();
+        const folderId = v.folder.kind === 'existing' ? v.folder.id : addFolder(tree, v.folder.parentId || ROOT_ID, v.folder.name);
+        if (folderId) {
+          const filedAlready = (folderIndex.get(keyOfResult(target)) ?? []).length > 0;
+          const questions = filedAlready ? [] : await loadQuizQuestions(target); // a new file needs the questions
+          const res = fileQuizInFolder(tree, target, folderId, questions);
+          if (res.action === 'added' || res.action === 'moved') {
+            const name = findNodeInTree(tree, folderId)?.name || 'folder';
+            folderNote = res.action === 'moved' ? `📁 Moved to “${name}”` : `📁 Filed in “${name}”`;
+            if (res.action === 'added' && questions.length === 0) toast.warning('Filed, but its questions could not be loaded (offline?). They fill in automatically.');
+            setFmKey(k => k + 1);
+            onLibraryChanged?.();
+          }
+        }
+      } catch { toast.error('Could not update the folder'); }
+    }
+
+    // 2) the quiz itself (title, subject, notes, date)
+    const metaChanged = newTitle !== (target.quizTitle || '') || newSubject !== (target.subject || '') || newNotes !== (target.notes || '') || newTimestamp !== undefined;
+    if (!metaChanged) { if (folderNote) toast.success(folderNote); return; }
     // Use cloud id if available, fall back to timestamp only for local-only records
-    const editId = editTarget.id || String(editTarget.timestamp);
-    const editTimestamp = editTarget.timestamp;
-    setEditTarget(null);
-    setEditTitle('');
-    setEditSubject('');
-    setEditNotes('');
-    setEditDate('');
-    setEditTime('');
+    const editId = target.id || String(target.timestamp);
+    const editTimestamp = target.timestamp;
     if (onEditQuiz) {
       onEditQuiz(editId, newTitle, newSubject, newNotes, newTimestamp);
+      if (folderNote) toast.success(folderNote);
     } else {
       try {
         const all: QuizResult[] = getHistorySync();
         if (all.length) {
           // Match by both id AND timestamp to guarantee uniqueness
           const idx = all.findIndex(r => {
-            if (editTarget.id && r.id) return r.id === editTarget.id;
+            if (target.id && r.id) return r.id === target.id;
             return r.timestamp === editTimestamp;
           });
           if (idx !== -1) {
@@ -793,7 +855,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
     remove: r => setDeleteTarget(r),
     practice: r => handlePractice(r),
     togglePin: pinId => togglePin(pinId),
-    edit: r => { const d = new Date(r.timestamp); setEditTitle(r.quizTitle || ''); setEditSubject(r.subject || ''); setEditNotes(r.notes || ''); setEditDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`); setEditTime(`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`); setEditTarget(r); },
+    edit: (r, focus) => { setEditFocus(focus); setEditTarget(r); },
     addToFolder: r => setFolderPickerQuiz(r),
     exportQuiz: r => setSingleExportQuiz(r),
     importQuiz: () => { setContextMenuTab('import'); setShowExportImport(true); },
@@ -807,6 +869,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
         result={r}
         idx={globalIdx}
         isPinned={isPinned(pinId)}
+        folders={folderIndex.get(keyOfResult(r))}
         actionsRef={cardActionsRef}
       />
     );
@@ -831,44 +894,11 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
       </AlertDialog>
 
       {/* Edit quiz dialog */}
-      <Dialog open={!!editTarget} onOpenChange={v => !v && setEditTarget(null)}>
-        <DialogContent className="bg-card border-border text-foreground rounded-2xl max-w-sm">
-          <DialogHeader><DialogTitle className="text-foreground font-bold">Edit Quiz Details</DialogTitle></DialogHeader>
-          <div className="space-y-3 py-2">
-            <div>
-              <label className="text-xs font-bold text-muted-foreground mb-1 block">Quiz Title</label>
-              <input value={editTitle} onChange={e => setEditTitle(e.target.value.slice(0, 60))} placeholder="Enter title…"
-                className="w-full bg-muted border border-border rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/60" />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-muted-foreground mb-1 block">Subject</label>
-              <input value={editSubject} onChange={e => setEditSubject(e.target.value.slice(0, 30))} placeholder="Enter subject…"
-                className="w-full bg-muted border border-border rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/60" />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-muted-foreground mb-1 block">Notes</label>
-              <textarea value={editNotes} onChange={e => setEditNotes(e.target.value.slice(0, 500))} placeholder="Add notes about this quiz…" rows={3}
-                className="w-full bg-muted border border-border rounded-xl px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/60 resize-none" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-bold text-muted-foreground mb-1 block">Date</label>
-                <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)}
-                  className="w-full bg-muted border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/60" />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-muted-foreground mb-1 block">Time</label>
-                <input type="time" value={editTime} onChange={e => setEditTime(e.target.value)}
-                  className="w-full bg-muted border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/60" />
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <button onClick={() => setEditTarget(null)} className="text-sm font-bold px-4 py-2 rounded-xl border border-border text-muted-foreground">Cancel</button>
-            <button onClick={handleEditSave} className="text-sm font-bold px-4 py-2 rounded-xl bg-primary text-primary-foreground">Save</button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {editTarget && (
+        <EditQuizDialog key={editTarget.id || editTarget.timestamp} result={editTarget} subjects={subjectChoices} folders={folderChoices}
+          current={folderIndex.get(keyOfResult(editTarget)) ?? []} focus={editFocus}
+          onClose={() => setEditTarget(null)} onSave={v => { void handleEditSave(v); }} />
+      )}
 
       {/* Folder Picker Sheet */}
       <FolderPickerSheet
@@ -1097,11 +1127,13 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
                           result={r}
                           idx={i}
                           isPinned={isPinned(pinId)}
+                          folders={folderIndex.get(keyOfResult(r))}
+                          onEditChip={field => { setEditFocus(field); setEditTarget(r); }}
                           onView={() => onViewResult(r)}
                           onPractice={() => handlePractice(r)}
                           onDelete={() => setDeleteTarget(r)}
                           onTogglePin={() => togglePin(pinId)}
-                          onEdit={() => { const d = new Date(r.timestamp); setEditTitle(r.quizTitle || ''); setEditSubject(r.subject || ''); setEditNotes(r.notes || ''); setEditDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`); setEditTime(`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`); setEditTarget(r); }}
+                          onEdit={() => { setEditFocus(undefined); setEditTarget(r); }}
                           onAddToFolder={() => setFolderPickerQuiz(r)}
                         />
                       );
