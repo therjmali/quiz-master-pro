@@ -1,0 +1,11 @@
+{
+  "default": "classic",
+  "styles": [
+    { "key": "classic", "label": "Classic", "bgTop": [22, 22, 36],  "bgBottom": [7, 7, 13],    "glyphTop": [255, 196, 66],  "glyphBottom": [226, 140, 10], "check": [255, 255, 255], "adaptiveBg": "#10101C" },
+    { "key": "ocean",   "label": "Ocean",   "bgTop": [14, 42, 92],  "bgBottom": [5, 16, 46],   "glyphTop": [92, 226, 255],  "glyphBottom": [24, 150, 236], "check": [255, 255, 255], "adaptiveBg": "#0B1F4A" },
+    { "key": "forest",  "label": "Forest",  "bgTop": [12, 52, 38],  "bgBottom": [4, 22, 16],   "glyphTop": [120, 244, 176], "glyphBottom": [34, 190, 112], "check": [255, 255, 255], "adaptiveBg": "#08251B" },
+    { "key": "violet",  "label": "Violet",  "bgTop": [44, 24, 88],  "bgBottom": [14, 8, 36],   "glyphTop": [206, 166, 255], "glyphBottom": [140, 92, 240], "check": [255, 255, 255], "adaptiveBg": "#1D103E" },
+    { "key": "rose",    "label": "Rose",    "bgTop": [78, 18, 40],  "bgBottom": [28, 6, 16],   "glyphTop": [255, 160, 180], "glyphBottom": [240, 72, 112], "check": [255, 255, 255], "adaptiveBg": "#350C1C" },
+    { "key": "light",   "label": "Light",   "bgTop": [255, 255, 255], "bgBottom": [226, 230, 242], "glyphTop": [255, 170, 30], "glyphBottom": [226, 120, 0], "check": [22, 22, 36], "adaptiveBg": "#F0F2F8" }
+  ]
+}

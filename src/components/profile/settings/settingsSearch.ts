@@ -30,7 +30,7 @@ export const SECTION_META: Record<SectionId, { title: string; desc: string }> = 
   gestures:      { title: 'Gestures & Shortcuts',    desc: 'Haptics, swipes and keyboard shortcuts' },
   cloud:         { title: 'Account & Cloud Sync',    desc: 'Sign in and sync across devices' },
   account:       { title: 'Profile',                 desc: 'Display name, avatar and preferences' },
-  device:        { title: 'App Icon & Device',       desc: 'Install, custom icon and device info' },
+  device:        { title: 'App Icon & Device',       desc: 'Install, app icon and device info' },
   advanced:      { title: 'Preferences & Reset',     desc: 'Reset sort, filter and view choices safely' },
 };
 
@@ -98,7 +98,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'cloudAccount', section: 'cloud', title: 'Cloud account', hint: 'Sign in, create an account, reset your password', keywords: ['login', 'sign in', 'register', 'password', 'email', 'supabase', 'cloud'] },
   { id: 'autoSync', section: 'cloud', title: 'Automatic sync', hint: 'Keep devices in step in the background', keywords: ['sync', 'cloud', 'devices', 'upload'] },
   // Device
-  { id: 'appIcon', section: 'device', title: 'App icon', hint: 'Use your own picture as the app icon', keywords: ['logo', 'icon', 'image', 'shortcut', 'home screen'] },
+  { id: 'appIcon', section: 'device', title: 'App icon', hint: 'Pick the app icon - the real home-screen icon on Android', keywords: ['logo', 'icon', 'image', 'picture', 'style', 'launcher', 'header', 'home screen', 'color', 'colour'] },
   { id: 'installApp', section: 'device', title: 'Install the web app', hint: 'Add the web app to your home screen and see device info', keywords: ['pwa', 'install', 'version', 'offline', 'home screen'] },
   // Account
   { id: 'signIn', section: 'account', title: 'Account', hint: 'Sign in to sync and back up your data', keywords: ['login', 'logout', 'sign out', 'google', 'user'] },

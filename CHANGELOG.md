@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.31.0] - 2026-12-15
+
+**One universal app icon, and it changes the real icon.** Changing the app icon no longer adds a second icon (a home-screen shortcut) next to the app. On Android the icon style you pick **is** the app's home-screen icon, the way Niagram and the Morphe / ReVanced branding patches do it.
+
+### Added
+- **Six icon styles - Classic, Ocean, Forest, Violet, Rose, Light** in *Settings -> App Icon & Device -> App icon*. On Android each style is an `<activity-alias>` of the launcher; choosing one enables that alias and disables the others, so the phone always shows **exactly one** app icon and no shortcut. The style also becomes the header brand mark, the Settings preview, the browser tab and touch icon and the web-app (PWA) icon, with a real 192 / 512 / maskable set per style.
+- One source file for the styles, `src/platform/iconStyles.json`. It drives the TypeScript list, the artwork (`scripts/generate-icons.py`), the alias step (`scripts/android-icon-aliases.py`) and the native style list, so they cannot drift apart. Adding a style is a JSON entry plus one script run, see `docs/APP_ICON.md`.
+- Native `QmNative.getLauncherIcons()` / `setLauncherIcon({ key })`. The switch enables the new alias first, then disables the rest (the app is never without an icon), accepts only keys of the generated list, and repairs a broken state (no alias or several enabled). At start-up the phone is the truth: the app's own icon is brought in line with the launcher icon.
+
+### Changed
+- **No more extra shortcut.** Before, saving a picture pinned a second Android icon next to the app (the original kept the old logo), and a *Pin to home screen* button made more. Both are gone; the app never pins or updates a shortcut now.
+- **Your own picture** is now used everywhere the app draws its logo: the **header brand mark** (it was a fixed graduation cap), the Settings preview, the browser tab, the touch icon and the web-app manifest. Choosing a style replaces the picture and the other way round, so there is one icon. *Reset* restores the built-in look (and the Classic launcher icon on Android). Without a choice nothing changes: the header keeps the cap.
+- Android cannot paint an arbitrary picture as the launcher icon (it only reads launcher icons from the installed package), so a picture stays inside the app and the launcher keeps the selected style. The screen says so in plain words.
+- The Android build now makes `MainActivity` a non-launcher and gives every alias the `MAIN/LAUNCHER` filter. Widgets and the emulator test start `MainActivity` explicitly and are not affected. The release APK check and the emulator smoke test now prove the aliases (every style declared, exactly one launcher icon enabled).
+
+### Fixed
+- A shortcut pinned by an older version: on the first start after the update the app **switches the old shortcut off** (Android cannot delete a pinned shortcut from inside an app; it shows greyed with a message) and shows a one-time note to remove it from the home screen. It runs once per install, only after the phone answered, and is retried at the next start if the call failed.
+
+### Tests
+- New `scripts/ui-qa-v331.mjs` (real Chrome, phone and tablet, plus a faked Android bridge): style picker, header, preview, favicon, touch icon and manifest follow one icon and survive a reload; picture overrides style and the other way round; every style image loads; the Android scenario calls `setLauncherIcon` exactly once with a whitelisted key, never calls a shortcut method, a picture never touches the launcher, a refusal from the phone changes nothing, Reset restores Classic, start-up follows the phone, and the old shortcut is switched off once (silently when there is none, retried after a failure). It fails on v3.30.0, which pinned a shortcut on every save.
+- New `tests/iconStyles.test.ts`: the style JSON, the TypeScript view, the artwork and native list, and the manifest step on a real Capacitor-style manifest (one enabled alias, `MainActivity` not a launcher, idempotent, stops on a missing launcher filter or icon file). Repository contracts added; `ui-qa-v329.mjs` lists the renamed native methods.
+
+### Not tested
+- **Not tried on a real phone or an emulator in this session** (no Android SDK in the sandbox). The Java in `QmNativePlugin.java` was only syntax-checked; the CI Android job compiles it, `verify-apk.sh` checks every alias and icon file in the APK and the emulator smoke test checks that exactly one launcher icon is enabled. Switching a real launcher, and how a given launcher shows the change (some move the icon back to the app drawer, a few need a restart), were not tried.
+- Switching the alias from the emulator shell (`pm enable` / `pm disable-user`) is attempted in the smoke test but reported as information only.
+- Android does not allow an installed app to use an arbitrary picture as its launcher icon. To bake your own artwork into the real launcher icon, replace the artwork and release a new APK (`docs/APP_ICON.md`).
+
 ## [3.30.0] - 2026-12-13
 
 Progress gets a real **filter centre**, **practice** moves under the net score and splits into draft quizzes, the **Subject Mastery widget** shows the same numbers as Progress and opens it filtered, and the **Library** shows (and edits) each quiz's subject and folder.

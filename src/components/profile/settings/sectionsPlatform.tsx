@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  DatabaseBackup, Download, Upload, ShieldCheck, Trash2, RotateCcw, BellRing, Smartphone, HardDrive, ImagePlus, Pin,
+  DatabaseBackup, Download, Upload, ShieldCheck, Trash2, RotateCcw, BellRing, Smartphone, HardDrive, ImagePlus,
   Sparkles, Eye, EyeOff, CheckCircle2, ArchiveRestore, Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -21,9 +21,11 @@ import { restoreFromHistoryTrash } from '../../../utils/historyTrashActions';
 import { appVersion, isNative, isStandalonePwa, platformName } from '../../../platform/native';
 import { usePwaState, promptInstall } from '../../../platform/pwa';
 import {
-  getAppIcon, useAppIcon, saveAppIcon, resetAppIcon, loadBitmap, renderIcon, buildLauncherIcon, pinIconShortcut, nativeIconSupported,
+  useAppIcon, useAppIconArt, useIconStyle, saveAppIcon, loadBitmap, renderIcon,
   IconError, type CropState,
 } from '../../../platform/appIcon';
+import { ICON_STYLES, DEFAULT_ICON_STYLE, iconStyleArt, iconStyleLabel } from '../../../platform/iconStyles';
+import { chooseIconStyle, resetIcon, getLauncherState, type LauncherState } from '../../../platform/launcherIcon';
 import {
   PROVIDERS, PROVIDER_ORDER, getAiClientPrefs, saveAiClientPrefs, testProviderKey, type ProviderId,
 } from '../../../platform/ai/providers';
@@ -227,11 +229,21 @@ export const DataSection = memo(function DataSection({ open, onToggle, onOpenTab
 export const DeviceSection = memo(function DeviceSection({ open, onToggle }: SectionProps) {
   const pwa = usePwaState();
   const icon = useAppIcon();
+  const art = useAppIconArt();
+  const styleLocal = useIconStyle();
+  const [launcher, setLauncher] = useState<LauncherState | null>(null);
+  const [busy, setBusy] = useState(false);
   const [bmp, setBmp] = useState<ImageBitmap | null>(null);
   const [crop, setCrop] = useState<CropState>({ zoom: 1, x: 0, y: 0 });
   const canvas = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const native = isNative();
+
+  useEffect(() => {
+    let live = true;
+    void getLauncherState().then(st => { if (live) setLauncher(st); });
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     if (!bmp || !canvas.current) return;
@@ -247,13 +259,35 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
     catch (e) { toast.error(e instanceof IconError ? e.message : 'Could not read that image'); }
     if (file.current) file.current.value = '';
   };
-  const save = async () => {
+  const save = () => {
     if (!bmp) return;
     const dataUrl = renderIcon(bmp, crop, 512, 'square').toDataURL('image/png');
     saveAppIcon(dataUrl); setBmp(null);
-    toast.success('Icon updated');
-    if (nativeIconSupported()) { const launcher = await buildLauncherIcon(dataUrl); void pinIconShortcut(launcher).then(ok => ok && toast.success('Shortcut added to your home screen')); }
+    toast.success('Your picture is now the app icon inside the app');
   };
+
+  // The phone is the truth for the real launcher icon; on the web the remembered style is.
+  const activeStyle = launcher ? launcher.current : (styleLocal ?? DEFAULT_ICON_STYLE);
+  const chooseStyle = async (key: string) => {
+    if (busy) return;
+    if (!icon && styleLocal === key && (!launcher || launcher.current === key)) return; // already the one icon
+    setBusy(true);
+    const r = await chooseIconStyle(key);
+    setBusy(false);
+    if (!r.ok) { toast.error(r.error); return; }
+    if (launcher) setLauncher({ ...launcher, current: key });
+    toast.success(r.launcher ? `App icon changed to ${iconStyleLabel(key)}` : `Icon set to ${iconStyleLabel(key)}`);
+  };
+  const reset = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await resetIcon();
+    setBusy(false);
+    if (launcher && r.launcher) setLauncher({ ...launcher, current: DEFAULT_ICON_STYLE });
+    toast.success('Default icon restored');
+  };
+  const BASE = import.meta.env.BASE_URL;
+  const canReset = !!art || (!!launcher && launcher.current !== DEFAULT_ICON_STYLE);
 
   const where = native ? 'Android app' : isStandalonePwa() ? 'Installed web app' : 'Web browser';
   const platform = platformName();
@@ -278,18 +312,38 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
       <SubHeading>App icon</SubHeading>
       <div className="flex items-center gap-4 py-2">
         <div className="w-16 h-16 rounded-2xl overflow-hidden border border-border bg-card flex-shrink-0">
-          <img src={icon?.dataUrl ?? `${import.meta.env.BASE_URL}icons/icon-192.png`} alt="Current app icon" className="w-full h-full object-cover" />
+          <img src={art?.src ?? `${BASE}icons/icon-192.png`} alt="Current app icon" className="w-full h-full object-cover" />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-bold text-foreground">{icon ? 'Your custom icon' : 'Default icon'}</p>
-          <p className="text-[11px] text-foreground/45 leading-snug">Used for the browser tab, the installed web app and {native ? 'a home-screen shortcut on Android' : 'new installs'}.</p>
+          <p data-testid="icon-current" className="text-sm font-bold text-foreground">{art ? (art.kind === 'picture' ? 'Your picture' : `${art.label} style`) : 'Default icon'}</p>
+          <p className="text-[11px] text-foreground/45 leading-snug">One icon for the whole app: the header, the browser tab and the installed web app{launcher ? `. Home screen: ${iconStyleLabel(launcher.current)}` : ''}.</p>
         </div>
       </div>
+
+      <p className="text-[11px] font-bold text-foreground/55 pt-1">Icon style</p>
+      <div role="radiogroup" aria-label="Icon style" data-testid="icon-style-grid" className="grid grid-cols-3 sm:grid-cols-6 gap-2 py-2">
+        {ICON_STYLES.map(st => {
+          const active = !icon && st.key === activeStyle;
+          return (
+            <button key={st.key} type="button" role="radio" aria-checked={active} data-testid={`launcher-style-${st.key}`} data-active={active ? 'true' : 'false'} disabled={busy}
+              onClick={() => void chooseStyle(st.key)}
+              className={`relative flex flex-col items-center gap-1 rounded-2xl border p-1.5 transition-colors disabled:opacity-60 ${active ? 'border-primary bg-primary/10 ring-2 ring-primary/40' : 'border-border bg-card hover:bg-foreground/[0.04]'}`}>
+              <img src={iconStyleArt(st.key, '192', BASE)} alt="" draggable={false} className="w-12 h-12 rounded-xl" />
+              <span className="text-[10px] font-bold text-foreground/70 leading-none pb-0.5">{st.label}</span>
+              {active && <CheckCircle2 className="absolute -top-1 -right-1 w-4 h-4 text-primary bg-background rounded-full" aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+      {launcher
+        ? <p data-testid="icon-native-note" className="text-[11px] text-foreground/45 leading-snug pb-2">This changes the real app icon on your phone - no extra shortcut is added. If your launcher moves the icon back to the app drawer, drag it to the home screen again.</p>
+        : <p data-testid="icon-web-note" className="text-[11px] text-foreground/45 leading-snug pb-2">Used for the header, the browser tab and the installed web app.</p>}
+
+      <p className="text-[11px] font-bold text-foreground/55 pt-1">Your own picture</p>
       {!bmp ? (
-        <div className="flex flex-wrap gap-2 pb-1">
+        <div className="flex flex-wrap gap-2 py-2">
           <Btn icon={<ImagePlus className="w-3.5 h-3.5" />} onClick={() => file.current?.click()}>Choose image</Btn>
-          {icon && <Btn tone="danger" onClick={() => { resetAppIcon(); toast.success('Default icon restored'); }}>Reset</Btn>}
-          {icon && nativeIconSupported() && <Btn icon={<Pin className="w-3.5 h-3.5" />} onClick={() => void buildLauncherIcon(icon.dataUrl).then(pinIconShortcut).then(ok => toast[ok ? 'success' : 'info'](ok ? 'Shortcut added' : 'Your launcher did not allow a shortcut'))}>Pin to home screen</Btn>}
+          {canReset && <Btn tone="danger" onClick={() => void reset()}>Reset</Btn>}
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={e => void pick(e.target.files?.[0])} />
         </div>
       ) : (
@@ -304,10 +358,10 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
               ))}
             </div>
           </div>
-          <div className="flex gap-2 mt-3"><Btn tone="primary" onClick={() => void save()}>Use this icon</Btn><Btn onClick={() => setBmp(null)}>Cancel</Btn></div>
+          <div className="flex gap-2 mt-3"><Btn tone="primary" onClick={save}>Use this icon</Btn><Btn onClick={() => setBmp(null)}>Cancel</Btn></div>
         </Card>
       )}
-      {native && <p className="text-[11px] text-foreground/40 pt-1 leading-snug">Android does not let any app replace its own launcher icon, so your picture is added as a home-screen shortcut next to the app.</p>}
+      {launcher && <p data-testid="icon-picture-note" className="text-[11px] text-foreground/40 leading-snug">Your picture stays inside the app (header, browser tab, web app). Android only allows the styles above as the home-screen icon.</p>}
     </SettingsSection>
   );
 });

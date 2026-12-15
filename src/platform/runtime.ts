@@ -13,9 +13,11 @@ import { purgeExpiredHistoryTrash } from '../utils/historyTrash';
 import { rescheduleAll } from './notify/notifier';
 import { REMINDER_CHANGED_EVENT } from '../utils/studyReminders';
 import { applyAppIcon } from './appIcon';
+import { retireLegacyShortcut, syncLauncherFromNative } from './launcherIcon';
 import { onLocalChange } from './cloud/changeBus';
 import { isNative } from './native';
 import { initPwa } from './pwa';
+import { toast } from 'sonner';
 
 let booted = false;
 const RELOAD_KEY = 'qm-cloud-reloads';
@@ -55,6 +57,12 @@ export function initPlatform(): void {
   try { installStorageHook(); } catch { /* ignore */ }
   try { applyAppIcon(); } catch { /* ignore */ }
   try { initPwa(); } catch { /* ignore */ }
+  // One icon only: the phone knows which launcher icon is showing; keep the app's own icon in line with it.
+  void syncLauncherFromNative().catch(() => { /* ignore */ });
+  // ...and an extra home-screen shortcut pinned by an older version is switched off once.
+  void retireLegacyShortcut().then(found => {
+    if (found) setTimeout(() => toast.info('The extra icon shortcut was switched off. Remove it from your home screen - the app icon is now one.', { duration: 9000 }), 2500);
+  });
 
   if (isCloudConfigured()) {
     onAuthChange({

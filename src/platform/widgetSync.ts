@@ -118,7 +118,6 @@ export interface NativeWidgetHealth {
 }
 
 interface QmNativePluginType {
-  pinShortcut(options: { icon: string; label?: string }): Promise<{ supported: boolean; pinned: boolean }>;
   updateWidgetData(options: { data: string }): Promise<{ success: boolean }>;
   isPinWidgetSupported(): Promise<{ supported: boolean }>;
   requestPinWidget(options: { type: string }): Promise<{ pinned: boolean }>;

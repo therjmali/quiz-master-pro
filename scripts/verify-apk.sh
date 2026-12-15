@@ -37,6 +37,26 @@ check "bundled fonts (>= 8 woff2)"     "[ \"\$(grep -c '^assets/public/assets/.*
 check "launcher icons present"         "grep -q '^res/mipmap-.*ic_launcher.*\\.png$' <<<\"\$LIST\""
 check "capacitor config bundled"       "grep -qx 'assets/capacitor.config.json' <<<\"\$LIST\""
 
+# ONE launcher icon, switchable between the built-in styles: every style (src/platform/iconStyles.json) has its
+# <activity-alias> in the manifest and its icon files in the APK. (The binary manifest keeps names as UTF-16 or UTF-8.)
+STYLES_JSON="$(dirname "$0")/../src/platform/iconStyles.json"
+MANIFEST_BIN="$(mktemp)"; unzip -p "$APK" AndroidManifest.xml > "$MANIFEST_BIN"
+in_manifest() { python3 - "$MANIFEST_BIN" "$1" <<'PY'
+import sys
+data = open(sys.argv[1], 'rb').read(); n = sys.argv[2]
+sys.exit(0 if (n.encode('utf-16le') in data or n.encode() in data) else 1)
+PY
+}
+if in_manifest "activity-alias"; then ok "manifest has launcher aliases (activity-alias)"; else bad "manifest has no activity-alias - the launcher icon cannot be switched"; fi
+while read -r KEY DEFAULT; do
+  CLS="Icon$(python3 -c "print('$KEY'.capitalize())")"
+  if in_manifest "$CLS"; then ok "launcher alias .$CLS declared"; else bad "launcher alias .$CLS is missing from the manifest"; fi
+  if [ "$KEY" != "$DEFAULT" ]; then
+    if grep -q "ic_launcher_${KEY}\\.png" <<<"$LIST" && grep -q "ic_launcher_${KEY}\\.xml" <<<"$LIST"; then ok "icon files of style $KEY are in the APK"; else bad "icon files of style $KEY are missing from the APK"; fi
+  fi
+done < <(python3 -c "import json; c = json.load(open('$STYLES_JSON')); [print(s['key'], c['default']) for s in c['styles']]")
+rm -f "$MANIFEST_BIN"
+
 # The bundled page must not depend on any remote script or stylesheet.
 INDEX="$(unzip -p "$APK" assets/public/index.html)"
 REMOTE="$(grep -oE '<(script|link)[^>]+(src|href)="https?://[^"]+"' <<<"$INDEX" || true)"

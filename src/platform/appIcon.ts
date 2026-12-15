@@ -1,13 +1,17 @@
 /**
- * Custom app icon.
+ * App icon.
  *
- * The student can upload their own picture (JPG / PNG / WebP, max 2 MB). It is cropped to a
- * square, stored on-device and used for: the header logo, the browser tab / bookmark icon,
- * the installed-app (PWA) icon manifest and — inside the Android APK — a pinned home-screen
- * shortcut with the custom icon (Android app).
+ * ONE universal icon, chosen in Settings > App icon, either
+ *   - an icon STYLE (src/platform/iconStyles.json): on Android it is also the REAL home-screen icon of the app
+ *     (an activity-alias is switched, see launcherIcon.ts), so there is no second icon and no shortcut; or
+ *   - the student's own PICTURE (JPG / PNG / WebP, max 2 MB, cropped to a square, kept on the device).
+ *     Android does not let an installed app draw an arbitrary picture as its launcher icon, so a picture is used
+ *     everywhere the app itself draws its logo - header, Settings, browser tab, touch icon, web-app manifest -
+ *     and the launcher keeps the style that is selected.
+ * What the app draws is always: picture, else the chosen style, else the built-in cap / default icon.
  */
-import { useSyncExternalStore } from 'react';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { useMemo, useSyncExternalStore } from 'react';
+import { iconStyleArt, iconStyleLabel, isIconStyleKey } from './iconStyles';
 
 export const MAX_ICON_BYTES = 2 * 1024 * 1024;
 export const ACCEPTED_ICON_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -55,6 +59,72 @@ export function resetAppIcon(): void {
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
   window.dispatchEvent(new Event(EVENT));
   applyAppIcon();
+}
+
+/* ───────────────────────────── icon style (kept on this device) ───────────────────────────── */
+
+const KEY_STYLE = 'qm-icon-style-v1';
+
+/** The chosen icon style, or null when none was chosen (the built-in default look). Unknown keys count as none. */
+export function getIconStyle(): string | null {
+  try {
+    const v = localStorage.getItem(KEY_STYLE);
+    return isIconStyleKey(v) ? v : null;
+  } catch { return null; }
+}
+
+export function useIconStyle(): string | null {
+  return useSyncExternalStore(
+    cb => { window.addEventListener(EVENT, cb); return () => window.removeEventListener(EVENT, cb); },
+    getIconStyle,
+    () => null,
+  );
+}
+
+/**
+ * Remember the style the app should draw. `clearPicture` removes the picture too (choosing a style means
+ * "this is my one icon"); the launcher sync passes false so it never throws away a picture.
+ */
+export function setStoredIconStyle(key: string | null, clearPicture: boolean): void {
+  try {
+    if (key && isIconStyleKey(key)) localStorage.setItem(KEY_STYLE, key); else localStorage.removeItem(KEY_STYLE);
+    if (clearPicture) localStorage.removeItem(KEY);
+  } catch { /* ignore */ }
+  window.dispatchEvent(new Event(EVENT));
+  applyAppIcon();
+}
+
+/** Back to the built-in look: no picture, no style. */
+export function clearIconChoice(): void { setStoredIconStyle(null, true); }
+
+/* ───────────────────────────── what the app draws ───────────────────────────── */
+
+export interface AppIconArt { kind: 'picture' | 'style'; src: string; label: string; style?: string }
+
+export function getIconArt(): AppIconArt | null {
+  const picture = getAppIcon();
+  if (picture) return { kind: 'picture', src: picture.dataUrl, label: 'Your picture' };
+  const style = getIconStyle();
+  if (style) return { kind: 'style', src: iconStyleArt(style, '192', import.meta.env.BASE_URL), label: iconStyleLabel(style), style };
+  return null;
+}
+
+function artKey(): string {
+  const picture = getAppIcon();
+  if (picture) return `p${picture.updatedAt}`;
+  const style = getIconStyle();
+  return style ? `s${style}` : '';
+}
+
+/** The one icon as the app draws it (header, Settings preview). null = the built-in default look. */
+export function useAppIconArt(): AppIconArt | null {
+  const k = useSyncExternalStore(
+    cb => { window.addEventListener(EVENT, cb); return () => window.removeEventListener(EVENT, cb); },
+    artKey,
+    () => '',
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => getIconArt(), [k]);
 }
 
 /* ───────────────────────────── image processing ───────────────────────────── */
@@ -126,8 +196,9 @@ function setLink(rel: string, href: string, extra: Record<string, string> = {}) 
 
 /** Update favicon, touch icon and the web-app manifest to match the current icon. */
 export function applyAppIcon(): void {
-  const icon = getAppIcon();
-  if (!icon) {
+  const picture = getAppIcon();
+  const style = picture ? null : getIconStyle();
+  if (!picture && !style) {
     setLink('icon', `${BASE}favicon.svg`, { type: 'image/svg+xml' });
     setLink('apple-touch-icon', `${BASE}icons/apple-touch-icon.png`);
     const m = document.head.querySelector<HTMLLinkElement>('link[rel="manifest"]');
@@ -135,56 +206,35 @@ export function applyAppIcon(): void {
     if (manifestUrl) { URL.revokeObjectURL(manifestUrl); manifestUrl = null; }
     return;
   }
-  setLink('icon', icon.dataUrl, { type: 'image/png' });
-  setLink('apple-touch-icon', icon.dataUrl);
 
   const origin = window.location.origin;
+  let icons: { src: string; sizes: string; type: string; purpose: string }[];
+  if (picture) {
+    setLink('icon', picture.dataUrl, { type: 'image/png' });
+    setLink('apple-touch-icon', picture.dataUrl);
+    icons = [
+      { src: picture.dataUrl, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: picture.dataUrl, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ];
+  } else {
+    const abs = (size: '192' | '512' | 'maskable-512') => `${origin}${iconStyleArt(style!, size, BASE)}`;
+    setLink('icon', iconStyleArt(style!, '192', BASE), { type: 'image/png' });
+    setLink('apple-touch-icon', iconStyleArt(style!, '180', BASE));
+    icons = [
+      { src: abs('192'), sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: abs('512'), sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: abs('maskable-512'), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ];
+  }
+
   const manifest = {
     name: 'RJ QUIZ - Quiz Master Pro', short_name: 'RJ QUIZ', description: 'Offline-first quiz, flashcard and revision app.',
     start_url: `${origin}${BASE}`, scope: `${origin}${BASE}`, id: `${origin}${BASE}`,
     display: 'standalone', orientation: 'any', background_color: '#0a0a10', theme_color: '#0a0a10',
-    icons: [
-      { src: icon.dataUrl, sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: icon.dataUrl, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-    ],
+    icons,
   };
   if (manifestUrl) URL.revokeObjectURL(manifestUrl);
   manifestUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
   const link = document.head.querySelector<HTMLLinkElement>('link[rel="manifest"]');
   if (link) link.href = manifestUrl;
-}
-
-interface QmNativePlugin {
-  pinShortcut(opts: { icon: string; label: string }): Promise<{ pinned: boolean; supported: boolean }>;
-}
-const QmNative = registerPlugin<QmNativePlugin>('QmNative');
-
-export function nativeIconSupported(): boolean {
-  try { return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('QmNative'); } catch { return false; }
-}
-
-/** Ask Android to pin a home-screen shortcut that uses the custom icon. Resolves false outside the APK. */
-export async function pinIconShortcut(pngDataUrl: string, label = 'RJ QUIZ'): Promise<boolean> {
-  if (!nativeIconSupported()) return false;
-  try { return (await QmNative.pinShortcut({ icon: pngDataUrl.split(',')[1] ?? '', label })).pinned; } catch { return false; }
-}
-
-/** Launcher-style rounded 192 px PNG (what Android shortcuts and notifications use). */
-export function buildLauncherIcon(srcDataUrl: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = c.height = 192;
-      const ctx = c.getContext('2d');
-      if (!ctx) { reject(new Error('canvas unavailable')); return; }
-      ctx.beginPath();
-      ctx.roundRect(0, 0, 192, 192, 42);
-      ctx.clip();
-      ctx.drawImage(img, 0, 0, 192, 192);
-      resolve(c.toDataURL('image/png'));
-    };
-    img.onerror = () => reject(new Error('icon unreadable'));
-    img.src = srcDataUrl;
-  });
 }

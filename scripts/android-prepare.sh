@@ -23,7 +23,9 @@ RES=android/app/src/main/res
 for d in android-res/mipmap-*; do
   name=$(basename "$d")
   mkdir -p "$RES/$name"
-  cp "$d"/*.png "$RES/$name/"
+  cp "$d"/*.png "$RES/$name/" 2>/dev/null || true
+  # adaptive-icon XML of the extra icon styles (mipmap-anydpi-v26)
+  cp "$d"/*.xml "$RES/$name/" 2>/dev/null || true
 done
 # Values: background and widget strings
 mkdir -p "$RES/values"
@@ -111,6 +113,11 @@ for c in StudyWidgetProvider FocusWidgetProvider SubjectWidgetProvider ExamWidge
   grep -q "\.$c" "$MANIFEST" || { echo "::error::$c receiver is missing from the manifest" >&2; exit 1; }
 done
 grep -q "@@RJ_WIDGET_RECEIVERS@@" "$MANIFEST" && { echo "::error::widget receiver marker was not replaced" >&2; exit 1; }
+
+# ONE launcher icon the user can switch between built-in styles (activity-alias set, only one enabled).
+# MainActivity stops being a launcher entry itself, otherwise the home screen would show two icons.
+python3 scripts/android-icon-aliases.py "$MANIFEST" "$RES"
+grep -q 'activity-alias' "$MANIFEST" || { echo "::error::launcher icon aliases were not added to the manifest" >&2; exit 1; }
 
 # Version
 sed -i -E "s/versionCode [0-9]+/versionCode ${VERSION_CODE}/; s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME}\"/" "$GRADLE"

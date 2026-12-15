@@ -3,16 +3,13 @@ package com.rjmali.quizmaster;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.drawable.Icon;
 import android.os.Build;
-import android.util.Base64;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -22,9 +19,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
 
 import java.util.Collections;
+import java.util.List;
 
 /**
- * Native helpers that bridge Android features (custom launcher shortcut & Android AppWidgets).
+ * Native helpers that bridge Android features (Android AppWidgets, widget previews, legacy shortcut cleanup).
  */
 @CapacitorPlugin(name = "QmNative")
 public class QmNativePlugin extends Plugin {
@@ -32,67 +30,160 @@ public class QmNativePlugin extends Plugin {
     private static final String PREFS_WIDGET = "rj_widget_prefs";
     private static final String KEY_WIDGET_DATA = "widget_data";
 
+    /**
+     * One icon only: versions before 3.31 pinned a second home-screen icon ("qm-custom-icon") whenever the
+     * picture changed. An app cannot delete a pinned shortcut, but it can disable it (greyed out, with a
+     * message) and drop any dynamic copy. Nothing is ever pinned any more.
+     */
     @PluginMethod
-    public void pinShortcut(PluginCall call) {
+    public void clearLegacyShortcut(PluginCall call) {
         JSObject result = new JSObject();
-        result.put("supported", false);
-        result.put("pinned", false);
+        result.put("found", false);
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) {
             call.resolve(result);
             return;
         }
-        String iconBase64 = call.getString("icon");
-        String label = call.getString("label", "RJ QUIZ");
-        if (iconBase64 == null || iconBase64.isEmpty()) {
-            call.reject("icon is required");
-            return;
-        }
-
         try {
             Context context = getContext();
             ShortcutManager manager = context.getSystemService(ShortcutManager.class);
-            if (manager == null || !manager.isRequestPinShortcutSupported()) {
+            if (manager == null) {
                 call.resolve(result);
                 return;
             }
-            result.put("supported", true);
-
-            byte[] bytes = Base64.decode(iconBase64, Base64.DEFAULT);
-            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-            if (bitmap == null) {
-                call.reject("icon could not be decoded");
-                return;
-            }
-
-            Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-            if (launch == null) {
-                call.reject("launch intent not found");
-                return;
-            }
-            launch.setAction(Intent.ACTION_MAIN);
-
-            ShortcutInfo info = new ShortcutInfo.Builder(context, SHORTCUT_ID)
-                .setShortLabel(label)
-                .setLongLabel(label)
-                .setIcon(Icon.createWithBitmap(bitmap))
-                .setIntent(launch)
-                .build();
-
-            boolean alreadyPinned = false;
+            boolean found = false;
             for (ShortcutInfo existing : manager.getPinnedShortcuts()) {
-                if (SHORTCUT_ID.equals(existing.getId())) { alreadyPinned = true; break; }
+                if (SHORTCUT_ID.equals(existing.getId())) { found = true; break; }
             }
-            boolean ok;
-            if (alreadyPinned) {
-                ok = manager.updateShortcuts(Collections.singletonList(info));
-            } else {
-                ok = manager.requestPinShortcut(info, null);
+            List<String> ids = Collections.singletonList(SHORTCUT_ID);
+            if (found) {
+                manager.disableShortcuts(ids, "This extra icon was retired. Remove it from your home screen.");
             }
-            result.put("pinned", ok);
+            manager.removeDynamicShortcuts(ids);
+            result.put("found", found);
             call.resolve(result);
         } catch (Exception e) {
-            call.reject("pinShortcut failed: " + e.getMessage());
+            call.reject("clearLegacyShortcut failed: " + e.getMessage());
+        }
+    }
+
+    /* ───────────────────────── launcher icon styles (the real app icon) ─────────────────────────
+     * The manifest holds one <activity-alias> per style (scripts/android-icon-aliases.py), each with its own
+     * launcher icon. Exactly ONE alias is enabled, so the home screen shows ONE app icon and no shortcut.
+     * The style list comes from res/values/ic_launcher_styles.xml (generated from src/platform/iconStyles.json).
+     */
+
+    private String[] iconKeys() {
+        return getContext().getResources().getStringArray(R.array.rj_icon_keys);
+    }
+
+    private String defaultIconKey() {
+        return getContext().getString(R.string.rj_icon_default);
+    }
+
+    /** Alias class name: the manifest namespace + ".Icon" + Capitalised key (".IconOcean"). */
+    private ComponentName iconComponent(String key) {
+        String cls = QmNativePlugin.class.getName();
+        String namespace = cls.substring(0, cls.lastIndexOf('.'));
+        String name = Character.toUpperCase(key.charAt(0)) + key.substring(1);
+        return new ComponentName(getContext().getPackageName(), namespace + ".Icon" + name);
+    }
+
+    private boolean iconExists(String key) {
+        try {
+            getContext().getPackageManager().getActivityInfo(iconComponent(key), PackageManager.MATCH_DISABLED_COMPONENTS);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** Enabled explicitly, or never touched and enabled by default in the manifest (only the default style is). */
+    private boolean iconEnabled(String key) {
+        int state = getContext().getPackageManager().getComponentEnabledSetting(iconComponent(key));
+        return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && key.equals(defaultIconKey()));
+    }
+
+    /** Enables the new alias FIRST, then disables every other one, so the app never has no icon at all. */
+    private void enableOnlyIcon(String key) {
+        PackageManager pm = getContext().getPackageManager();
+        pm.setComponentEnabledSetting(iconComponent(key), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        for (String other : iconKeys()) {
+            if (!other.equals(key) && iconExists(other)) {
+                pm.setComponentEnabledSetting(iconComponent(other), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            }
+        }
+    }
+
+    /**
+     * Which launcher icon styles this build has and which one is showing now. Also repairs a broken state
+     * (no alias, or several aliases, enabled) because that would leave the app without an icon or with two.
+     */
+    @PluginMethod
+    public void getLauncherIcons(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("supported", false);
+        result.put("current", defaultIconKey());
+        result.put("healed", false);
+        try {
+            JSArray available = new JSArray();
+            String current = null;
+            int enabledCount = 0;
+            for (String key : iconKeys()) {
+                if (!iconExists(key)) continue;
+                available.put(key);
+                if (iconEnabled(key)) {
+                    enabledCount++;
+                    if (current == null) current = key;
+                }
+            }
+            if (available.length() > 0) {
+                boolean healed = false;
+                if (enabledCount != 1) {
+                    String keep = current != null ? current : defaultIconKey();
+                    if (iconExists(keep)) {
+                        enableOnlyIcon(keep);
+                        current = keep;
+                        healed = true;
+                    }
+                }
+                result.put("supported", true);
+                result.put("available", available);
+                if (current != null) result.put("current", current);
+                result.put("healed", healed);
+            }
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("getLauncherIcons failed: " + e.getMessage());
+        }
+    }
+
+    /** Switches the real app icon. Only keys of the generated style list are accepted. */
+    @PluginMethod
+    public void setLauncherIcon(PluginCall call) {
+        String key = call.getString("key");
+        boolean known = false;
+        if (key != null && !key.isEmpty()) {
+            for (String k : iconKeys()) {
+                if (k.equals(key)) { known = true; break; }
+            }
+        }
+        if (!known) {
+            call.reject("Unknown icon style");
+            return;
+        }
+        try {
+            if (!iconExists(key)) {
+                call.reject("This build has no such icon style");
+                return;
+            }
+            enableOnlyIcon(key);
+            JSObject result = new JSObject();
+            result.put("current", key);
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("setLauncherIcon failed: " + e.getMessage());
         }
     }
 

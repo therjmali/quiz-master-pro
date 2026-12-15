@@ -426,6 +426,63 @@ if (exists('.github/workflows/ci.yml')) {
   check('v3.30: tests, docs and changelog are in place', exists('tests/progressScope.test.ts') && exists('tests/practiceSeries.test.ts') && exists('tests/quizFolders.test.ts') && exists('tests/subjectStats.test.ts') && exists('scripts/ui-qa-v330.mjs') && read('package.json').includes('test:ui:v330') && read('CHANGELOG.md').includes('## [3.30.0]'), 'v3.30 tests / changelog');
 }
 
+// ---------------------------------------------------------------- v3.31 one universal app icon: real launcher icon styles, never a second shortcut
+{
+  const walk = dir => readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]);
+  const srcFiles = walk('src').filter(f => /\.(ts|tsx)$/.test(f));
+  const icon = read('src/platform/appIcon.ts');
+  const launcher = read('src/platform/launcherIcon.ts');
+  const styles = JSON.parse(read('src/platform/iconStyles.json'));
+  const java = read('android-res/java/QmNativePlugin.java');
+  const device = read('src/components/profile/settings/sectionsPlatform.tsx');
+  const mark = read('src/components/shared/AppIconMark.tsx');
+  const nav = read('src/components/Navbar.tsx');
+  const runtime = read('src/platform/runtime.ts');
+  const prepare = read('scripts/android-prepare.sh');
+  const aliases = read('scripts/android-icon-aliases.py');
+  const keys = styles.styles.map(s => s.key);
+  const pinners = srcFiles.filter(f => /pinShortcut|pinIconShortcut|buildLauncherIcon|requestPinShortcut/.test(read(f)));
+
+  check('v3.31 icon: the app never pins a home-screen shortcut any more (no pin call anywhere in src, none in the native plugin)',
+    pinners.length === 0 && !/requestPinShortcut|pinShortcut|ShortcutInfo\.Builder/.test(java) && !device.includes('Pin to home screen'), pinners.join(', ') || 'native / settings');
+  check('v3.31 icon: an old pinned shortcut is switched off once - after the phone answered (flag set after the call), failures retried, found shortcuts disabled and dynamic copies removed',
+    launcher.includes('export async function retireLegacyShortcut') && launcher.indexOf('await QmNative.clearLegacyShortcut()') > 0 && launcher.indexOf('await QmNative.clearLegacyShortcut()') < launcher.indexOf('localStorage.setItem(LEGACY_DONE_KEY') && java.includes('public void clearLegacyShortcut') && java.includes('manager.disableShortcuts(ids,') && java.includes('manager.removeDynamicShortcuts(ids)') && runtime.includes('void retireLegacyShortcut()'), 'legacy cleanup');
+
+  // the REAL launcher icon: one activity-alias per style, exactly one enabled
+  check('v3.31 icon: the style list is ONE file (iconStyles.json) - default exists and comes first, keys are unique lowercase letters, TypeScript, the generator and the alias step all read it',
+    styles.default === keys[0] && new Set(keys).size === keys.length && keys.every(k => /^[a-z]+$/.test(k)) && keys.length >= 2 &&
+    read('src/platform/iconStyles.ts').includes("from './iconStyles.json'") && read('scripts/generate-icons.py').includes('iconStyles.json') && aliases.includes('iconStyles.json'), keys.join(','));
+  check('v3.31 icon: every style has its artwork - web (4 sizes), Android legacy + round + adaptive foreground in 5 densities, adaptive XML, and a native list entry',
+    keys.every(k => ['192', '512', '180', 'maskable-512'].every(sz => exists(`public/icons/launcher/${k}-${sz}.png`)) &&
+      ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'].every(d => ['', '_round', '_foreground'].every(sf => exists(`android-res/mipmap-${d}/${k === styles.default ? 'ic_launcher' : 'ic_launcher_' + k}${sf}.png`))) &&
+      (k === styles.default || (exists(`android-res/mipmap-anydpi-v26/ic_launcher_${k}.xml`) && exists(`android-res/mipmap-anydpi-v26/ic_launcher_${k}_round.xml`))) &&
+      read('android-res/values/ic_launcher_styles.xml').includes(`<item>${k}</item>`)), 'icon artwork');
+  check('v3.31 icon: the Android build turns MainActivity into a non-launcher and adds one alias per style (only the default enabled), and stops the build when the result is wrong',
+    prepare.includes('python3 scripts/android-icon-aliases.py "$MANIFEST" "$RES"') && prepare.indexOf('android-icon-aliases.py') < prepare.indexOf('# Version') && prepare.includes('cp "$d"/*.xml "$RES/$name/"') &&
+    aliases.includes('MainActivity is still a launcher entry itself') && aliases.includes('exactly the default alias must be enabled') && aliases.includes('<activity-alias') && aliases.includes('android:targetActivity=".MainActivity"') && aliases.includes('icon file missing') && aliases.includes('adaptive icon missing'), 'android-prepare.sh / android-icon-aliases.py');
+  const enableOnly = java.slice(java.indexOf('private void enableOnlyIcon'), java.indexOf('public void getLauncherIcons'));
+  check('v3.31 icon: the native switch enables the new alias FIRST and then disables the others, without killing the app; only keys of the generated list are accepted; a broken state (none / several enabled) is repaired',
+    enableOnly.indexOf('COMPONENT_ENABLED_STATE_ENABLED') > 0 && enableOnly.indexOf('COMPONENT_ENABLED_STATE_ENABLED') < enableOnly.indexOf('COMPONENT_ENABLED_STATE_DISABLED') && enableOnly.includes('DONT_KILL_APP') &&
+    java.includes('public void getLauncherIcons') && java.includes('public void setLauncherIcon') && java.includes('Unknown icon style') && java.includes('R.array.rj_icon_keys') && java.includes('enabledCount != 1') && java.includes('MATCH_DISABLED_COMPONENTS'), 'QmNativePlugin');
+  const choose = launcher.slice(launcher.indexOf('export async function chooseIconStyle'), launcher.indexOf('export async function resetIcon'));
+  check('v3.31 icon: choosing a style switches the real launcher icon FIRST; if the phone refuses nothing else changes; then the app icon follows and the picture is dropped',
+    choose.indexOf('QmNative.setLauncherIcon') > 0 && choose.indexOf('QmNative.setLauncherIcon') < choose.indexOf('setStoredIconStyle(key, true)') && choose.includes('did not allow the icon change') && choose.indexOf('return { ok: false') < choose.indexOf('setStoredIconStyle(key, true)'), 'launcherIcon.chooseIconStyle');
+  check('v3.31 icon: at start-up the phone is the truth for the launcher icon and the app icon is brought in line, without touching a picture',
+    runtime.includes('syncLauncherFromNative()') && launcher.includes('setStoredIconStyle(st.current === DEFAULT_ICON_STYLE ? null : st.current, false)'), 'runtime / launcherIcon');
+
+  // one icon everywhere inside the app
+  check('v3.31 icon: ONE icon everywhere - header brand mark, Settings preview, favicon, touch icon and manifest all follow picture-else-style; the built-in cap is only the fallback',
+    mark.includes('useAppIconArt()') && mark.includes('data-testid="app-icon-img"') && mark.includes('GraduationCap') && nav.includes('<AppIconMark />') && !nav.includes('GraduationCap') &&
+    device.includes('useAppIconArt()') && device.includes('ICON_STYLES.map') && icon.includes("setLink('apple-touch-icon', picture.dataUrl)") && icon.includes("setLink('apple-touch-icon', iconStyleArt(style!, '180', BASE))") && icon.includes("purpose: 'maskable'") && icon.includes('export function getIconArt'), 'AppIconMark / appIcon / Settings');
+  check('v3.31 icon: the Android copy says the REAL icon changes and no extra shortcut is added; the picture note says a picture stays inside the app',
+    device.includes('data-testid="icon-native-note"') && device.includes('changes the real app icon on your phone - no extra shortcut is added') && device.includes('data-testid="icon-picture-note"') && device.includes('Android only allows the styles above as the home-screen icon'), 'settings copy');
+
+  // CI proves it on the built APK
+  check('v3.31 icon: the APK check and the emulator smoke test prove the aliases (one declared per style, exactly ONE launcher icon enabled at run time)',
+    read('scripts/verify-apk.sh').includes('launcher alias .$CLS declared') && read('scripts/verify-apk.sh').includes('icon files of style $KEY are in the APK') && read('scripts/emulator-smoke.sh').includes('exactly one launcher icon is enabled') && read('scripts/emulator-smoke.sh').includes('query-activities'), 'verify-apk.sh / emulator-smoke.sh');
+  check('v3.31: tests, docs and changelog are in place', exists('scripts/ui-qa-v331.mjs') && exists('tests/iconStyles.test.ts') && exists('docs/APP_ICON.md') && read('package.json').includes('"test:ui:v331"') && read('CHANGELOG.md').includes('## [3.31.0]') && read('README.md').includes('one universal app icon') && read('README.md').includes('docs/APP_ICON.md'), 'v3.31 tests / docs');
+}
+
 // ---------------------------------------------------------------- .gitignore hygiene
 if (exists('.gitignore')) {
   const gi = read('.gitignore');

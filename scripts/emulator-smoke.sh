@@ -108,6 +108,24 @@ adb logcat -d > "$OUT/logcat-all.txt" || true
 if app_crashed; then bad "app crashed (see logcat excerpt)"; else ok "app did not crash"; fi
 if grep -qi "Loading app at https://localhost" "$OUT/logcat-all.txt"; then info "Capacitor reports serving the bundled app from https://localhost"; fi
 
+echo "== launcher icon: exactly ONE app icon on the home screen"
+# Only the enabled <activity-alias> resolves as a launcher entry. Two would be a second icon, none would hide the app.
+LQ=$(adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" 2>&1 | tr -d '\r')
+info "launcher entries -> $(tr '\n' ' ' <<<"$LQ" | cut -c1-260)"
+LN=$(grep -oE '^[0-9]+ activit' <<<"$LQ" | grep -oE '^[0-9]+' | head -1)
+if grep -qi "no activities found" <<<"$LQ"; then bad "the app has NO launcher icon (no alias is enabled)"
+elif [ -z "$LN" ]; then info "could not count launcher entries on this Android version (output not recognised)"
+elif [ "$LN" = "1" ]; then ok "exactly one launcher icon is enabled"
+else bad "expected ONE launcher icon, found $LN"; fi
+# Informational: switching the alias with the package manager must leave exactly one icon (this proves the alias wiring)
+if adb shell pm enable "$PKG/$PKG.IconOcean" >/dev/null 2>&1 && adb shell pm disable-user "$PKG/$PKG.IconClassic" >/dev/null 2>&1; then
+  LQ2=$(adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" 2>&1 | tr -d '\r' | tr '\n' ' ')
+  info "after switching to the Ocean alias -> ${LQ2:0:220}"
+  adb shell pm enable "$PKG/$PKG.IconClassic" >/dev/null 2>&1; adb shell pm disable-user "$PKG/$PKG.IconOcean" >/dev/null 2>&1
+else
+  info "could not switch an alias from the shell on this device (not a failure)"
+fi
+
 echo "== airplane mode + cold start (offline)"
 adb shell cmd connectivity airplane-mode enable >/dev/null 2>&1 || adb shell settings put global airplane_mode_on 1
 sleep 4

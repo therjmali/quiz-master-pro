@@ -4,7 +4,6 @@ import { useCloudAuth } from '../platform/cloud/authStore';
 import { useSyncState, syncNow } from '../platform/cloud/syncEngine';
 import { toast } from 'sonner';
 import {
-  GraduationCap,
   Cloud,
   CloudOff,
   Loader2,
@@ -19,6 +18,7 @@ import { ChoiceList, PopupShell } from './ui/ChoicePopup';
 import type { SessionMode } from './SessionSelector';
 import type { QuizResult } from '../types/quiz';
 import { triggerOpenSettings } from './cloud/CloudGate';
+import { AppIconMark } from './shared/AppIconMark';
 
 import { syncBadgeCopy, type SyncStatus } from '../platform/cloud/syncBadge';
 export type { SyncStatus };
@@ -168,8 +168,9 @@ function NavbarInner({
                 onClick={onHome}
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl overflow-hidden bg-gradient-to-br from-primary via-primary/90 to-primary/80 flex items-center justify-center shadow-[0_8px_20px_-10px_hsl(var(--primary))] shrink-0 hover:scale-105 active:scale-95 transition-all border border-primary/20"
                 aria-label="Home"
+                data-testid="brand-mark"
               >
-                <GraduationCap className="w-4 h-4 text-primary-foreground" />
+                <AppIconMark />
               </button>
               <button
                 type="button"

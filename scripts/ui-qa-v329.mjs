@@ -50,7 +50,7 @@ async function newPage(w, h, opt = {}) {
       window.Capacitor = {
         PluginHeaders: [
           { name: 'StatusBar', methods: ['hide', 'show', 'setStyle', 'setBackgroundColor', 'setOverlaysWebView', 'getInfo'].map(mk) },
-          { name: 'QmNative', methods: ['pinShortcut', 'updateWidgetData', 'isPinWidgetSupported', 'requestPinWidget', 'renderWidgetPreview', 'inspectWidgets'].map(mk) },
+          { name: 'QmNative', methods: ['clearLegacyShortcut', 'updateWidgetData', 'isPinWidgetSupported', 'requestPinWidget', 'renderWidgetPreview', 'inspectWidgets'].map(mk) },
         ],
         nativePromise: (plugin, method, options) => {
           if (plugin === 'QmNative') window.__calls.push({ method, type: options && options.type, w: options && options.widthDp, h: options && options.heightDp, payload: options && options.payload });
