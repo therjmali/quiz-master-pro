@@ -16,6 +16,7 @@
 import { getSupabase } from '../platform/cloud/supabase';
 import { isCloudConfigured } from '../platform/cloud/config';
 import { getCloudUser } from '../platform/cloud/cloudUser';
+import { notifyLocalChange } from '../platform/cloud/changeBus';
 import {
   blobToDataUrl,
   dataUrlToBlob,
@@ -28,6 +29,11 @@ export const ASSET_DB_NAME = 'mcq_assets_db';
 export const ASSET_DB_VERSION = 1;
 export const ASSET_STORE = 'assets';
 export const MCQ_ASSETS_BUCKET = 'mcq-assets';
+export const ASSET_PACK_PREFIX = 'mcq_assets_pack:';
+const MAX_INLINE_PACK_ASSET_BYTES = 400 * 1024;
+const MAX_INLINE_PACK_SHARD_BYTES = 1100 * 1024;
+const MAX_TOTAL_INLINE_PACK_BYTES = 6 * 1024 * 1024;
+const MAX_INLINE_PACK_COUNT = 8;
 export const MAX_CLOUD_ASSET_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export const ALLOWED_ASSET_MIMES = new Set([
@@ -460,6 +466,7 @@ export const AssetStorageService = {
     emitAssetChange();
 
     if (!input.skipCloudSync) {
+      notifyLocalChange('mcq_assets_index');
       void this.syncPendingAssets();
     }
     return record;
@@ -762,11 +769,103 @@ export const AssetStorageService = {
         }
       }
       if (uploaded > 0 || failed > 0) emitAssetChange();
+      if (uploaded > 0) notifyLocalChange('mcq_assets_index');
       return { uploaded, failed };
     })().finally(() => {
       syncingPromise = null;
     });
     return syncingPromise;
+  },
+
+  /**
+   * Pack compact visual assets (`<= 400 KB` each, newest-first up to `6 MB`) into bounded
+   * `mcq_assets_pack:0..7` sync sections so cross-device quizzes render images immediately on
+   * second devices even when Supabase Storage `mcq-assets` bucket has not been created yet.
+   */
+  async exportCloudPacks(): Promise<Record<string, { v: 1; items: Record<string, SerializedAssetBackup> }>> {
+    const all = await dbGetAll();
+    const compact = all
+      .filter(a => a.size > 0 && a.size <= MAX_INLINE_PACK_ASSET_BYTES)
+      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+    if (!compact.length) return {};
+
+    const packs: Record<string, { v: 1; items: Record<string, SerializedAssetBackup> }> = {};
+    let totalBytes = 0;
+    let shardIdx = 0;
+    let shardBytes = 0;
+    let currentItems: Record<string, SerializedAssetBackup> = {};
+
+    const flushShard = () => {
+      if (Object.keys(currentItems).length > 0 && shardIdx < MAX_INLINE_PACK_COUNT) {
+        packs[`${ASSET_PACK_PREFIX}${shardIdx}`] = { v: 1, items: currentItems };
+        shardIdx++;
+        shardBytes = 0;
+        currentItems = {};
+      }
+    };
+
+    for (const a of compact) {
+      if (shardIdx >= MAX_INLINE_PACK_COUNT) break;
+      const estimatedB64 = Math.ceil((a.size * 4) / 3) + 180;
+      if (totalBytes + estimatedB64 > MAX_TOTAL_INLINE_PACK_BYTES) continue;
+      if (shardBytes > 0 && shardBytes + estimatedB64 > MAX_INLINE_PACK_SHARD_BYTES) {
+        flushShard();
+        if (shardIdx >= MAX_INLINE_PACK_COUNT) break;
+      }
+      try {
+        const ab = a.bytesBuffer instanceof ArrayBuffer && a.bytesBuffer.byteLength > 0
+          ? a.bytesBuffer
+          : await a.blob.arrayBuffer();
+        const bytes = new Uint8Array(ab);
+        let bin = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+        currentItems[a.id] = {
+          id: a.id,
+          mimeType: a.mimeType,
+          filename: a.filename,
+          size: a.size,
+          sha256: a.sha256,
+          createdAt: a.createdAt,
+          dataBase64: btoa(bin),
+        };
+        shardBytes += estimatedB64;
+        totalBytes += estimatedB64;
+      } catch { /* skip unreadable */ }
+    }
+    flushShard();
+    return packs;
+  },
+
+  /** Hydrate any missing `local://asset_*` records received from cloud `mcq_assets_pack:*` sections. */
+  async importCloudPacks(packs: Record<string, unknown>): Promise<number> {
+    let added = 0;
+    for (const [key, value] of Object.entries(packs)) {
+      if (!key.startsWith(ASSET_PACK_PREFIX)) continue;
+      const items = (value as { items?: Record<string, SerializedAssetBackup> } | undefined)?.items;
+      if (!items || typeof items !== 'object') continue;
+      for (const entry of Object.values(items)) {
+        if (!entry || !entry.id || !entry.dataBase64 || !ALLOWED_ASSET_MIMES.has(entry.mimeType)) continue;
+        const id = normalizeAssetId(entry.id);
+        const existing = await dbGet(id);
+        if (existing) continue;
+        try {
+          const bin = atob(entry.dataBase64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          await this.storeAsset({
+            id,
+            blob: bytes,
+            mimeType: entry.mimeType,
+            filename: entry.filename || id,
+            skipCloudSync: true,
+          });
+          added++;
+        } catch { /* skip malformed entry */ }
+      }
+    }
+    if (added > 0) emitAssetChange();
+    return added;
   },
 
   /** Sync metadata index read/write for `sections.ts` so other devices learn `cloudPath` of assets. */

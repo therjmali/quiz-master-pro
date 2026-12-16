@@ -2770,7 +2770,7 @@ html:not(.app-dark) .text-destructive { color: color-mix(in srgb, hsl(var(--dest
   min-height: var(--qmp-app-h);
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 .qmp-shell {
   width: 100%;
@@ -2779,7 +2779,7 @@ html:not(.app-dark) .text-destructive { color: color-mix(in srgb, hsl(var(--dest
   padding-left: max(0.75rem, var(--qmp-inset-left));
   padding-right: max(0.75rem, var(--qmp-inset-right));
   padding-top: max(0.5rem, var(--qmp-inset-top));
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 @media (min-width: 768px) {
   .qmp-shell {

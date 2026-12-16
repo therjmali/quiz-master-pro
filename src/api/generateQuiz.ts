@@ -76,6 +76,7 @@ export default createEndpoint({
     text: z.string().optional(),
     files: z.array(z.object({ base64: z.string(), mimeType: z.string() })).optional(),
     difficulty: z.string().default('all'),
+    promptMode: z.enum(['both', 'text', 'visual']).optional(),
     // Optional user-provided API keys (only used in "Custom Key" mode)
     userGeminiKey: z.string().optional(),
     userCohereKey: z.string().optional(),
@@ -95,7 +96,7 @@ export default createEndpoint({
     provider: z.string().optional(),
   }),
   execute: async ({ input }) => {
-    const systemPrompt = buildQuizSystemPrompt(input.difficulty);
+    const systemPrompt = buildQuizSystemPrompt(input.difficulty, input.promptMode || 'both');
 
     const userContent = input.text || 'Generate MCQs from the attached file(s).';
     const fullPrompt = `${systemPrompt}\n\nContent:\n${userContent}`;

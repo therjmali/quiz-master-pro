@@ -57,28 +57,33 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Up to 5 Subject Rows with Subject Logo ImageView on the left -->
+        <!-- Up to 5 Subject Rows rendered as rounded inner cards matching RJ Tracker Pro -->
         <LinearLayout
             android:id="@+id/rj_subj_rows"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="3dp"
             android:layout_weight="1"
+            android:gravity="center_vertical"
             android:orientation="vertical">
 
             <LinearLayout
                 android:id="@+id/rj_subj_row1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/rj_widget_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp">
+                android:paddingStart="7dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="5dp">
 
                 <ImageView
                     android:id="@+id/rj_subj_logo1"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:contentDescription="Subject"
                     android:scaleType="fitCenter" />
 
@@ -132,8 +137,8 @@
                     <ImageView
                         android:id="@+id/rj_subj_bar1"
                         android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:layout_marginTop="3dp"
+                        android:layout_height="5dp"
+                        android:layout_marginTop="4dp"
                         android:importantForAccessibility="no"
                         android:scaleType="fitXY" />
                 </LinearLayout>
@@ -143,15 +148,19 @@
                 android:id="@+id/rj_subj_row2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/rj_widget_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp">
+                android:paddingStart="7dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="5dp">
 
                 <ImageView
                     android:id="@+id/rj_subj_logo2"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:contentDescription="Subject"
                     android:scaleType="fitCenter" />
 
@@ -205,8 +214,8 @@
                     <ImageView
                         android:id="@+id/rj_subj_bar2"
                         android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:layout_marginTop="3dp"
+                        android:layout_height="5dp"
+                        android:layout_marginTop="4dp"
                         android:importantForAccessibility="no"
                         android:scaleType="fitXY" />
                 </LinearLayout>
@@ -216,16 +225,20 @@
                 android:id="@+id/rj_subj_row3"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/rj_widget_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp"
+                android:paddingStart="7dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="5dp"
                 android:visibility="gone">
 
                 <ImageView
                     android:id="@+id/rj_subj_logo3"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:contentDescription="Subject"
                     android:scaleType="fitCenter" />
 
@@ -279,8 +292,8 @@
                     <ImageView
                         android:id="@+id/rj_subj_bar3"
                         android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:layout_marginTop="3dp"
+                        android:layout_height="5dp"
+                        android:layout_marginTop="4dp"
                         android:importantForAccessibility="no"
                         android:scaleType="fitXY" />
                 </LinearLayout>
@@ -290,16 +303,20 @@
                 android:id="@+id/rj_subj_row4"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/rj_widget_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp"
+                android:paddingStart="7dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="5dp"
                 android:visibility="gone">
 
                 <ImageView
                     android:id="@+id/rj_subj_logo4"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:contentDescription="Subject"
                     android:scaleType="fitCenter" />
 
@@ -353,8 +370,8 @@
                     <ImageView
                         android:id="@+id/rj_subj_bar4"
                         android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:layout_marginTop="3dp"
+                        android:layout_height="5dp"
+                        android:layout_marginTop="4dp"
                         android:importantForAccessibility="no"
                         android:scaleType="fitXY" />
                 </LinearLayout>
@@ -364,16 +381,20 @@
                 android:id="@+id/rj_subj_row5"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/rj_widget_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp"
+                android:paddingStart="7dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="5dp"
                 android:visibility="gone">
 
                 <ImageView
                     android:id="@+id/rj_subj_logo5"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:contentDescription="Subject"
                     android:scaleType="fitCenter" />
 
@@ -427,8 +448,8 @@
                     <ImageView
                         android:id="@+id/rj_subj_bar5"
                         android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:layout_marginTop="3dp"
+                        android:layout_height="5dp"
+                        android:layout_marginTop="4dp"
                         android:importantForAccessibility="no"
                         android:scaleType="fitXY" />
                 </LinearLayout>

@@ -39,10 +39,16 @@ export function validateAndMap(parsed: any[]): any[] {
     .filter((q: any) => q.correctAnswer && new Set(q.options.map((o: string) => o.toLowerCase())).size === 4);
 }
 
-export function buildQuizSystemPrompt(difficulty: string): string {
+export function buildQuizSystemPrompt(difficulty: string, promptMode: 'both' | 'text' | 'visual' = 'both'): string {
+  const modeRule = promptMode === 'text'
+    ? 'STYLE PREFERENCE: Focus exclusively on clean text-only MCQs (clinical scenarios, mechanisms, negative stems, priorities). Do NOT insert image tags or visual placeholders.'
+    : promptMode === 'visual'
+      ? 'STYLE PREFERENCE: Prioritize visual-ready clinical/lab/diagram scenario questions (describing findings, clinical panels, charts, or identifying labeled structures/abnormalities cleanly).'
+      : 'STYLE PREFERENCE: Include a balanced mix of direct recall, clinical reasoning/priority scenarios, negative/except questions, and visual/diagram-friendly stems where relevant.';
   return `You are an expert MCQ Quiz Generator.
 TASK 1: If the input already contains MCQ questions, extract them EXACTLY as given — do NOT change the meaning or add outside information.
 TASK 2: If the input is study notes/topics, write high-quality, exam-ready MCQs.
+${modeRule}
 
 ### THE ONLY MCQ FORMAT
 Every question follows this exact structure:

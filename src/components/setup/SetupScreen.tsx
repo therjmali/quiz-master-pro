@@ -1,15 +1,15 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import QuizPreview from './QuizPreview';
 import ImageAttachPanel from './ImageAttachPanel';
-import { KIND_META, questionImageVersion, subscribeQuestionImages } from '../../question';
+import { KIND_META, COPY_PROMPT_ALL_TYPES, COPY_PROMPT_IMAGE_ONLY, COPY_PROMPT_TEXT_ONLY, questionImageVersion, subscribeQuestionImages } from '../../question';
 import { scanBookImagePlaceholders } from '../../question/visualParse';
-import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle, Maximize2, Minimize2, FileCode, RotateCcw, Wand2 } from 'lucide-react';
+import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle, Maximize2, Minimize2, FileCode, RotateCcw, Wand2, Trash2, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { hapticTap } from '../../utils/haptics';
-import { QuizQuestion, QuizSettings, UploadedFile, QuizResult, AIPrefs, RationalePrefs, AIMode } from '../../types/quiz';
-import { localOfflineParser, looksLikeMCQ, hasMcqMarkers, preprocessRawQuizInput, parseMcqText, MCQ_SAMPLE, COPY_PROMPT_TEXT } from '../../utils/quizParser';
-import { scanEditorVisualTargets, insertVisualIntoTarget, autoMatchUploadedAssetsToText } from '../../question/visualTarget';
+import { QuizQuestion, QuizSettings, UploadedFile, QuizResult, AIPrefs, RationalePrefs, AIMode, type QuestionKind } from '../../types/quiz';
+import { localOfflineParser, looksLikeMCQ, hasMcqMarkers, preprocessRawQuizInput, parseMcqText, MCQ_SAMPLE } from '../../utils/quizParser';
+import { applyBatchVisualAttachments, scanEditorVisualTargets, insertVisualIntoTarget, autoMatchUploadedAssetsToText } from '../../question/visualTarget';
 import TargetedVisualModal, { type VisualCandidate } from './TargetedVisualModal';
 import { getUserApiKeys } from '../../utils/apiKeys';
 import { loadFileTree, createFile, ROOT_ID, saveFileTree, findNode, FileNode } from '../../utils/fileTree';
@@ -209,43 +209,83 @@ function FolderSelector({ selectedId, onSelect }: { selectedId: string | null; o
   );
 }
 
-/** Professional Copy Prompt button with shimmer feedback */
+/** Interactive Prompt Suite picker: Text Only, Image / Visual Only, or Both (15 Types). */
 function CopyPromptButton() {
-  const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<'text' | 'visual' | 'both' | null>(null);
 
-  const handleCopy = useCallback(() => {
-    const prompt = COPY_PROMPT_TEXT;
-    writeClipboardText(prompt).then(() => {
-      setCopied(true);
-      toast.success('MCQ format prompt copied');
-      setTimeout(() => setCopied(false), 2000);
+  const copyMode = (mode: 'text' | 'visual' | 'both') => {
+    const payload =
+      mode === 'text' ? COPY_PROMPT_TEXT_ONLY
+        : mode === 'visual' ? COPY_PROMPT_IMAGE_ONLY
+          : COPY_PROMPT_ALL_TYPES;
+    const label = mode === 'text' ? 'Text-Only' : mode === 'visual' ? 'Image / Visual' : 'Both (Text + Visual)';
+    writeClipboardText(payload).then(() => {
+      setCopiedId(mode);
+      toast.success(`📋 ${label} MCQ prompt copied!`);
+      setTimeout(() => { setCopiedId(null); setOpen(false); }, 900);
     }).catch(() => toast.error('Copy failed'));
-  }, []);
+  };
 
   return (
-    <button
-      onClick={handleCopy}
-      className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-3 py-2 rounded-xl transition-all active:scale-95 shadow-md border relative overflow-hidden ${
-        copied
-          ? 'bg-emerald-600 border-emerald-500/40 text-white shadow-emerald-500/20'
-          : 'text-white bg-gradient-to-r from-violet-600 to-primary border-primary/30 shadow-primary/20 hover:shadow-lg'
-      }`}
-      title="Copy professional AI prompt for ChatGPT, Claude, or Gemini"
-    >
-      {copied ? (
-        <>
-          <Check className="w-3.5 h-3.5" />
-          <span className="hidden xs:inline">Copied!</span>
-        </>
-      ) : (
-        <>
-          <span className="relative z-10">📋</span>
-          <span className="hidden xs:inline relative z-10">Copy Prompt</span>
-          {/* Shimmer effect */}
-          <span className="absolute inset-0 -translate-x-full animate-[shimmer_2s_infinite] bg-gradient-to-r from-transparent via-white/10 to-transparent pointer-events-none" />
-        </>
+    <div className="relative flex-shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-3 py-2 rounded-xl transition-all active:scale-95 shadow-sm border relative overflow-hidden whitespace-nowrap ${
+          copiedId
+            ? 'bg-emerald-600 border-emerald-500/40 text-white shadow-emerald-500/20'
+            : 'text-white bg-gradient-to-r from-violet-600 to-primary border-primary/30 shadow-primary/20 hover:shadow-md'
+        }`}
+        style={{ minHeight: 0, minWidth: 0 }}
+        title="Copy tailored MCQ prompts (Text only, Image only, or Both)"
+      >
+        {copiedId ? (
+          <>
+            <Check className="w-3.5 h-3.5" />
+            <span>Copied!</span>
+          </>
+        ) : (
+          <>
+            <span className="relative z-10">📋</span>
+            <span className="relative z-10">AI Prompt</span>
+            <ChevronDown className={`w-3 h-3 relative z-10 transition-transform ${open ? 'rotate-180' : ''}`} />
+          </>
+        )}
+      </button>
+
+      {open && (
+        <Overlay open={open} onClose={() => setOpen(false)} kind="center" layer="dialog" className="max-w-sm" label="Choose MCQ Prompt Type">
+          <OverlayHeader
+            title="Copy MCQ Generator Prompt"
+            subtitle="Tailored for ChatGPT, Claude & Gemini"
+            icon={<Sparkles className="h-4 w-4 text-primary" />}
+            onClose={() => setOpen(false)}
+          />
+          <OverlayBody className="space-y-2">
+            {([
+              { id: 'text' as const, emoji: '📝', title: 'Text Only MCQs', desc: 'Clean plain-text & clinical reasoning questions (zero image tags)', tone: 'border-emerald-500/35 bg-emerald-500/[0.08] text-emerald-700 dark:text-emerald-300' },
+              { id: 'visual' as const, emoji: '🖼️', title: 'Image / Visual MCQs Only', desc: 'Inline SVG diagrams, HTML clinical lab panels, [IMG:] & visual options', tone: 'border-sky-500/35 bg-sky-500/[0.08] text-sky-700 dark:text-sky-300' },
+              { id: 'both' as const, emoji: '⚡', title: 'Both (Text + Visual · 15 Types)', desc: 'Complete exam generator covering all 15 formats and visuals', tone: 'border-primary/35 bg-primary/[0.08] text-primary' },
+            ]).map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => copyMode(opt.id)}
+                className={`flex w-full items-start gap-2.5 rounded-2xl border p-3 text-left transition-all active:scale-[0.98] ${opt.tone}`}
+              >
+                <span className="text-lg leading-none mt-0.5">{opt.emoji}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-black">{opt.title}</p>
+                  <p className="mt-0.5 text-[10.5px] opacity-80 leading-snug">{opt.desc}</p>
+                </div>
+                {copiedId === opt.id ? <Check className="h-4 w-4 shrink-0 mt-1" /> : <ArrowRight className="h-3.5 w-3.5 shrink-0 mt-1 opacity-60" />}
+              </button>
+            ))}
+          </OverlayBody>
+        </Overlay>
       )}
-    </button>
+    </div>
   );
 }
 
@@ -280,6 +320,7 @@ export default function SetupScreen({
   const [targetVisualOpen, setTargetVisualOpen] = useState(false);
   const [targetVisualMode, setTargetVisualMode] = useState<'image' | 'url' | 'visual_file'>('image');
   const [targetVisualCandidate, setTargetVisualCandidate] = useState<VisualCandidate | null>(null);
+  const [inspectFilter, setInspectFilter] = useState<QuestionKind | 'issues' | 'all' | null>(null);
   const [undoStack, setUndoStack] = useState<string[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [targetFolderId, setTargetFolderId] = useState<string | null>(null);
@@ -624,8 +665,15 @@ export default function SetupScreen({
 
   const visualTargets = useMemo(() => scanEditorVisualTargets(debouncedText), [debouncedText]);
 
-  const jumpToEditorLine = useCallback((lineOneBased: number) => {
-    const el = (expandedEditor ? zenTextareaRef.current : textareaRef.current) ?? textareaRef.current;
+  const pendingJumpLineRef = useRef<number | null>(null);
+
+  const jumpToEditorLine = useCallback((lineOneBased: number, openZen = false) => {
+    if (openZen && !expandedEditor) {
+      pendingJumpLineRef.current = lineOneBased;
+      setExpandedEditor(true);
+      return;
+    }
+    const el = ((openZen || expandedEditor) ? zenTextareaRef.current : textareaRef.current) ?? textareaRef.current;
     if (!el) return;
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     const idx = Math.max(0, Math.min(lines.length - 1, lineOneBased - 1));
@@ -638,16 +686,25 @@ export default function SetupScreen({
     el.scrollTop = Math.max(0, Math.round(el.scrollHeight * ratio - el.clientHeight * 0.3));
   }, [expandedEditor, text]);
 
+  // Notice: also handle jumping to line when Zen MCQ Editor finishes opening
+  useEffect(() => {
+    if (!expandedEditor || pendingJumpLineRef.current === null) return;
+    const targetLine = pendingJumpLineRef.current;
+    pendingJumpLineRef.current = null;
+    const id = window.setTimeout(() => jumpToEditorLine(targetLine, true), 110);
+    return () => window.clearTimeout(id);
+  }, [expandedEditor, jumpToEditorLine]);
+
   const openBottomVisualPicker = (mode: 'image' | 'url' | 'visual_file') => {
     setTargetVisualCandidate(null);
-    if (scanEditorVisualTargets(text).length > 0) {
+    if (mode === 'url' || scanEditorVisualTargets(text).length > 0) {
       setTargetVisualMode(mode);
       setTargetVisualOpen(true);
       return;
     }
-    if (mode === 'url') { setShowAddUrl(true); return; }
     if (mode === 'visual_file') { visualFileRef.current?.click(); return; }
-    imageRef.current?.click();
+    setTargetVisualMode('image');
+    setTargetVisualOpen(true);
   };
 
   const insertSnippet = (snippet: string, keepFocus = false) => {
@@ -880,6 +937,7 @@ export default function SetupScreen({
           text: text || undefined,
           files: files.map(f => ({ base64: f.base64, mimeType: f.mimeType })),
           difficulty: settings.difficulty,
+          promptMode: aiPrefs.promptMode || 'both',
           userGeminiKey: useCustomKey ? (userKeys.gemini || undefined) : undefined,
           userCohereKey: useCustomKey ? (userKeys.cohere || undefined) : undefined,
           userOpenaiKey: useCustomKey ? (userKeys.openai || undefined) : undefined,
@@ -1068,7 +1126,7 @@ export default function SetupScreen({
         }}
       />
 
-      {/* Targeted Visual Attachment Modal (Q1..Q20+ / Case / Rationale / Option) */}
+      {/* Targeted Visual Attachment Modal (Q1..Q20+ / Case / Rationale / Option + Batch Numbered URLs) */}
       <TargetedVisualModal
         open={targetVisualOpen}
         mode={targetVisualMode}
@@ -1076,11 +1134,180 @@ export default function SetupScreen({
         preloaded={targetVisualCandidate}
         onClose={() => { setTargetVisualOpen(false); setTargetVisualCandidate(null); }}
         onAttach={(targetId, slot, snippet, optKey) => {
+          setUndoStack(s => [...s.slice(-9), text]);
           setText(prev => insertVisualIntoTarget(prev, targetId, slot, snippet, optKey));
           setError('');
         }}
+        onBatchAttach={(entries) => {
+          setUndoStack(s => [...s.slice(-9), text]);
+          let resultCount = 0;
+          let missingQs: number[] = [];
+          setText(prev => {
+            const res = applyBatchVisualAttachments(prev, entries);
+            resultCount = res.attachedCount;
+            missingQs = res.missingQuestions;
+            return res.text;
+          });
+          setError('');
+          if (missingQs.length > 0) {
+            toast.warning(`Attached ${resultCount} image(s); Q${missingQs.join(', Q')} not found in editor`);
+          } else {
+            toast.success(`🖼️ Attached ${resultCount} verified image${resultCount === 1 ? '' : 's'} cleanly!`);
+          }
+        }}
         onInsertAtCursor={(snippet) => insertSnippet(snippet)}
       />
+
+      {/* Interactive Question Type & Validation Issue Inspector (tap any type chip like 🚫 1 NOT / EXCEPT) */}
+      <Overlay
+        open={inspectFilter !== null && !!detection}
+        onClose={() => setInspectFilter(null)}
+        kind="sheet"
+        layer="sheet"
+        className="max-w-2xl"
+        label="Inspect Detected Questions & Errors"
+      >
+        <OverlayHeader
+          title="Question Inspector & Quick Edit"
+          subtitle={
+            inspectFilter === 'issues'
+              ? `${detection?.issues.length ?? 0} question error(s) — tap Jump & Fix to edit exact line`
+              : `${detection?.total ?? 0} valid questions detected — tap any question to edit`
+          }
+          icon={<Wand2 className="h-4 w-4 text-primary" />}
+          onClose={() => setInspectFilter(null)}
+        />
+        <OverlayBody className="space-y-3">
+          {detection && (
+            <>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                <button
+                  type="button"
+                  onClick={() => setInspectFilter('all')}
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-black whitespace-nowrap ${
+                    inspectFilter === 'all' ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-foreground/[0.04] text-foreground/70'
+                  }`}
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  All ({detection.total})
+                </button>
+                {(Object.entries(detection.kinds) as [QuestionKind, number][]).map(([k, n]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setInspectFilter(k)}
+                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-black whitespace-nowrap ${
+                      inspectFilter === k ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-foreground/[0.04] text-foreground/70'
+                    }`}
+                    style={{ minHeight: 0, minWidth: 0 }}
+                  >
+                    {KIND_META[k].emoji} {n} {KIND_META[k].label}
+                  </button>
+                ))}
+                {detection.issues.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setInspectFilter('issues')}
+                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-black whitespace-nowrap ${
+                      inspectFilter === 'issues'
+                        ? 'border-rose-500 bg-rose-500 text-white'
+                        : 'border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                    }`}
+                    style={{ minHeight: 0, minWidth: 0 }}
+                  >
+                    ⚠️ Errors ({detection.issues.length})
+                  </button>
+                )}
+              </div>
+
+              {inspectFilter === 'issues' ? (
+                <div className="space-y-2 max-h-[52vh] overflow-y-auto pr-1 thin-scrollbar">
+                  {detection.issues.map(iss => (
+                    <div key={`${iss.label}-${iss.line}`} className="flex items-start justify-between gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/[0.06] p-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white">{iss.label}</span>
+                          <span className="text-[10.5px] font-bold text-foreground/55">Line {iss.line}</span>
+                        </div>
+                        <p className="mt-1 text-xs font-bold text-rose-600 dark:text-rose-400">{iss.reason}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInspectFilter(null);
+                          jumpToEditorLine(iss.line, true);
+                        }}
+                        className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-[11px] font-black text-primary-foreground active:scale-95"
+                        style={{ minHeight: 0, minWidth: 0 }}
+                      >
+                        <Pencil className="w-3 h-3" /> Edit Line {iss.line}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[52vh] overflow-y-auto pr-1 thin-scrollbar">
+                  {(() => {
+                    const qTargets = visualTargets.filter(t => t.kind === 'question');
+                    const rows = detection.questions
+                      .map((qq, idx) => {
+                        const kind: QuestionKind = qq.kind || 'single';
+                        const normStem = String(qq.question || '').toLowerCase().replace(/\s+/g, ' ').slice(0, 32);
+                        const vt = qTargets.find(t => normStem && t.title.toLowerCase().replace(/\s+/g, ' ').includes(normStem.slice(0, 18))) ?? qTargets[idx];
+                        const cueMatch = kind === 'negative'
+                          ? (qq.question.match(/\b(NOT|EXCEPT|INCORRECT|FALSE|LEAST|CONTRAINDICATED)\b/i)?.[0]?.toUpperCase() || 'Negative keyword')
+                          : kind === 'clinical'
+                            ? (qq.question.match(/\b(FIRST|INITIAL|IMMEDIATE|BEST|MOST)\b/i)?.[0]?.toUpperCase() || 'Priority cue')
+                            : null;
+                        return { qq, idx, kind, vt, cueMatch };
+                      })
+                      .filter(r => inspectFilter === 'all' || r.kind === inspectFilter);
+
+                    if (!rows.length) {
+                      return <p className="py-6 text-center text-xs text-foreground/55">No matching questions in this filter.</p>;
+                    }
+
+                    return rows.map(({ qq, idx, kind, vt, cueMatch }) => {
+                      const qLabel = vt?.label || `Q${idx + 1}`;
+                      const startLine = vt ? vt.startLine + 1 : 1;
+                      return (
+                        <div key={`${qLabel}-${idx}`} className="rounded-2xl border border-border bg-foreground/[0.025] p-3 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="rounded-md bg-primary px-2 py-0.5 text-[10px] font-black text-primary-foreground">{qLabel}</span>
+                              <span className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] font-bold text-foreground/70">
+                                {KIND_META[kind].emoji} {KIND_META[kind].label}
+                              </span>
+                              <span className="text-[10px] font-semibold text-foreground/45">Line {startLine}</span>
+                              {cueMatch && (
+                                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-amber-700 dark:text-amber-300">
+                                  Cue: &ldquo;{cueMatch}&rdquo;
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInspectFilter(null);
+                                jumpToEditorLine(startLine, true);
+                              }}
+                              className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-primary/15 border border-primary/30 px-2.5 py-1 text-[10.5px] font-black text-primary active:scale-95"
+                              style={{ minHeight: 0, minWidth: 0 }}
+                            >
+                              <Pencil className="w-3 h-3" /> Edit {qLabel}
+                            </button>
+                          </div>
+                          <p className="text-xs font-medium text-foreground/85 leading-relaxed line-clamp-3">{qq.question}</p>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              )}
+            </>
+          )}
+        </OverlayBody>
+      </Overlay>
 
       {/* Expandable 85vh Zen Full-View Drawer (focuses keyboard editor directly) */}
       <Overlay
@@ -1097,13 +1324,23 @@ export default function SetupScreen({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-xs font-black text-foreground">MCQ Editor</span>
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+              <button
+                type="button"
+                onClick={() => { setExpandedEditor(false); setInspectFilter('all'); }}
+                className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-600 dark:text-emerald-400"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
                 {detection?.total ?? 0} Valid • {detection ? Object.keys(detection.kinds).length : 0} Types
-              </span>
+              </button>
               {(detection?.issues.length ?? 0) > 0 && (
-                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-black text-amber-600 dark:text-amber-400">
-                  {detection!.issues.length} Issues
-                </span>
+                <button
+                  type="button"
+                  onClick={() => { setExpandedEditor(false); setInspectFilter('issues'); }}
+                  className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-black text-amber-600 dark:text-amber-400"
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  {detection!.issues.length} Issues ↗
+                </button>
               )}
             </div>
             <div className="flex items-center gap-1.5">
@@ -1118,11 +1355,21 @@ export default function SetupScreen({
               <button
                 type="button"
                 onClick={() => void handleSmartClipboardPasteButton()}
-                className="flex items-center gap-1 rounded-xl border border-foreground/10 bg-foreground/5 px-2.5 py-1.5 text-[11px] font-bold text-foreground/75"
+                className="flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300"
                 style={{ minHeight: 0, minWidth: 0 }}
               >
                 <Clipboard className="w-3.5 h-3.5" /> Paste
               </button>
+              {text && (
+                <button
+                  type="button"
+                  onClick={() => { setUndoStack(s => [...s.slice(-9), text]); setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                  className="flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/14 px-2.5 py-1.5 text-[11px] font-black text-rose-600 dark:text-rose-400"
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> 🗑️ Clear
+                </button>
+              )}
               {undoStack.length > 0 && (
                 <button
                   type="button"
@@ -1132,16 +1379,6 @@ export default function SetupScreen({
                   style={{ minHeight: 0, minWidth: 0 }}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
-              {text && (
-                <button
-                  type="button"
-                  onClick={() => { setUndoStack(s => [...s.slice(-9), text]); setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
-                  className="flex items-center gap-1 rounded-xl border border-red-500/20 bg-red-500/5 px-2 py-1.5 text-[11px] font-bold text-red-500"
-                  style={{ minHeight: 0, minWidth: 0 }}
-                >
-                  <X className="w-3.5 h-3.5" /> Clear
                 </button>
               )}
               <button
@@ -1363,12 +1600,10 @@ export default function SetupScreen({
         }}
       />
 
-      {/* ── Top Action Row ── */}
-      <div className="space-y-2 px-1">
-        {/* AI Generation: prominent row at the very top (opens a small window with the ON/OFF switch and your saved keys) */}
+      {/* ── Refined Studio Command Header ── */}
+      <div className="rounded-3xl border border-foreground/[0.08] bg-card/70 p-2.5 sm:p-3 space-y-2 backdrop-blur-md shadow-sm">
         <AISourceControls prefs={aiPrefs} onChange={(p) => { onAiPrefsChange(p); if (p.reportHelper !== aiPrefs.reportHelper) onReportHelperChange(p.reportHelper); }} onAddKey={onOpenApiKeys} />
-        <div className="cq-rail flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5">
-          {/* ── Left: Controls ── */}
+        <div className="cq-rail flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           <ShuffleControlsButton
             shuffleQuestions={settings.shuffleQuestions}
             shuffleOptions={settings.shuffleOptions}
@@ -1379,54 +1614,57 @@ export default function SetupScreen({
           {featureVisibility?.photoQuiz !== false && (
             <button
               onClick={() => setShowPhotoQuiz(true)}
-              className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/40 hover:text-foreground/70 bg-foreground/5 border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95"
+              className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+              style={{ minHeight: 0, minWidth: 0 }}
               title="Quick quiz from photo (OCR)"
             >
-              📷 <span className="hidden xs:inline">Photo</span>
+              📷 <span>Photo</span>
             </button>
           )}
           {featureVisibility?.highlighter !== false && (
             <button
               onClick={() => { if (text.trim().length > 10) setShowHighlighter(true); else toast('📖 Paste at least 10 characters first', { duration: 2000 }); }}
-              className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-2 rounded-xl transition-all active:scale-95 ${
+              className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap ${
                 text.trim().length > 10
-                  ? 'text-amber-400/70 hover:text-amber-400 bg-amber-500/5 border border-amber-500/20'
-                  : 'text-foreground/20 bg-foreground/3 border border-foreground/5 cursor-not-allowed'
+                  ? 'text-amber-600 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25'
+                  : 'text-foreground/35 bg-foreground/[0.03] border border-foreground/8'
               }`}
+              style={{ minHeight: 0, minWidth: 0 }}
               title="Highlight text to create targeted quiz"
             >
-              📖 <span className="hidden xs:inline">Highlight</span>
+              📖 <span>Highlight</span>
             </button>
           )}
           <CopyPromptButton />
           <button
-              onClick={() => { setFormatGuideSection('types'); setShowFormatGuide(true); }}
-              className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/40 hover:text-foreground/70 bg-foreground/5 border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95"
-              title="15 Supported MCQ formats & templates"
-            >
-              📋 <span className="hidden xs:inline">15 Formats</span>
-            </button>
+            onClick={() => { setFormatGuideSection('types'); setShowFormatGuide(true); }}
+            className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+            style={{ minHeight: 0, minWidth: 0 }}
+            title="15 Supported MCQ formats & templates"
+          >
+            📋 <span>15 Formats</span>
+          </button>
 
-          {/* ── Separator ── */}
-          <div className="flex-shrink-0 w-px h-6 bg-border/60 mx-0.5" />
+          <div className="flex-shrink-0 w-px h-5 bg-border/60 mx-0.5" />
 
-          {/* ── Right: Import & Export ── */}
           {featureVisibility?.csvImport !== false && (
             <button
               onClick={() => setShowBulkImport(true)}
-              className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/40 hover:text-foreground/70 bg-foreground/5 border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95"
+              className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+              style={{ minHeight: 0, minWidth: 0 }}
               title="Bulk import from CSV"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" /> <span className="hidden xs:inline">CSV</span>
+              <FileSpreadsheet className="w-3.5 h-3.5" /> <span>CSV</span>
             </button>
           )}
           <button
-              onClick={() => setShowExportImport(true)}
-              className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/40 hover:text-foreground/70 bg-foreground/5 border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95"
-              title="Export & Import quizzes"
-            >
-              ↔️ <span className="hidden xs:inline">Export/Import</span>
-            </button>
+            onClick={() => setShowExportImport(true)}
+            className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+            style={{ minHeight: 0, minWidth: 0 }}
+            title="Export & Import quizzes"
+          >
+            ↔️ <span>Transfer</span>
+          </button>
         </div>
       </div>
 
@@ -1478,18 +1716,18 @@ export default function SetupScreen({
           </div>
 
           <div className="h-px bg-foreground/[0.07]" />
-          {/* Interactive 15-Type Cheat-Sheet Launcher */}
+          {/* Interactive 15-Type Cheat-Sheet Launcher — single straight line */}
           <div className="flex items-center justify-between gap-2 mb-1">
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[9px] text-foreground/30 font-semibold">Supports:</span>
-              {['15 MCQ Types', '🖼️ IMG/SVG/HTML', '📃 TXT/MD/JSON'].map(t => (
-                <span key={t} className="text-[9px] text-foreground/40 bg-foreground/[0.04] border border-foreground/[0.06] px-1.5 py-0.5 rounded-md font-medium">{t}</span>
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap min-w-0">
+              <span className="shrink-0 text-[9px] text-foreground/40 font-bold">Supports:</span>
+              {['15 MCQ Types', 'IMG/SVG/HTML', 'TXT/MD/JSON'].map(t => (
+                <span key={t} className="shrink-0 text-[9px] text-foreground/60 bg-foreground/[0.04] border border-foreground/[0.07] px-1.5 py-0.5 rounded-md font-semibold whitespace-nowrap">{t}</span>
               ))}
             </div>
             <button
               type="button"
               onClick={() => { setFormatGuideSection('types'); setShowFormatGuide(true); }}
-              className="shrink-0 text-[10px] font-black text-primary hover:underline"
+              className="shrink-0 text-[10px] font-black text-primary hover:underline whitespace-nowrap"
               style={{ minHeight: 0, minWidth: 0 }}
             >
               Templates (15) ↗
@@ -1522,26 +1760,36 @@ export default function SetupScreen({
             onChange={handleFileAdd}
           />
 
-          {/* Top Header Bar of Paste Box */}
+          {/* Top Header Bar of Paste Box: Upload · Green Paste · Red Clear (side-by-side) · Undo · Editor */}
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
               disabled={loading}
-              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+              className="flex items-center gap-1.5 bg-foreground/[0.05] border border-foreground/12 text-foreground/80 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
               style={{ minHeight: 0, minWidth: 0 }}
             >
-              <Upload className="w-3.5 h-3.5" /> <span>Upload File</span>
+              <Upload className="w-3.5 h-3.5" /> <span>Upload</span>
             </button>
             <button
               type="button"
               onClick={() => void handleSmartClipboardPasteButton()}
               disabled={loading}
-              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 active:bg-foreground/10 disabled:opacity-40 cursor-pointer"
+              className="flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-black py-2 px-2.5 rounded-xl transition-all active:scale-95 hover:bg-emerald-500/20 disabled:opacity-40 cursor-pointer"
               style={{ minHeight: 0, minWidth: 0 }}
             >
               <Clipboard className="w-3.5 h-3.5" /> <span>Paste</span>
             </button>
+            {(text || files.length > 0) && (
+              <button
+                type="button"
+                onClick={() => { setUndoStack(s => [...s.slice(-9), text]); setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                className="flex items-center gap-1 bg-rose-500/14 border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/22 text-xs font-black py-2 px-2.5 rounded-xl transition-all active:scale-95 cursor-pointer"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <span>🗑️</span> <span>Clear</span>
+              </button>
+            )}
             {undoStack.length > 0 && (
               <button
                 type="button"
@@ -1564,16 +1812,6 @@ export default function SetupScreen({
               </button>
             )}
             <div className="ml-auto flex items-center gap-1">
-              {(text || files.length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => { setUndoStack(s => [...s.slice(-9), text]); setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
-                  className="flex items-center gap-1 text-xs text-foreground/35 hover:text-red-400 transition-colors font-bold py-2 px-2"
-                  style={{ minHeight: 0, minWidth: 0 }}
-                >
-                  <X className="w-3.5 h-3.5" /> Clear
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1584,7 +1822,7 @@ export default function SetupScreen({
                 title="Open focused keyboard editor"
                 style={{ minHeight: 0, minWidth: 0 }}
               >
-                <Maximize2 className="w-3.5 h-3.5" /> <span className="hidden xs:inline">Editor</span>
+                <Maximize2 className="w-3.5 h-3.5" /> <span>Editor</span>
               </button>
             </div>
           </div>
@@ -1657,22 +1895,57 @@ export default function SetupScreen({
                 </div>
                 {isMcq && Object.keys(detection.kinds).length > 0 && (Object.keys(detection.kinds).length > 1 || !detection.kinds.single) && (
                   <div className="pl-6 flex flex-wrap gap-1.5" data-testid="detect-kinds">
-                    {(Object.entries(detection.kinds) as [keyof typeof KIND_META, number][]).map(([k, n]) => (
-                      <span key={k} data-testid={`detect-kind-${k}`} className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/[0.07] px-2 py-0.5 text-[10.5px] font-black text-primary">
-                        <span aria-hidden>{KIND_META[k].emoji}</span>{n} {KIND_META[k].label}
-                      </span>
-                    ))}
+                    {(Object.entries(detection.kinds) as [keyof typeof KIND_META, number][]).map(([k, n]) => {
+                      const qTargets = visualTargets.filter(t => t.kind === 'question');
+                      const matchingNums = n <= 3
+                        ? detection.questions
+                            .map((qq, idx) => {
+                              if ((qq.kind || 'single') !== k) return null;
+                              const normStem = String(qq.question || '').toLowerCase().replace(/\s+/g, ' ').slice(0, 28);
+                              const vt = qTargets.find(t => normStem && t.title.toLowerCase().replace(/\s+/g, ' ').includes(normStem.slice(0, 16))) ?? qTargets[idx];
+                              return vt?.label || `Q${idx + 1}`;
+                            })
+                            .filter(Boolean)
+                        : [];
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          data-testid={`detect-kind-${k}`}
+                          onClick={() => setInspectFilter(k)}
+                          title={`Tap to inspect & edit ${KIND_META[k].label} question(s)`}
+                          className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/[0.08] hover:bg-primary/15 px-2.5 py-0.5 text-[10.5px] font-black text-primary transition-all active:scale-95 cursor-pointer"
+                          style={{ minHeight: 0, minWidth: 0 }}
+                        >
+                          <span aria-hidden>{KIND_META[k].emoji}</span>
+                          <span>{n} {KIND_META[k].label}</span>
+                          {matchingNums.length > 0 && (
+                            <span className="ml-0.5 rounded bg-primary/15 px-1 text-[9.5px] font-black">{matchingNums.join(', ')}</span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 {bad > 0 && (
                   <div className="pl-6 space-y-1 text-amber-700 dark:text-amber-400 font-semibold" data-testid="detect-issues">
-                    <p>⚠ {bad} question{bad !== 1 ? 's' : ''} not loaded — fix {bad !== 1 ? 'these' : 'this'}:</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p>⚠ {bad} question{bad !== 1 ? 's' : ''} not loaded — fix {bad !== 1 ? 'these' : 'this'}:</p>
+                      <button
+                        type="button"
+                        onClick={() => setInspectFilter('issues')}
+                        className="shrink-0 text-[10px] font-black text-rose-600 dark:text-rose-400 underline"
+                        style={{ minHeight: 0, minWidth: 0 }}
+                      >
+                        Inspect All ({bad})
+                      </button>
+                    </div>
                     {(showAllIssues ? detection.issues : detection.issues.slice(0, 5)).map(iss => (
                       <div key={`${iss.label}-${iss.line}`} data-testid="detect-issue" className="flex items-center justify-between gap-2 text-[10px] text-amber-700/90 dark:text-amber-400/80">
                         <span>{iss.label}: {iss.reason} <span className="opacity-60">(line {iss.line})</span></span>
                         <button
                           type="button"
-                          onClick={() => jumpToEditorLine(iss.line)}
+                          onClick={() => jumpToEditorLine(iss.line, true)}
                           className="shrink-0 rounded-md border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[9.5px] font-black text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
                           style={{ minHeight: 0, minWidth: 0 }}
                         >

@@ -104,6 +104,8 @@ const DETAIL_KEY_RE = /^qd:(\d{4}-\d{2}|undated)$/;
 const DETAIL_IDB_PREFIX = 'qmp_detail_';
 /** Lightweight cloud path registry for visual assets synced to private Supabase `mcq-assets`. */
 export const ASSET_INDEX_KEY = 'mcq_assets_index';
+export const ASSET_PACK_PREFIX = 'mcq_assets_pack:';
+const ASSET_PACK_RE = /^mcq_assets_pack:\d{1,2}$/;
 
 /** localStorage keys whose writes mean "the synced data may have changed" (includes the IDB mirrors). */
 export const LS_WATCH_KEYS: ReadonlySet<string> = new Set([
@@ -122,14 +124,14 @@ export const DEVICE_ONLY_ITEMS = [
 ];
 
 export function isSyncKey(key: string): boolean {
-  return key in LS_MAP || key in STORE_MAP || HISTORY_KEY_RE.test(key) || DETAIL_KEY_RE.test(key) || key === ASSET_INDEX_KEY;
+  return key in LS_MAP || key in STORE_MAP || HISTORY_KEY_RE.test(key) || DETAIL_KEY_RE.test(key) || key === ASSET_INDEX_KEY || ASSET_PACK_RE.test(key);
 }
 
 export function describeSection(key: string): SectionInfo {
   if (LS_MAP[key]) return LS_MAP[key];
   if (STORE_MAP[key]) return STORE_MAP[key];
   if (key === ASSET_INDEX_KEY) return { key, label: 'Visual MCQ asset index', group: 'library' };
-  if (key === 'mcq_assets_backup') return { key, label: 'Visual MCQ images & diagrams', group: 'library' };
+  if (key === 'mcq_assets_backup' || ASSET_PACK_RE.test(key)) return { key, label: 'Visual MCQ images & diagrams', group: 'library' };
   const dm = DETAIL_KEY_RE.exec(key);
   if (dm) {
     if (dm[1] === 'undated') return { key, label: 'Quiz questions - undated', group: 'quiz' };
@@ -404,6 +406,8 @@ export async function readAllLocalSections(): Promise<Record<string, unknown>> {
     if (assetIndex && Object.keys(assetIndex.items).length > 0) {
       out[ASSET_INDEX_KEY] = assetIndex;
     }
+    const packs = await AssetStorageService.exportCloudPacks();
+    Object.assign(out, packs);
   } catch { /* ignore */ }
   return out;
 }
@@ -496,6 +500,18 @@ export async function applySectionsToDevice(
   }
   if (!skip.has(ASSET_INDEX_KEY) && target[ASSET_INDEX_KEY] !== undefined) {
     try { AssetStorageService.applySyncIndex(target[ASSET_INDEX_KEY]); } catch { /* ignore */ }
+  }
+  const incomingPacks: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(target)) {
+    if (ASSET_PACK_RE.test(key) && !skip.has(key) && val !== undefined) {
+      incomingPacks[key] = val;
+    }
+  }
+  if (Object.keys(incomingPacks).length > 0) {
+    try {
+      const added = await AssetStorageService.importCloudPacks(incomingPacks);
+      if (added > 0) changed.push(...Object.keys(incomingPacks));
+    } catch { /* ignore */ }
   }
   return changed;
 }

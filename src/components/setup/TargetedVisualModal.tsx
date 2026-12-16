@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, Check, Clipboard, FileCode, Image as ImageIcon, Link2, Loader2, Search, Sparkles, Upload,
+  AlertCircle, Check, Clipboard, FileCode, Image as ImageIcon, Layers, Link2, Loader2, Search, Sparkles, Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overlay';
 import AssetImage from '../visuals/AssetImage';
 import { AssetStorageService } from '../../storage/AssetStorageService';
-import { verifyExternalImageLoads, type ExternalImageProbe } from '../../visuals/imageProcessor';
+import { dataUrlToBlob, verifyExternalImageLoads, type ExternalImageProbe } from '../../visuals/imageProcessor';
 import { processBatchUploadFiles } from '../../visuals/importers';
 import { sanitizeHtmlVisual } from '../../visuals/sanitize';
 import { readClipboardRich } from '../../platform/clipboard';
 import {
+  parseBatchNumberedUrls,
   scanEditorVisualTargets,
   type VisualTargetSlot,
 } from '../../question/visualTarget';
@@ -22,6 +23,14 @@ export interface VisualCandidate {
   kind: 'image' | 'svg' | 'html' | 'url';
 }
 
+interface BatchUrlItem {
+  questionNumber: number;
+  rawUrl: string;
+  status: 'probing' | 'ok' | 'error';
+  probe?: ExternalImageProbe;
+  storedRef?: string;
+}
+
 interface Props {
   open: boolean;
   mode: 'image' | 'url' | 'visual_file';
@@ -29,6 +38,7 @@ interface Props {
   preloaded?: VisualCandidate | null;
   onClose: () => void;
   onAttach: (targetId: string, slot: VisualTargetSlot, snippet: string, optionKey?: string) => void;
+  onBatchAttach?: (entries: { questionNumber: number; snippet: string; slot?: VisualTargetSlot }[]) => void;
   onInsertAtCursor: (snippet: string) => void;
 }
 
@@ -39,6 +49,7 @@ export default function TargetedVisualModal({
   preloaded,
   onClose,
   onAttach,
+  onBatchAttach,
   onInsertAtCursor,
 }: Props) {
   const targets = useMemo(() => scanEditorVisualTargets(rawText), [rawText]);
@@ -54,20 +65,30 @@ export default function TargetedVisualModal({
   const [search, setSearch] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
 
-  // URL probe state
+  // URL probe + batch numbered URL mode state
+  const [urlSubMode, setUrlSubMode] = useState<'single' | 'batch'>('single');
   const [urlInput, setUrlInput] = useState<string>('');
   const [probing, setProbing] = useState<boolean>(false);
   const [probe, setProbe] = useState<ExternalImageProbe | null>(null);
+  const [saveOfflineCopy, setSaveOfflineCopy] = useState<boolean>(true);
+  const [batchUrlText, setBatchUrlText] = useState<string>('');
+  const [batchSlot, setBatchSlot] = useState<'stem' | 'rationale'>('stem');
+  const [batchItems, setBatchItems] = useState<BatchUrlItem[]>([]);
 
   const imgInputRef = useRef<HTMLInputElement>(null);
   const codeInputRef = useRef<HTMLInputElement>(null);
+  const batchSeqRef = useRef(0);
 
   useEffect(() => {
     if (!open) return;
     setActiveMode(mode);
+    setUrlSubMode('single');
     setCandidate(preloaded ?? null);
     setSearch('');
     setUrlInput('');
+    setBatchUrlText('');
+    setBatchItems([]);
+    setBatchSlot('stem');
     setProbe(null);
     setOnlyPending(pendingTargets.length > 0 && preloaded == null && mode !== 'visual_file');
     const first = pendingTargets[0] ?? targets.find(t => t.kind === 'question') ?? targets[0];
@@ -98,21 +119,52 @@ export default function TargetedVisualModal({
     }
   }, [selectedTarget?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const tryCacheProbeOffline = async (res: ExternalImageProbe): Promise<string | null> => {
+    if (!res.ok || !res.url) return null;
+    if (res.offlineDataUrl) {
+      const parsed = dataUrlToBlob(res.offlineDataUrl);
+      if (parsed) {
+        const rec = await AssetStorageService.storeProcessedImage(parsed.blob, res.filename || 'url-image.webp');
+        return rec.ref;
+      }
+    }
+    if (!saveOfflineCopy || res.corsRestricted) return null;
+    try {
+      const resp = await fetch(res.url, { mode: 'cors' });
+      if (!resp.ok) return null;
+      const blob = await resp.blob();
+      if (!blob.type.startsWith('image/') && blob.size < 32) return null;
+      const rec = await AssetStorageService.storeProcessedImage(blob, res.filename || 'url-image.webp');
+      return rec.ref;
+    } catch {
+      return null;
+    }
+  };
+
   useEffect(() => {
-    if (!open || activeMode !== 'url') return;
+    if (!open || activeMode !== 'url' || urlSubMode !== 'single') return;
     const trimmed = urlInput.trim();
     if (!trimmed) { setProbe(null); return; }
+    const maybeBatch = parseBatchNumberedUrls(trimmed);
+    if (maybeBatch.length >= 2 || (trimmed.includes('\n') && maybeBatch.length >= 1)) {
+      setBatchUrlText(trimmed);
+      setUrlInput('');
+      setUrlSubMode('batch');
+      return;
+    }
     const timer = window.setTimeout(async () => {
       setProbing(true);
       try {
         const res = await verifyExternalImageLoads(trimmed);
         setProbe(res);
         if (res.ok && res.url) {
+          const cachedRef = await tryCacheProbeOffline(res).catch(() => null);
+          const finalSrc = cachedRef || res.url;
           setCandidate({
-            snippet: `[IMG: ${res.url}]`,
-            previewUrl: res.url,
-            label: res.filename || res.url,
-            kind: 'url',
+            snippet: `[IMG: ${finalSrc}]`,
+            previewUrl: finalSrc,
+            label: cachedRef ? `${res.filename || 'Image'} · Offline Synced` : (res.filename || res.url),
+            kind: cachedRef ? 'image' : 'url',
           });
         }
       } finally {
@@ -120,7 +172,96 @@ export default function TargetedVisualModal({
       }
     }, 420);
     return () => window.clearTimeout(timer);
-  }, [urlInput, open, activeMode]);
+  }, [urlInput, open, activeMode, urlSubMode, saveOfflineCopy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!open || activeMode !== 'url' || urlSubMode !== 'batch') return;
+    const parsed = parseBatchNumberedUrls(batchUrlText);
+    if (parsed.length === 0) {
+      setBatchItems([]);
+      return;
+    }
+    const seq = ++batchSeqRef.current;
+    setBatchItems(parsed.map(p => ({ questionNumber: p.questionNumber, rawUrl: p.url, status: 'probing' })));
+
+    const timer = window.setTimeout(async () => {
+      await Promise.all(parsed.map(async (p, idx) => {
+        const res = await verifyExternalImageLoads(p.url);
+        let storedRef: string | undefined;
+        if (res.ok) {
+          storedRef = (await tryCacheProbeOffline(res).catch(() => null)) || undefined;
+        }
+        if (batchSeqRef.current !== seq) return;
+        setBatchItems(prev => prev.map((it, i) => (
+          i === idx
+            ? { ...it, status: res.ok ? 'ok' : 'error', probe: res, storedRef }
+            : it
+        )));
+      }));
+    }, 320);
+
+    return () => window.clearTimeout(timer);
+  }, [batchUrlText, open, activeMode, urlSubMode, saveOfflineCopy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleConfirmBatchAttach = () => {
+    if (!onBatchAttach) return;
+    const ready = batchItems.filter(it => it.status === 'ok' && (it.storedRef || it.probe?.url));
+    if (ready.length === 0) return;
+    onBatchAttach(ready.map(it => ({
+      questionNumber: it.questionNumber,
+      snippet: `[IMG: ${it.storedRef || it.probe!.url!}]`,
+      slot: batchSlot,
+    })));
+    onClose();
+  };
+
+  const handleDirectClipboardPasteEvent = async (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const dt = e.clipboardData;
+    if (!dt) return;
+    const files = Array.from(dt.files || []).filter(f => f.type.startsWith('image/'));
+    if (!files.length && dt.items) {
+      for (const item of Array.from(dt.items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+    }
+    if (files.length > 0) {
+      e.preventDefault();
+      setBusy(true);
+      try {
+        const rec = await AssetStorageService.storeProcessedImage(files[0], files[0].name || `clip-${Date.now()}.png`);
+        setCandidate({
+          snippet: `[IMG: ${rec.ref}]`,
+          previewUrl: rec.ref,
+          label: rec.filename,
+          kind: 'image',
+        });
+        toast.success('📋 Image ready from clipboard!');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not store pasted image');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    const txt = dt.getData('text/plain')?.trim() || '';
+    if (txt) {
+      const batchParsed = parseBatchNumberedUrls(txt);
+      if (batchParsed.length >= 2 || (txt.includes('\n') && batchParsed.length >= 1)) {
+        e.preventDefault();
+        setActiveMode('url');
+        setUrlSubMode('batch');
+        setBatchUrlText(txt);
+      } else if (/^https?:\/\//i.test(txt)) {
+        e.preventDefault();
+        setActiveMode('url');
+        setUrlSubMode('single');
+        setUrlInput(txt);
+      }
+    }
+  };
 
   const filteredTargets = useMemo(() => {
     const base = onlyPending ? pendingTargets : targets;
@@ -207,11 +348,22 @@ export default function TargetedVisualModal({
           kind: 'image',
         });
         toast.success('📋 Image ready from clipboard');
-      } else if (res.kind === 'text' && /^https?:\/\//i.test(res.text.trim())) {
-        setActiveMode('url');
-        setUrlInput(res.text.trim());
+      } else if (res.kind === 'text' && res.text.trim()) {
+        const txt = res.text.trim();
+        const maybeBatch = parseBatchNumberedUrls(txt);
+        if (maybeBatch.length >= 2) {
+          setActiveMode('url');
+          setUrlSubMode('batch');
+          setBatchUrlText(txt);
+        } else if (/^https?:\/\//i.test(txt)) {
+          setActiveMode('url');
+          setUrlSubMode('single');
+          setUrlInput(txt);
+        } else {
+          toast.error('Clipboard has text — pick from gallery or tap keyboard paste box below');
+        }
       } else {
-        toast.error('No image in clipboard — pick from gallery or enter URL');
+        toast.error('No image in clipboard — pick from gallery or tap keyboard paste box below');
       }
     } catch {
       toast.error('Clipboard unavailable — choose from gallery');
@@ -327,22 +479,131 @@ export default function TargetedVisualModal({
               </div>
             </div>
           ) : activeMode === 'url' ? (
-            <div className="space-y-2">
-              <input
-                type="url"
-                value={urlInput}
-                onChange={e => setUrlInput(e.target.value)}
-                placeholder="https://cdn.example.com/femur.png"
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground focus:border-primary/50 focus:outline-none"
-              />
-              {probing && (
-                <div className="flex items-center gap-2 text-xs text-foreground/60">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> Verifying image URL…
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex rounded-xl border border-border bg-foreground/[0.03] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setUrlSubMode('single')}
+                    className={`rounded-lg px-2.5 py-1 text-[10.5px] font-black transition-all ${
+                      urlSubMode === 'single' ? 'bg-background text-primary shadow-sm' : 'text-foreground/55'
+                    }`}
+                    style={{ minHeight: 0, minWidth: 0 }}
+                  >
+                    Single URL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUrlSubMode('batch')}
+                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-black transition-all ${
+                      urlSubMode === 'batch' ? 'bg-background text-primary shadow-sm' : 'text-foreground/55'
+                    }`}
+                    style={{ minHeight: 0, minWidth: 0 }}
+                  >
+                    <Layers className="h-3 w-3" /> Batch (1. link, 2. link…)
+                  </button>
                 </div>
-              )}
-              {!probing && probe && !probe.ok && (
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-500">
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {probe.error || 'Could not load image URL'}
+                <label className="flex items-center gap-1 text-[10px] font-bold text-foreground/60 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={saveOfflineCopy}
+                    onChange={e => setSaveOfflineCopy(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded accent-primary"
+                  />
+                  Offline Sync
+                </label>
+              </div>
+
+              {urlSubMode === 'single' ? (
+                <>
+                  <textarea
+                    rows={2}
+                    value={urlInput}
+                    onChange={e => setUrlInput(e.target.value)}
+                    placeholder="Paste image URL, share/Drive link, or numbered list (1. link, 2. link…)"
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground focus:border-primary/50 focus:outline-none resize-none"
+                  />
+                  {probing && (
+                    <div className="flex items-center gap-2 text-xs text-foreground/60">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> Resolving &amp; verifying image URL…
+                    </div>
+                  )}
+                  {!probing && probe && !probe.ok && (
+                    <div className="flex items-start gap-1.5 text-xs font-semibold text-rose-500">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                      <span>{probe.error || 'Could not load image URL'}</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-2.5">
+                  <textarea
+                    rows={4}
+                    value={batchUrlText}
+                    onChange={e => setBatchUrlText(e.target.value)}
+                    placeholder={'Paste numbered URLs matching Q# in your quiz:\n1. https://cdn.example.com/a.png\n2. https://cdn.example.com/b.jpg\n4. https://cdn.example.com/c.webp\n10. https://cdn.example.com/d.png'}
+                    className="w-full rounded-xl border border-border bg-background p-2.5 font-mono text-[11px] leading-relaxed text-foreground focus:border-primary/50 focus:outline-none"
+                  />
+                  {batchItems.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold">
+                        <span className="text-foreground/60">
+                          {batchItems.filter(i => i.status === 'ok').length}/{batchItems.length} verified · attach to:
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {(['stem', 'rationale'] as const).map(s => (
+                            <button
+                              key={s}
+                              type="button"
+                              onClick={() => setBatchSlot(s)}
+                              className={`rounded-lg border px-2 py-0.5 text-[10px] font-black ${
+                                batchSlot === s ? 'border-primary bg-primary/12 text-primary' : 'border-border text-foreground/60'
+                              }`}
+                              style={{ minHeight: 0, minWidth: 0 }}
+                            >
+                              {s === 'stem' ? '📌 Stem' : '📖 Rationale'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="max-h-40 overflow-y-auto space-y-1 pr-1 thin-scrollbar">
+                        {batchItems.map((item, idx) => {
+                          const hasQ = targets.some(t => t.kind === 'question' && t.label.toUpperCase() === `Q${item.questionNumber}`);
+                          const thumbSrc = item.storedRef || item.probe?.url;
+                          return (
+                            <div key={`${item.questionNumber}-${idx}`} className="flex items-center gap-2 rounded-xl border border-border/70 bg-background/70 px-2.5 py-1.5">
+                              <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black ${
+                                hasQ ? 'bg-primary text-primary-foreground' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                              }`}>
+                                Q{item.questionNumber}
+                              </span>
+                              {item.status === 'probing' ? (
+                                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+                              ) : item.status === 'ok' && thumbSrc ? (
+                                <div className="h-8 w-8 shrink-0 overflow-hidden rounded border border-border bg-white/80">
+                                  <AssetImage src={thumbSrc} alt={`Q${item.questionNumber}`} maxHeight={32} compact />
+                                </div>
+                              ) : (
+                                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[10.5px] font-semibold text-foreground/80">
+                                  {item.status === 'ok'
+                                    ? `${item.probe?.filename || 'Image'}${item.probe?.unwrappedFrom ? ' (unwrapped)' : ''}`
+                                    : item.status === 'probing'
+                                      ? 'Verifying URL…'
+                                      : item.probe?.error || 'Could not load image'}
+                                </p>
+                                {!hasQ && (
+                                  <p className="text-[9.5px] font-bold text-amber-600 dark:text-amber-400">Q{item.questionNumber} not found in editor</p>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -366,37 +627,48 @@ export default function TargetedVisualModal({
               />
             </div>
           ) : (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => imgInputRef.current?.click()}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5 text-xs font-black text-primary active:scale-95"
-              >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
-                Gallery / File
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleClipboardImage()}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 py-2.5 text-xs font-bold text-foreground/80 active:scale-95"
-              >
-                <Clipboard className="h-4 w-4" /> Paste Clipboard
-              </button>
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => imgInputRef.current?.click()}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5 text-xs font-black text-primary active:scale-95"
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
+                  Gallery / File
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleClipboardImage()}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3 py-2.5 text-xs font-black text-emerald-700 dark:text-emerald-300 active:scale-95"
+                >
+                  <Clipboard className="h-4 w-4" /> Paste Clipboard
+                </button>
+                <input
+                  ref={imgInputRef}
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*"
+                  className="hidden"
+                  onChange={e => void handleImageFilePicked(e.target.files)}
+                />
+              </div>
               <input
-                ref={imgInputRef}
-                type="file"
-                accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*"
-                className="hidden"
-                onChange={e => void handleImageFilePicked(e.target.files)}
+                type="text"
+                readOnly
+                value=""
+                onChange={() => {}}
+                onPaste={(e) => void handleDirectClipboardPasteEvent(e)}
+                placeholder="📋 Tap here to paste screenshot from Keyboard Clipboard Manager…"
+                className="w-full rounded-xl border border-dashed border-foreground/20 bg-background/60 px-3 py-2 text-[11px] font-semibold text-foreground/70 placeholder:text-foreground/45 focus:border-primary/50 focus:outline-none"
               />
             </div>
           )}
         </div>
 
         {/* 2. Target Question / Case selector */}
-        {targets.length > 0 ? (
+        {!(activeMode === 'url' && urlSubMode === 'batch') && (targets.length > 0 ? (
           <>
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -531,32 +803,36 @@ export default function TargetedVisualModal({
           <div className="rounded-xl border border-border/60 bg-foreground/[0.02] p-3 text-xs text-foreground/60">
             No <code>Q#</code> or <code>CASE</code> blocks detected yet — attaching will insert directly at the editor cursor.
           </div>
-        )}
+        ))}
 
-        <label className="flex items-center gap-2 pt-1 text-xs font-semibold text-foreground/75 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={addAnother}
-            onChange={e => setAddAnother(e.target.checked)}
-            className="h-4 w-4 rounded accent-primary"
-          />
-          <span>Attach &amp; Add Another (advance automatically across Q1–Q20+)</span>
-        </label>
+        {!(activeMode === 'url' && urlSubMode === 'batch') && (
+          <label className="flex items-center gap-2 pt-1 text-xs font-semibold text-foreground/75 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={addAnother}
+              onChange={e => setAddAnother(e.target.checked)}
+              className="h-4 w-4 rounded accent-primary"
+            />
+            <span>Attach &amp; Add Another (advance automatically across Q1–Q20+)</span>
+          </label>
+        )}
       </OverlayBody>
 
       <OverlayFooter className="flex-wrap justify-between gap-2">
-        <button
-          type="button"
-          disabled={!candidate}
-          onClick={() => {
-            if (!candidate) return;
-            onInsertAtCursor(candidate.snippet);
-            onClose();
-          }}
-          className="rounded-xl border border-border bg-foreground/[0.04] px-3 py-2 text-xs font-bold text-foreground/75 disabled:opacity-40"
-        >
-          Insert at Cursor
-        </button>
+        {!(activeMode === 'url' && urlSubMode === 'batch') && (
+          <button
+            type="button"
+            disabled={!candidate}
+            onClick={() => {
+              if (!candidate) return;
+              onInsertAtCursor(candidate.snippet);
+              onClose();
+            }}
+            className="rounded-xl border border-border bg-foreground/[0.04] px-3 py-2 text-xs font-bold text-foreground/75 disabled:opacity-40"
+          >
+            Insert at Cursor
+          </button>
+        )}
         <div className="flex items-center gap-2 ml-auto">
           <button
             type="button"
@@ -565,15 +841,27 @@ export default function TargetedVisualModal({
           >
             Done
           </button>
-          <button
-            type="button"
-            disabled={!candidate}
-            onClick={handleConfirmAttach}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-black text-primary-foreground shadow-md shadow-primary/25 disabled:opacity-40"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {selectedTarget ? `Attach to ${selectedTarget.label}` : 'Insert Visual'}
-          </button>
+          {activeMode === 'url' && urlSubMode === 'batch' ? (
+            <button
+              type="button"
+              disabled={!onBatchAttach || batchItems.filter(i => i.status === 'ok').length === 0}
+              onClick={handleConfirmBatchAttach}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-black text-primary-foreground shadow-md shadow-primary/25 disabled:opacity-40"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Attach {batchItems.filter(i => i.status === 'ok').length} Ready Image{batchItems.filter(i => i.status === 'ok').length === 1 ? '' : 's'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!candidate}
+              onClick={handleConfirmAttach}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-black text-primary-foreground shadow-md shadow-primary/25 disabled:opacity-40"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {selectedTarget ? `Attach to ${selectedTarget.label}` : 'Insert Visual'}
+            </button>
+          )}
         </div>
       </OverlayFooter>
     </Overlay>

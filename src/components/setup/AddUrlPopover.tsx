@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Check, ExternalLink, Link2, Loader2, AlertCircle } from 'lucide-react';
 import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overlay';
-import { verifyExternalImageLoads, type ExternalImageProbe } from '../../visuals/imageProcessor';
+import { dataUrlToBlob, verifyExternalImageLoads, type ExternalImageProbe } from '../../visuals/imageProcessor';
+import { AssetStorageService } from '../../storage/AssetStorageService';
 
 interface AddUrlPopoverProps {
   open: boolean;
@@ -48,8 +49,19 @@ export default function AddUrlPopover({ open, onClose, onInsert }: AddUrlPopover
     return () => window.clearTimeout(timer);
   }, [url, open]);
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!probe?.ok || !probe.url) return;
+    if (probe.offlineDataUrl) {
+      const parsed = dataUrlToBlob(probe.offlineDataUrl);
+      if (parsed) {
+        const rec = await AssetStorageService.storeProcessedImage(parsed.blob, probe.filename || 'url-image.webp').catch(() => null);
+        if (rec) {
+          onInsert(`[IMG: ${rec.ref}]`);
+          onClose();
+          return;
+        }
+      }
+    }
     onInsert(`[IMG: ${probe.url}]`);
     onClose();
   };
@@ -115,8 +127,9 @@ export default function AddUrlPopover({ open, onClose, onInsert }: AddUrlPopover
             </div>
             <div className="flex justify-center rounded-lg border border-border/40 bg-white/80 dark:bg-black/30 p-2">
               <img
-                src={probe.url}
+                src={probe.offlineDataUrl || probe.url}
                 alt={probe.filename || 'Preview'}
+                referrerPolicy="no-referrer"
                 className="max-h-40 max-w-full rounded object-contain"
               />
             </div>

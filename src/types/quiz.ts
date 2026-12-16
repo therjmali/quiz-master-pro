@@ -9,6 +9,8 @@ export interface AIPrefs {
   quizHelper: AIMode;
   /** R.H — Report Helper: which AI generates rationale/explanations */
   reportHelper: AIMode;
+  /** Prompt focus when generating / copying MCQ prompts */
+  promptMode?: 'both' | 'text' | 'visual';
 }
 
 export const DEFAULT_AI_PREFS: AIPrefs = {

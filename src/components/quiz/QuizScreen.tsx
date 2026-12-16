@@ -31,6 +31,7 @@ import QuestionImage from '../QuestionImage';
 import VisualOptionContent from '../visuals/VisualOptionContent';
 import { pickQuestionVisualFields } from '../../question/visualParse';
 import { AssetStorageService } from '../../storage/AssetStorageService';
+import { collectQuestionAssetRefs } from '../../utils/quizPrep';
 import { loadFileTree, saveFileTree, addBookmarkToTree, isQuestionBookmarked, getAllBookmarks, removeBookmarkNode, FileNode } from '../../utils/fileTree';
 
 interface Props {
@@ -417,7 +418,7 @@ export default function QuizScreen({
   }, [currentIndex, isPaperMode]); // eslint-disable-line
 
   useEffect(() => {
-    const assetIds = quizData.flatMap(item => item.assets ?? []);
+    const assetIds = collectQuestionAssetRefs(quizData);
     if (assetIds.length > 0) void AssetStorageService.prefetchAssets(assetIds).catch(() => undefined);
   }, [quizData]);
 

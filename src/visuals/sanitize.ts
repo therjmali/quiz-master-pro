@@ -62,7 +62,7 @@ export function isSafeImageSource(raw: string): boolean {
 }
 
 export function sanitizeExternalUrl(raw: string): { ok: true; url: string } | { ok: false; error: string } {
-  const cleaned = String(raw || '').replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  const cleaned = String(raw || '').replace(/[\u0000-\u001F\u007F]/g, '').replace(/^["'<\s]+|["'>\s]+$/g, '').trim();
   if (!cleaned) return { ok: false, error: 'Please enter an image URL.' };
   if (/^(?:javascript|vbscript|data|file|blob):/i.test(cleaned)) {
     return { ok: false, error: 'Only HTTP(S) image URLs are allowed.' };
@@ -77,6 +77,87 @@ export function sanitizeExternalUrl(raw: string): { ok: true; url: string } | { 
   } catch {
     return { ok: false, error: 'Enter a valid URL starting with https:// or http://' };
   }
+}
+
+/**
+ * Derive direct-image candidate URLs from common share/wrapper links
+ * (Google Images `imgres`, Google Drive, Dropbox, GitHub `blob/`, Wikimedia Commons `File:`, Imgur).
+ * Never throws; returns ordered unique candidates starting with highest-confidence direct URL.
+ */
+export function unwrapImageUrlCandidates(raw: string): { valid: boolean; error?: string; candidates: string[]; original?: string; isShareOrWebpage?: boolean } {
+  const checked = sanitizeExternalUrl(raw);
+  if (!checked.ok) return { valid: false, error: checked.error, candidates: [] };
+  const original = checked.url;
+  const out: string[] = [];
+  const push = (u?: string | null) => {
+    if (u && isSafeHttpUrl(u) && !out.includes(u)) out.push(u);
+  };
+  let isShareOrWebpage = false;
+
+  try {
+    const u = new URL(original);
+    const host = u.hostname.toLowerCase();
+
+    // Google Images redirect / imgres?imgurl=...
+    if (host.includes('google.') && (u.pathname.includes('/imgres') || u.pathname === '/url')) {
+      isShareOrWebpage = true;
+      push(u.searchParams.get('imgurl') || u.searchParams.get('url') || u.searchParams.get('q'));
+    }
+
+    // share.google / goo.gl / pin.it / t.co / bit.ly short share links
+    if (host === 'share.google' || host.endsWith('.share.google') || host === 'images.app.goo.gl' || host === 'pin.it') {
+      isShareOrWebpage = true;
+    }
+
+    // Google Drive file links -> direct CDN & view links
+    if (host === 'drive.google.com') {
+      isShareOrWebpage = true;
+      const m = u.pathname.match(/\/file\/d\/([^/?#]+)/);
+      const id = m?.[1] || u.searchParams.get('id');
+      if (id) {
+        push(`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}`);
+        push(`https://drive.google.com/uc?export=view&id=${encodeURIComponent(id)}`);
+      }
+    }
+
+    // Dropbox share links -> raw=1
+    if (host.endsWith('dropbox.com')) {
+      const next = new URL(original);
+      next.searchParams.delete('dl');
+      next.searchParams.set('raw', '1');
+      push(next.toString());
+    }
+
+    // GitHub blob page -> raw.githubusercontent.com
+    if (host === 'github.com') {
+      const m = u.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+      if (m) {
+        isShareOrWebpage = true;
+        push(`https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}`);
+      }
+    }
+
+    // Wikimedia Commons page -> Special:FilePath redirect
+    if (host.endsWith('wikimedia.org') && /\/wiki\/File:(.+)$/i.test(u.pathname)) {
+      isShareOrWebpage = true;
+      const fname = u.pathname.replace(/^.*\/wiki\/File:/i, '');
+      if (fname) push(`https://commons.wikimedia.org/wiki/Special:FilePath/${fname}`);
+    }
+
+    // Imgur single post (not /a/ album or /gallery/) -> i.imgur.com candidates
+    if ((host === 'imgur.com' || host === 'm.imgur.com') && !/^\/(?:a|gallery)\//i.test(u.pathname) && !/\.[a-z0-9]{3,4}$/i.test(u.pathname)) {
+      isShareOrWebpage = true;
+      const id = u.pathname.replace(/^\/+|\/+$/g, '').split('/')[0];
+      if (id && /^[A-Za-z0-9]{4,16}$/.test(id)) {
+        push(`https://i.imgur.com/${id}.jpg`);
+        push(`https://i.imgur.com/${id}.png`);
+        push(`https://i.imgur.com/${id}.webp`);
+      }
+    }
+  } catch { /* ignore */ }
+
+  push(original);
+  return { valid: true, candidates: out, original, isShareOrWebpage };
 }
 
 function scrubDangerousCssText(css: string): string {

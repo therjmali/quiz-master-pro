@@ -183,19 +183,19 @@ export default function WidgetHtmlPreview({ kind, widthDp, heightDp, config, the
           <div style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <Txt size={Math.max(8, 9 * s)} color={theme.mutedText} spacing={0.05}>QUESTIONS TODAY</Txt>
-              <span data-testid="widget-today-value"><Txt size={Math.max(15, 19.5 * s)} color={theme.primaryStat} mt={1}>{`${data.todayQuestions} Qs`}</Txt></span>
+              <span data-testid="widget-today-value"><Txt size={Math.max(16, (b.spacious ? 23 : 21) * s)} color={theme.primaryStat} mt={1}>{`${data.todayQuestions} Qs`}</Txt></span>
             </div>
             <div style={{ flex: 1, minWidth: 0, marginLeft: 8 }}>
               <Txt size={Math.max(8, 9 * s)} color={theme.mutedText} spacing={0.05} align="right">DAILY TARGET</Txt>
-              <Txt size={Math.max(11.5, 13.5 * s)} color={theme.goalStat} mt={1} align="right">{`${data.todayQuestions} / ${target} Target`}</Txt>
+              <Txt size={Math.max(12, 14.5 * s)} color={theme.goalStat} mt={1} align="right">{`${data.todayQuestions} / ${target} Target`}</Txt>
             </div>
           </div>
           <div style={{ flex: 1 }} />
           {(showBar || showFooter) && (
             <div style={{ marginTop: 4 }}>
-              {showBar && <Bar pct={pct} height={5} track={argbToCss(theme.progressTrack)} from={theme.progressStart} to={theme.progressEnd} />}
+              {showBar && <Bar pct={pct} height={b.spacious ? 7 : 6} track={argbToCss(theme.progressTrack)} from={theme.progressStart} to={theme.progressEnd} />}
               {showFooter && (
-                <div style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', marginTop: 6 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Txt size={Math.max(8, 9 * s)} color={theme.mutedText}>{status}</Txt>
                   </div>
@@ -286,22 +286,23 @@ export default function WidgetHtmlPreview({ kind, widthDp, heightDp, config, the
             {headerRight}
           </span>
         </div>
-        <div style={{ flex: 1, minHeight: 0, marginTop: 4, overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, marginTop: 3, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
           {list.length === 0 && <div style={{ marginTop: 8 }}><Txt size={11} color={theme.mutedText} bold={false}>Complete a quiz once to load your subjects</Txt></div>}
           {list.slice(0, shown).map(x => {
             const meta = subjectMetaLine(x, { showTime: config.showTotalTime, widthDp: b.widthDp });
+            const rowBg = theme.light ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.08)';
             return (
-              <div key={x.id} data-testid="widget-subject-row" style={{ display: 'flex', alignItems: 'center', padding: '3px 0' }}>
-                <div style={{ width: 34, height: 34, flexShrink: 0, borderRadius: circle ? '50%' : 9, overflow: 'hidden', boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', background: rgba(x.color, 0.16), border: `1px solid ${rgba(x.color, 0.38)}`, fontSize: 16, lineHeight: 1 }}>
+              <div key={x.id} data-testid="widget-subject-row" style={{ display: 'flex', alignItems: 'center', marginTop: 4, borderRadius: 14, background: rowBg, padding: '5px 8px 5px 7px' }}>
+                <div style={{ width: 38, height: 38, flexShrink: 0, borderRadius: circle ? '50%' : 10, overflow: 'hidden', boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', background: rgba(x.color, 0.16), border: `1px solid ${rgba(x.color, 0.38)}`, fontSize: 17, lineHeight: 1 }}>
                   {x.logoImage ? <img src={x.logoImage} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : x.icon}
                 </div>
                 <div style={{ flex: 1, minWidth: 0, marginLeft: 9 }}>
                   <div style={{ display: 'flex', alignItems: 'center' }}>
                     <div style={{ flex: 1, minWidth: 0 }}><Txt size={Math.max(10.5, 12 * s)} color={theme.titleText}>{x.name}</Txt></div>
-                    <span style={{ marginLeft: 6, flexShrink: 0 }}><Txt size={Math.max(10, 11 * s)} color={theme.goalStat}>{`${clamp(x.percent, 0, 100)}%`}</Txt></span>
+                    <span style={{ marginLeft: 6, flexShrink: 0 }}><Txt size={Math.max(10, 11.5 * s)} color={theme.goalStat}>{`${clamp(x.percent, 0, 100)}%`}</Txt></span>
                   </div>
                   <Txt size={Math.max(8, 9 * s)} color={theme.mutedText} bold={false}>{meta}</Txt>
-                  {config.showProgressBar && <div style={{ marginTop: 3 }}><Bar pct={x.percent} height={4} track={argbToCss(theme.progressTrack)} from={x.color} to={theme.goalStat} /></div>}
+                  {config.showProgressBar && <div style={{ marginTop: 3 }}><Bar pct={x.percent} height={5} track={argbToCss(theme.progressTrack)} from={x.color} to={theme.goalStat} /></div>}
                 </div>
               </div>
             );

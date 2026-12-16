@@ -251,3 +251,80 @@ export function autoMatchUploadedAssetsToText(
 
   return { text: out, matchedCount };
 }
+
+export interface ParsedBatchUrlEntry {
+  questionNumber: number;
+  url: string;
+  rawLine: string;
+  explicitNumber: boolean;
+}
+
+/**
+ * Parse multi-line numbered URL lists pasted by users:
+ *   1. https://example.com/a.png
+ *   2. https://example.com/b.jpg
+ *   4. https://example.com/c.webp
+ *   6) https://example.com/d.png
+ *   Q10: https://example.com/e.png
+ * Unnumbered URL lines are assigned 1, 2, 3... sequentially.
+ */
+export function parseBatchNumberedUrls(rawInput: string): ParsedBatchUrlEntry[] {
+  const lines = String(rawInput || '').replace(/\r\n?/g, '\n').split('\n');
+  const out: ParsedBatchUrlEntry[] = [];
+  let fallbackSeq = 1;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // Pattern 1: `Q10. url`, `Q10: url`, `10. url`, `10) url`, `10 - url`, `[10] url`
+    const numbered = trimmed.match(/^(?:Q\s*[.:]?\s*|#)?(\d{1,4})\s*(?:\)|\.|:|[-–—]|\]|\s)+\s*(https?:\/\/\S+|local:\/\/asset_[A-Za-z0-9_-]{2,64})/i);
+    if (numbered) {
+      const qNum = Number(numbered[1]);
+      const url = numbered[2].replace(/[),.;]+$/, '');
+      if (Number.isFinite(qNum) && qNum > 0) {
+        out.push({ questionNumber: qNum, url, rawLine: trimmed, explicitNumber: true });
+        fallbackSeq = qNum + 1;
+        continue;
+      }
+    }
+
+    // Pattern 2: standalone URL (possibly after bullet)
+    const bare = trimmed.match(/(https?:\/\/\S+|local:\/\/asset_[A-Za-z0-9_-]{2,64})/i);
+    if (bare) {
+      const url = bare[1].replace(/[),.;]+$/, '');
+      out.push({ questionNumber: fallbackSeq, url, rawLine: trimmed, explicitNumber: false });
+      fallbackSeq++;
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Attach multiple question-numbered snippets (`[IMG: ...]`) into matching `Q#` blocks cleanly in one pass.
+ */
+export function applyBatchVisualAttachments(
+  rawText: string,
+  entries: readonly { questionNumber: number; snippet: string; slot?: VisualTargetSlot }[],
+): { text: string; attachedCount: number; missingQuestions: number[] } {
+  let out = rawText;
+  let attachedCount = 0;
+  const missingQuestions: number[] = [];
+
+  for (const entry of entries) {
+    const targets = scanEditorVisualTargets(out);
+    const match = targets.find(t => t.kind === 'question' && t.label.toUpperCase() === `Q${entry.questionNumber}`);
+    if (!match) {
+      missingQuestions.push(entry.questionNumber);
+      continue;
+    }
+    const next = insertVisualIntoTarget(out, match.id, entry.slot ?? 'stem', entry.snippet);
+    if (next !== out) {
+      out = next;
+      attachedCount++;
+    }
+  }
+
+  return { text: out, attachedCount, missingQuestions };
+}

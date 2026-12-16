@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { prepareQuiz } from '../utils/quizPrep';
+import { collectQuestionAssetRefs, prepareQuiz } from '../utils/quizPrep';
+import { AssetStorageService } from '../storage/AssetStorageService';
 import { reconfigure, type ClockPolicy } from '../utils/quizReconfig';
 import { QuizQuestion, QuizSettings, QuizResult, Screen } from '../types/quiz';
 import { calculateScore } from '../utils/scoring';
@@ -213,6 +214,8 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
       // Update settings through ref (caller should sync)
       Object.assign(settingsRef.current, mergedSettings);
       setQuizData(qd); setCurrentIndex(ci);
+      const resumeAssets = collectQuestionAssetRefs(qd);
+      if (resumeAssets.length > 0) void AssetStorageService.prefetchAssets(resumeAssets).catch(() => undefined);
       totalTimeLeftRef.current = ttl ?? 0;
       setTotalTimeLeft(ttl ?? 0);
       setUserAnswers(ua); setFlaggedQuestions(fq || new Array(qd.length).fill(false));

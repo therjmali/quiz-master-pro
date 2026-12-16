@@ -9,6 +9,7 @@ import AiRationaleText from '../AiRationaleText';
 import QuestionImage from '../QuestionImage';
 import VisualOptionContent from '../visuals/VisualOptionContent';
 import { AssetStorageService } from '../../storage/AssetStorageService';
+import { collectQuestionAssetRefs } from '../../utils/quizPrep';
 import DisputeModal from './DisputeModal';
 import { getDispute } from '../../utils/disputes';
 import { optionVisuals, reviewStatus, type OptionVisual } from '../../utils/reviewOptions';
@@ -103,8 +104,9 @@ function ReviewCardInner({
   }, [rationaleCache, q.question]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (q.assets?.length) void AssetStorageService.prefetchAssets(q.assets).catch(() => undefined);
-  }, [q.assets]);
+    const refs = collectQuestionAssetRefs([q]);
+    if (refs.length) void AssetStorageService.prefetchAssets(refs).catch(() => undefined);
+  }, [q]);
 
   const status    = reviewStatus(q, userAnswer);
   const isSkipped = status === 'skipped';

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import Overlay from '../ui/Overlay';
 import { X, Copy, Check } from 'lucide-react';
 import { MCQ_SAMPLE, MCQ_RULES } from '../../utils/quizParser';
-import { ALL_KINDS, COPY_PROMPT_ALL_TYPES, KIND_META, TYPE_EXAMPLES } from '../../question';
+import { ALL_KINDS, COPY_PROMPT_ALL_TYPES, COPY_PROMPT_IMAGE_ONLY, COPY_PROMPT_TEXT_ONLY, KIND_META, TYPE_EXAMPLES } from '../../question';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
@@ -23,10 +23,33 @@ function TypeGuide({ onInsertSample }: { onInsertSample?: (text: string, title: 
         Besides the classic one-answer question, the importer reads 14 more kinds. Add a <code className="rounded bg-foreground/[0.06] px-1">Type - NAME</code> line (or just write the structure and the kind is recognised) and paste.
         Questions that are not valid are never skipped silently: the paste box names the question and the exact problem.
       </p>
-      <button type="button" data-testid="copy-all-types-prompt" onClick={() => copy('__all', COPY_PROMPT_ALL_TYPES)}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5 text-[11px] font-black text-primary active:scale-[0.98]">
-        {copied === '__all' ? <><Check className="h-3.5 w-3.5" /> Prompt copied</> : <><Copy className="h-3.5 w-3.5" /> Copy AI prompt for all question types</>}
-      </button>
+      <div className="grid grid-cols-3 gap-1.5">
+        <button
+          type="button"
+          onClick={() => copy('__text', COPY_PROMPT_TEXT_ONLY)}
+          className="flex items-center justify-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2 py-2 text-[10.5px] font-black text-emerald-700 dark:text-emerald-300 active:scale-[0.98]"
+          style={{ minHeight: 0, minWidth: 0 }}
+        >
+          {copied === '__text' ? <><Check className="h-3 w-3" /> Copied</> : <>📝 Text Only</>}
+        </button>
+        <button
+          type="button"
+          onClick={() => copy('__img', COPY_PROMPT_IMAGE_ONLY)}
+          className="flex items-center justify-center gap-1 rounded-xl border border-sky-500/35 bg-sky-500/10 px-2 py-2 text-[10.5px] font-black text-sky-700 dark:text-sky-300 active:scale-[0.98]"
+          style={{ minHeight: 0, minWidth: 0 }}
+        >
+          {copied === '__img' ? <><Check className="h-3 w-3" /> Copied</> : <>🖼️ Image Only</>}
+        </button>
+        <button
+          type="button"
+          data-testid="copy-all-types-prompt"
+          onClick={() => copy('__all', COPY_PROMPT_ALL_TYPES)}
+          className="flex items-center justify-center gap-1 rounded-xl border border-primary/35 bg-primary/12 px-2 py-2 text-[10.5px] font-black text-primary active:scale-[0.98]"
+          style={{ minHeight: 0, minWidth: 0 }}
+        >
+          {copied === '__all' ? <><Check className="h-3 w-3" /> Copied</> : <>⚡ Both</>}
+        </button>
+      </div>
       {ALL_KINDS.map(k => (
         <div key={k} data-testid={`type-card-${k}`} className="rounded-2xl border border-border bg-foreground/[0.03] p-3">
           <div className="flex items-start justify-between gap-2">

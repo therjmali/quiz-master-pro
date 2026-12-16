@@ -1,7 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { ImageOff, Loader2, RefreshCw } from 'lucide-react';
 import { AssetStorageService } from '../../storage/AssetStorageService';
-import { isLocalAssetRef, isSafeImageSource } from '../../visuals/sanitize';
+import { isLocalAssetRef, isSafeHttpUrl, isSafeImageSource } from '../../visuals/sanitize';
+
+const QmNativeAssetUrl = registerPlugin<{
+  resolveImageUrl(options: { url: string; includeDataUrl?: boolean }): Promise<{ ok: boolean; resolvedUrl?: string; dataUrl?: string }>;
+}>('QmNative');
 
 /** Tracks decoded URLs & aspect ratios across question switches / paper scrolling to avoid shimmer/layout shift. */
 const decodedUrlCache = new Set<string>();
@@ -38,6 +43,7 @@ function AssetImageInner({
   });
   const [failed, setFailed] = useState<boolean>(false);
   const [retrySeq, setRetrySeq] = useState(0);
+  const [referrerMode, setReferrerMode] = useState<'no-referrer' | 'default'>('no-referrer');
 
   // Keep latest callback in a ref so parent re-renders (e.g. 1s quiz timer) NEVER tear down Object URLs!
   const onResolvedRef = useRef(onResolvedUrl);
@@ -45,10 +51,25 @@ function AssetImageInner({
   const imgRef = useRef<HTMLImageElement>(null);
   const recoveredRef = useRef(false);
 
+  // Auto-recover live if missing/synced local:// asset finishes downloading into mcq_assets_db
+  useEffect(() => {
+    if (!isLocalAssetRef(src)) return;
+    if (resolvedUrl && !failed) return;
+    return AssetStorageService.subscribe(() => {
+      void AssetStorageService.getAsset(src).then((hit) => {
+        if (hit) {
+          recoveredRef.current = false;
+          setRetrySeq((s) => s + 1);
+        }
+      });
+    });
+  }, [src, resolvedUrl, failed]);
+
   useEffect(() => {
     let active = true;
     let acquired = false;
     recoveredRef.current = false;
+    setReferrerMode('no-referrer');
     setFailed(false);
 
     if (!src || !isSafeImageSource(src)) {
@@ -178,6 +199,7 @@ function AssetImageInner({
           ref={imgRef}
           src={resolvedUrl}
           alt={alt}
+          referrerPolicy={referrerMode === 'no-referrer' ? 'no-referrer' : undefined}
           decoding="async"
           draggable={false}
           onLoad={(e) => {
@@ -200,6 +222,27 @@ function AssetImageInner({
                   setFailed(true);
                   setLoading(false);
                 }
+              });
+              return;
+            }
+            if (!isLocalAssetRef(src) && referrerMode === 'no-referrer' && isSafeHttpUrl(src)) {
+              setReferrerMode('default');
+              return;
+            }
+            if (!isLocalAssetRef(src) && !recoveredRef.current && Capacitor.isNativePlatform() && isSafeHttpUrl(src)) {
+              recoveredRef.current = true;
+              void QmNativeAssetUrl.resolveImageUrl({ url: src, includeDataUrl: true }).then((r) => {
+                const next = r?.ok ? (r.dataUrl || r.resolvedUrl) : null;
+                if (next) {
+                  setResolvedUrl(next);
+                  onResolvedRef.current?.(next);
+                } else {
+                  setFailed(true);
+                  setLoading(false);
+                }
+              }).catch(() => {
+                setFailed(true);
+                setLoading(false);
               });
               return;
             }

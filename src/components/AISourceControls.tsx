@@ -68,34 +68,65 @@ export default function AISourceControls({ prefs, onChange, onAddKey }: Props) {
         </div>
 
         {/* Everything else only exists while ON */}
-        {on && (choices.length > 0 ? (
-          <div role="radiogroup" aria-label="API key to use" className="grid gap-1.5" data-testid="ai-keys">
-            {choices.map(c => {
-              const active = c.id === selected;
-              return (
-                <button key={c.id} type="button" role="radio" aria-checked={active} data-testid={`ai-key-${c.id}`} onClick={() => pick(c.id)}
-                  style={{ minHeight: 0 }}
-                  className={`flex w-full items-center gap-2 rounded-2xl border px-3.5 py-3 text-left text-sm font-bold transition-all active:scale-[0.99] ${active ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card/60 text-foreground/75 hover:border-foreground/25'}`}>
-                  <span className="flex-1 truncate">{c.label}</span>
-                  {active && <Check className="h-4 w-4 flex-shrink-0 text-primary" />}
-                </button>
-              );
-            })}
-            <p className="px-1 pt-0.5 text-[10px] leading-snug text-foreground/40">Only the key you pick is used.</p>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-border p-3.5 text-center" data-testid="ai-no-keys">
-            <KeyRound className="mx-auto h-5 w-5 text-foreground/40" />
-            <p className="mt-1.5 text-sm font-bold text-foreground">No API key saved yet</p>
-            <p className="mt-0.5 text-[11px] leading-snug text-foreground/50">Add a Gemini, OpenAI, Anthropic or Cohere key to use AI.</p>
-            {onAddKey && (
-              <button type="button" data-testid="ai-add-key" onClick={() => { close(); onAddKey(); }}
-                className="mt-3 h-10 rounded-xl bg-primary px-4 text-xs font-black text-primary-foreground transition-transform active:scale-95">
-                Add API key
-              </button>
+        {on && (
+          <div className="space-y-3">
+            {/* MCQ Generation Style: Text Only / Visual / Both */}
+            <div className="rounded-2xl border border-border bg-foreground/[0.02] p-2.5 space-y-1.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-foreground/45 px-1">Prompt Style</p>
+              <div className="grid grid-cols-3 gap-1">
+                {([
+                  { id: 'both', label: '⚡ Both' },
+                  { id: 'text', label: '📝 Text Only' },
+                  { id: 'visual', label: '🖼️ Image / Visual' },
+                ] as const).map(opt => {
+                  const active = (prefs.promptMode || 'both') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChange({ ...prefs, promptMode: opt.id })}
+                      className={`rounded-xl border py-1.5 px-1 text-[10.5px] font-black transition-all ${
+                        active ? 'border-primary bg-primary/12 text-primary' : 'border-border bg-background/60 text-foreground/60 hover:text-foreground'
+                      }`}
+                      style={{ minHeight: 0, minWidth: 0 }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {choices.length > 0 ? (
+              <div role="radiogroup" aria-label="API key to use" className="grid gap-1.5" data-testid="ai-keys">
+                {choices.map(c => {
+                  const active = c.id === selected;
+                  return (
+                    <button key={c.id} type="button" role="radio" aria-checked={active} data-testid={`ai-key-${c.id}`} onClick={() => pick(c.id)}
+                      style={{ minHeight: 0 }}
+                      className={`flex w-full items-center gap-2 rounded-2xl border px-3.5 py-3 text-left text-sm font-bold transition-all active:scale-[0.99] ${active ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card/60 text-foreground/75 hover:border-foreground/25'}`}>
+                      <span className="flex-1 truncate">{c.label}</span>
+                      {active && <Check className="h-4 w-4 flex-shrink-0 text-primary" />}
+                    </button>
+                  );
+                })}
+                <p className="px-1 pt-0.5 text-[10px] leading-snug text-foreground/40">Only the key you pick is used.</p>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-border p-3.5 text-center" data-testid="ai-no-keys">
+                <KeyRound className="mx-auto h-5 w-5 text-foreground/40" />
+                <p className="mt-1.5 text-sm font-bold text-foreground">No API key saved yet</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-foreground/50">Add a Gemini, OpenAI, Anthropic or Cohere key to use AI.</p>
+                {onAddKey && (
+                  <button type="button" data-testid="ai-add-key" onClick={() => { close(); onAddKey(); }}
+                    className="mt-3 h-10 rounded-xl bg-primary px-4 text-xs font-black text-primary-foreground transition-transform active:scale-95">
+                    Add API key
+                  </button>
+                )}
+              </div>
             )}
           </div>
-        ))}
+        )}
       </PopupShell>
     </>
   );

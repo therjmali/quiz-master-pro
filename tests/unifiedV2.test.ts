@@ -1,3 +1,4 @@
+import './setup';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -16,9 +17,22 @@ import {
 } from '../src/question';
 import {
   autoMatchUploadedAssetsToText,
+  applyBatchVisualAttachments,
   insertVisualIntoTarget,
+  parseBatchNumberedUrls,
   scanEditorVisualTargets,
 } from '../src/question/visualTarget';
+import { COPY_PROMPT_BOTH, COPY_PROMPT_IMAGE_ONLY, COPY_PROMPT_TEXT_ONLY } from '../src/question/guide';
+import { unwrapImageUrlCandidates } from '../src/visuals/sanitize';
+import {
+  applySectionsToDevice,
+  describeSection,
+  isSyncKey,
+  readAllLocalSections,
+  __resetBaseCacheForTests,
+} from '../src/platform/cloud/sections';
+import { __resetIdbForTests } from '../src/platform/idb';
+import { __resetHistoryTrashForTests } from '../src/utils/historyTrash';
 import { looksLikeMCQ } from '../src/utils/quizParser';
 import { calculateScore, computeCaseBreakdown, computeTypeBreakdown } from '../src/utils/scoring';
 import { reviewStatus } from '../src/utils/reviewOptions';
@@ -462,4 +476,130 @@ test('AssetStorageService getCachedUrlSync & recoverUrl keep local images alive 
   const recovered = await AssetStorageService.recoverUrl(stored.ref);
   assert.ok(recovered && recovered.startsWith('data:image/png'));
   assert.equal(AssetStorageService.getCachedUrlSync(stored.ref), recovered);
+});
+
+test('unwrapImageUrlCandidates unwraps Google imgres, Drive, Dropbox, GitHub blob, Wikimedia File, Imgur and flags share.google', () => {
+  const imgres = unwrapImageUrlCandidates('https://www.google.com/imgres?imgurl=https%3A%2F%2Fcdn.example.com%2Ffemur.png&imgrefurl=https%3A%2F%2Fexample.com');
+  assert.equal(imgres.valid, true);
+  assert.equal(imgres.isShareOrWebpage, true);
+  assert.equal(imgres.candidates[0], 'https://cdn.example.com/femur.png');
+
+  const drive = unwrapImageUrlCandidates('https://drive.google.com/file/d/1AbCdEfGhIjK/view?usp=sharing');
+  assert.equal(drive.valid, true);
+  assert.ok(drive.candidates.includes('https://lh3.googleusercontent.com/d/1AbCdEfGhIjK'));
+  assert.ok(drive.candidates.includes('https://drive.google.com/uc?export=view&id=1AbCdEfGhIjK'));
+
+  const gh = unwrapImageUrlCandidates('https://github.com/therjmali/quiz-master-pro/blob/main/public/icon.png');
+  assert.equal(gh.candidates[0], 'https://raw.githubusercontent.com/therjmali/quiz-master-pro/main/public/icon.png');
+
+  const db = unwrapImageUrlCandidates('https://www.dropbox.com/s/xyz/chart.png?dl=0');
+  assert.equal(db.candidates[0], 'https://www.dropbox.com/s/xyz/chart.png?raw=1');
+
+  const wiki = unwrapImageUrlCandidates('https://commons.wikimedia.org/wiki/File:Human_heart.svg');
+  assert.equal(wiki.candidates[0], 'https://commons.wikimedia.org/wiki/Special:FilePath/Human_heart.svg');
+
+  const imgur = unwrapImageUrlCandidates('https://imgur.com/Ab12Cd34');
+  assert.ok(imgur.candidates.includes('https://i.imgur.com/Ab12Cd34.jpg'));
+
+  const shareGoogle = unwrapImageUrlCandidates('https://share.google/abc123XYZ');
+  assert.equal(shareGoogle.valid, true);
+  assert.equal(shareGoogle.isShareOrWebpage, true);
+
+  const unsafe = unwrapImageUrlCandidates('javascript:alert(1)');
+  assert.equal(unsafe.valid, false);
+});
+
+test('parseBatchNumberedUrls & applyBatchVisualAttachments handle non-contiguous numbers (1, 2, 4, 6, 10) cleanly', () => {
+  const batchInput = `
+1. https://cdn.example.com/q1.png
+2. https://cdn.example.com/q2.jpg
+4. https://cdn.example.com/q4.webp
+6) https://cdn.example.com/q6.png
+Q10: https://cdn.example.com/q10.png
+`;
+  const parsedBatch = parseBatchNumberedUrls(batchInput);
+  assert.deepEqual(
+    parsedBatch.map(e => ({ q: e.questionNumber, url: e.url, explicit: e.explicitNumber })),
+    [
+      { q: 1, url: 'https://cdn.example.com/q1.png', explicit: true },
+      { q: 2, url: 'https://cdn.example.com/q2.jpg', explicit: true },
+      { q: 4, url: 'https://cdn.example.com/q4.webp', explicit: true },
+      { q: 6, url: 'https://cdn.example.com/q6.png', explicit: true },
+      { q: 10, url: 'https://cdn.example.com/q10.png', explicit: true },
+    ],
+  );
+
+  const sixQuestionQuiz = [1, 2, 3, 4, 5, 6]
+    .map(n => `Q${n}(M). Question ${n}?\n\n(a) A\n(b) B\n(c) C\n(d) D\n\nAnswer - (a) A\n\nRationale -\n📖 - Explanation ${n}.`)
+    .join('\n\n');
+  const applied = applyBatchVisualAttachments(
+    sixQuestionQuiz,
+    parsedBatch.map(e => ({ questionNumber: e.questionNumber, snippet: `[IMG: ${e.url}]`, slot: 'stem' as const })),
+  );
+  assert.equal(applied.attachedCount, 4);
+  assert.deepEqual(applied.missingQuestions, [10]);
+
+  const parsedQuiz = parseQuestions(applied.text);
+  assert.equal(parsedQuiz.issues.length, 0, JSON.stringify(parsedQuiz.issues));
+  assert.equal(parsedQuiz.questions.length, 6);
+  assert.equal(parsedQuiz.questions[0].promptBlocks?.some(b => b.type === 'image' && b.src === 'https://cdn.example.com/q1.png'), true);
+  assert.equal(parsedQuiz.questions[1].promptBlocks?.some(b => b.type === 'image' && b.src === 'https://cdn.example.com/q2.jpg'), true);
+  assert.equal(Boolean(parsedQuiz.questions[2].promptBlocks?.some(b => b.type === 'image')), false);
+  assert.equal(parsedQuiz.questions[3].promptBlocks?.some(b => b.type === 'image' && b.src === 'https://cdn.example.com/q4.webp'), true);
+  assert.equal(parsedQuiz.questions[5].promptBlocks?.some(b => b.type === 'image' && b.src === 'https://cdn.example.com/q6.png'), true);
+});
+
+test('Cross-device visual sync exports local:// assets into mcq_assets_pack shards and hydrates them on a second device', async () => {
+  localStorage.clear();
+  __resetIdbForTests();
+  __resetBaseCacheForTests();
+  __resetHistoryTrashForTests();
+  AssetStorageService.__resetForTests();
+
+  const pngBytes = new Uint8Array([
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0,
+    31, 21, 196, 137, 0, 0, 0, 11, 73, 68, 65, 84, 120, 156, 99, 96, 0, 2, 0, 0, 5, 0, 1, 13, 10, 45, 180,
+    0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+  ]);
+  const stored = await AssetStorageService.storeAsset({
+    id: 'asset_cross_phone1',
+    blob: pngBytes,
+    mimeType: 'image/png',
+    filename: 'ecg-phone.png',
+    skipCloudSync: true,
+  });
+
+  assert.equal(isSyncKey('mcq_assets_pack:0'), true);
+  assert.equal(describeSection('mcq_assets_pack:0').group, 'library');
+
+  const phoneSections = await readAllLocalSections();
+  assert.ok(phoneSections['mcq_assets_pack:0'], 'Phone exports inline visual pack shard');
+
+  // Simulate clean Tablet before sync
+  localStorage.clear();
+  __resetIdbForTests();
+  __resetBaseCacheForTests();
+  __resetHistoryTrashForTests();
+  AssetStorageService.__resetForTests();
+  assert.equal(await AssetStorageService.recoverUrl(stored.ref), null);
+
+  const changed = await applySectionsToDevice(phoneSections);
+  assert.ok(changed.includes('mcq_assets_pack:0'));
+
+  const tabletUrl = await AssetStorageService.recoverUrl(stored.ref);
+  assert.ok(tabletUrl && tabletUrl.startsWith('data:image/png'), 'Tablet renders synced local:// asset cleanly');
+});
+
+test('3-mode AI MCQ prompts (Text Only, Image Only, Both) expose exact format guarantees', () => {
+  assert.ok(COPY_PROMPT_TEXT_ONLY.includes('TEXT-ONLY'));
+  assert.ok(COPY_PROMPT_TEXT_ONLY.includes('do NOT include image URLs'));
+  assert.ok(!COPY_PROMPT_TEXT_ONLY.includes('Type - IMAGE_BASED'));
+
+  assert.ok(COPY_PROMPT_IMAGE_ONLY.includes('VISUAL / IMAGE-BASED'));
+  assert.ok(COPY_PROMPT_IMAGE_ONLY.includes('```svg'));
+  assert.ok(COPY_PROMPT_IMAGE_ONLY.includes('```html-visual'));
+  assert.ok(COPY_PROMPT_IMAGE_ONLY.includes('[IMG_NEEDED:'));
+
+  assert.ok(COPY_PROMPT_BOTH.includes('SINGLE_CORRECT'));
+  assert.ok(COPY_PROMPT_BOTH.includes('IMAGE_BASED'));
 });

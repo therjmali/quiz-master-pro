@@ -124,7 +124,8 @@ public class StudyWidgetProvider extends AppWidgetProvider {
     views.setViewVisibility(R.id.rj_widget_progress_img, showBar ? View.VISIBLE : View.GONE);
     if (showBar) {
       int barPadH = bounds.tightHeight ? 11 : (bounds.spacious ? 15 : 13);
-      WidgetRenderer.applyProgressBarBitmap(views, R.id.rj_widget_progress_img, progressPercent, theme, bounds.widthDp - 2 * barPadH, 5);
+      int barH = bounds.spacious ? 7 : 6;
+      WidgetRenderer.applyProgressBarBitmap(views, R.id.rj_widget_progress_img, progressPercent, theme, bounds.widthDp - 2 * barPadH, barH);
     }
 
     boolean showFooter = bounds.heightDp >= 78 && (cfg.showCtaFooter || cfg.showTotalTime);
@@ -141,8 +142,8 @@ public class StudyWidgetProvider extends AppWidgetProvider {
     WidgetRenderer.setSp(views, R.id.rj_widget_streak_badge, Math.max(9f, 10.5f * s));
     WidgetRenderer.setSp(views, R.id.rj_widget_primary_label, Math.max(8f, 9f * s));
     WidgetRenderer.setSp(views, R.id.rj_widget_goal_label, Math.max(8f, 9f * s));
-    WidgetRenderer.setSp(views, R.id.rj_widget_study_time, Math.max(15f, 19.5f * s));
-    WidgetRenderer.setSp(views, R.id.rj_widget_topics_text, Math.max(11.5f, 13.5f * s));
+    WidgetRenderer.setSp(views, R.id.rj_widget_study_time, Math.max(16f, (bounds.spacious ? 23f : 21f) * s));
+    WidgetRenderer.setSp(views, R.id.rj_widget_topics_text, Math.max(12f, 14.5f * s));
     WidgetRenderer.setSp(views, R.id.rj_widget_syllabus_text, Math.max(8f, 9f * s));
     WidgetRenderer.setSp(views, R.id.rj_widget_cta, Math.max(8f, 9f * s));
 

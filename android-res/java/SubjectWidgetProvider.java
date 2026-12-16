@@ -208,6 +208,7 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
         String meta = subjectMeta(s, cfg.showTotalTime, bounds.widthDp);
 
         views.setViewVisibility(ROW[i], View.VISIBLE);
+        WidgetRenderer.setRowBackground(views, ROW[i], theme.light);
         WidgetRenderer.applySubjectLogo(views, LOGO[i], logoImg, icon, shortName, cleanName, subjColor, rowCircle, theme);
         views.setTextViewText(NAME[i], cleanName);
         views.setTextColor(NAME[i], theme.titleText);
@@ -217,13 +218,13 @@ public class SubjectWidgetProvider extends AppWidgetProvider {
         views.setTextColor(META[i], theme.mutedText);
 
         WidgetRenderer.setSp(views, NAME[i], Math.max(10.5f, 12f * sScale));
-        WidgetRenderer.setSp(views, PCT[i], Math.max(10f, 11f * sScale));
+        WidgetRenderer.setSp(views, PCT[i], Math.max(10f, 11.5f * sScale));
         WidgetRenderer.setSp(views, META[i], Math.max(8f, 9f * sScale));
 
         views.setViewVisibility(BAR[i], cfg.showProgressBar ? View.VISIBLE : View.GONE);
         if (cfg.showProgressBar) {
           int rowPadH = bounds.tightHeight ? 10 : (bounds.spacious ? 14 : 12);
-          WidgetRenderer.applyProgressBarBitmap(views, BAR[i], pct, theme.progressTrack, subjColor, theme.goalStat, bounds.widthDp - 2 * rowPadH - 34 - 9, 4);
+          WidgetRenderer.applyProgressBarBitmap(views, BAR[i], pct, theme.progressTrack, subjColor, theme.goalStat, bounds.widthDp - 2 * rowPadH - 54 - 9, 5);
         }
 
         views.setOnClickPendingIntent(ROW[i], openIntent(context, base + i + 1, rawName));

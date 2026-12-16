@@ -880,6 +880,11 @@ final class WidgetRenderer {
     views.setInt(viewId, "setBackgroundResource", res);
   }
 
+  static void setRowBackground(RemoteViews views, int viewId, boolean isLight) {
+    int res = isLight ? R.drawable.rj_widget_row_light : R.drawable.rj_widget_row;
+    views.setInt(viewId, "setBackgroundResource", res);
+  }
+
   static int dpToPx(Context ctx, int dp) {
     return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
   }

@@ -36,6 +36,7 @@ export interface GenerateQuizInput extends KeyOverrides {
   text?: string;
   files?: InlineFile[];
   difficulty?: string;
+  promptMode?: 'both' | 'text' | 'visual';
 }
 
 export async function localGenerateQuiz(input: GenerateQuizInput, fetchImpl?: typeof fetch) {
@@ -53,7 +54,7 @@ export async function localGenerateQuiz(input: GenerateQuizInput, fetchImpl?: ty
       );
     }
   }
-  const system = buildQuizSystemPrompt(input.difficulty || 'all');
+  const system = buildQuizSystemPrompt(input.difficulty || 'all', input.promptMode || 'both');
   const content = input.text || 'Generate MCQs from the attached file(s).';
   const { value, provider } = await withFallback({
     providers,

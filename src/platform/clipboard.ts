@@ -1,6 +1,35 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Clipboard } from '@capacitor/clipboard';
 import { dataUrlToBlob } from '../visuals/imageProcessor';
+
+interface QmClipboardPluginType {
+  readClipboardRich(): Promise<{
+    kind?: 'image' | 'html' | 'text' | 'empty';
+    dataUrl?: string;
+    mimeType?: string;
+    html?: string;
+    text?: string;
+  }>;
+  resolveImageUrl(options: { url: string; includeDataUrl?: boolean }): Promise<{
+    ok: boolean;
+    resolvedUrl?: string;
+    contentType?: string;
+    unwrapped?: boolean;
+    dataUrl?: string;
+    error?: string;
+  }>;
+}
+
+const QmNativeClip = registerPlugin<QmClipboardPluginType>('QmNative');
+
+export async function resolveImageUrlNatively(url: string, includeDataUrl = true) {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    return await QmNativeClip.resolveImageUrl({ url, includeDataUrl });
+  } catch {
+    return null;
+  }
+}
 
 interface NativeClipboardBridge {
   readClipboard?: () => string;
@@ -120,6 +149,28 @@ export type RichClipboardResult =
  */
 export async function readClipboardRich(): Promise<RichClipboardResult> {
   const native = Capacitor.isNativePlatform();
+
+  // 0) Native Android ContentResolver bridge: handles image content:// URIs from Android/MIUI screenshots
+  if (native) {
+    try {
+      const nres = await QmNativeClip.readClipboardRich();
+      if (nres?.kind === 'image' && nres.dataUrl) {
+        const parsed = dataUrlToBlob(nres.dataUrl);
+        if (parsed) {
+          const ext = (nres.mimeType || 'image/png').split('/')[1]?.split('+')[0] || 'png';
+          return { kind: 'image', blob: parsed.blob, filename: `clipboard-${Date.now()}.${ext}` };
+        }
+      }
+      if (nres?.kind === 'html' && nres.html) {
+        return { kind: 'html', html: nres.html, text: nres.text || '' };
+      }
+      if (nres?.kind === 'text' && nres.text) {
+        return { kind: 'text', text: nres.text };
+      }
+    } catch {
+      // fall through to Capacitor / Web Clipboard API
+    }
+  }
 
   // 1) Capacitor Clipboard (can return base64 data: URLs when image was copied)
   if (native || Capacitor.isPluginAvailable('Clipboard')) {

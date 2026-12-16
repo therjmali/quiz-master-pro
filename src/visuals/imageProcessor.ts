@@ -3,7 +3,21 @@
  * Canvas WebP compression (max 1200px, progressive quality from 0.82),
  * textbook-page contrast enhancement, cropping, and Base64 extraction.
  */
-import { sanitizeExternalUrl, sanitizeSvg } from './sanitize';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { sanitizeExternalUrl, sanitizeSvg, unwrapImageUrlCandidates } from './sanitize';
+
+interface QmUrlPluginType {
+  resolveImageUrl(options: { url: string; includeDataUrl?: boolean }): Promise<{
+    ok: boolean;
+    resolvedUrl?: string;
+    contentType?: string;
+    unwrapped?: boolean;
+    dataUrl?: string;
+    error?: string;
+  }>;
+}
+
+const QmNativeUrl = registerPlugin<QmUrlPluginType>('QmNative');
 
 export const MAX_IMAGE_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB input guard
 export const DEFAULT_MAX_DIMENSION = 1200;
@@ -391,6 +405,8 @@ export async function cropAndProcessImage(
 export interface ExternalImageProbe {
   ok: boolean;
   url?: string;
+  unwrappedFrom?: string;
+  offlineDataUrl?: string;
   width?: number;
   height?: number;
   filename?: string;
@@ -399,15 +415,7 @@ export interface ExternalImageProbe {
   error?: string;
 }
 
-/**
- * Verify that an external HTTP(S) URL actually loads as an image in the browser.
- * Does NOT trust extensions alone; works even when CORS blocks fetch/canvas download.
- */
-export async function verifyExternalImageLoads(rawUrl: string, timeoutMs = 10000): Promise<ExternalImageProbe> {
-  const checked = sanitizeExternalUrl(rawUrl);
-  if (!checked.ok) return { ok: false, error: checked.error };
-  const url = checked.url;
-
+function guessFilenameAndMime(url: string): { filename: string; extGuess: string } {
   let filename = 'image';
   let extGuess = '';
   try {
@@ -415,15 +423,21 @@ export async function verifyExternalImageLoads(rawUrl: string, timeoutMs = 10000
     const seg = u.pathname.split('/').filter(Boolean).pop() || '';
     if (seg) filename = decodeURIComponent(seg);
     const ext = filename.split('.').pop()?.toLowerCase() || '';
-    if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) extGuess = `image/${ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext}`;
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
+      extGuess = `image/${ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext}`;
+    }
   } catch { /* ignore */ }
+  return { filename, extGuess };
+}
 
-  if (typeof Image === 'undefined') {
-    return { ok: true, url, filename, detectedType: extGuess || 'image' };
-  }
-
-  const loaded = await new Promise<{ ok: boolean; width?: number; height?: number; error?: string }>(resolve => {
+function tryLoadBrowserImage(
+  srcUrl: string,
+  referrerPolicy: ReferrerPolicy | '',
+  timeoutMs: number,
+): Promise<{ ok: boolean; width?: number; height?: number; error?: string }> {
+  return new Promise(resolve => {
     const img = new Image();
+    if (referrerPolicy) img.referrerPolicy = referrerPolicy;
     let settled = false;
     const timer = window.setTimeout(() => {
       if (settled) return;
@@ -446,27 +460,109 @@ export async function verifyExternalImageLoads(rawUrl: string, timeoutMs = 10000
       window.clearTimeout(timer);
       resolve({ ok: false, error: 'URL could not be loaded as an image (404, blocked, or not an image).' });
     };
-    img.src = url;
+    img.src = srcUrl;
   });
+}
 
-  if (!loaded.ok) return { ok: false, error: loaded.error };
+/**
+ * Verify that an external HTTP(S) URL (or share/wrapper link like Google Drive/Dropbox/GitHub/Wikimedia/share.google)
+ * resolves to and loads cleanly as an image. Never trusts extensions alone.
+ */
+export async function verifyExternalImageLoads(rawUrl: string, timeoutMs = 9000): Promise<ExternalImageProbe> {
+  const checked = sanitizeExternalUrl(rawUrl);
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const unwrapped = unwrapImageUrlCandidates(checked.url);
+  const candidates = unwrapped.candidates.length ? unwrapped.candidates : [checked.url];
+
+  if (typeof Image === 'undefined') {
+    const first = candidates[0];
+    const meta = guessFilenameAndMime(first);
+    return {
+      ok: true,
+      url: first,
+      ...(first !== checked.url ? { unwrappedFrom: checked.url } : {}),
+      filename: meta.filename,
+      detectedType: meta.extGuess || 'image',
+    };
+  }
+
+  // 1) Try unwrapped direct candidates in browser (first no-referrer to bypass hotlink blocks, then default referrer)
+  let winningUrl: string | null = null;
+  let dims: { width?: number; height?: number } = {};
+  let lastErr = '';
+
+  for (const cand of candidates) {
+    const noRefAttempt = await tryLoadBrowserImage(cand, 'no-referrer', Math.min(timeoutMs, 7000));
+    if (noRefAttempt.ok) {
+      winningUrl = cand;
+      dims = { width: noRefAttempt.width, height: noRefAttempt.height };
+      break;
+    }
+    const stdAttempt = await tryLoadBrowserImage(cand, '', Math.min(timeoutMs, 5000));
+    if (stdAttempt.ok) {
+      winningUrl = cand;
+      dims = { width: stdAttempt.width, height: stdAttempt.height };
+      break;
+    }
+    lastErr = stdAttempt.error || noRefAttempt.error || lastErr;
+  }
+
+  // 2) Android native HTTP redirect / OpenGraph image unwrapper (handles share.google, shortlinks, hotlink blocks)
+  let offlineDataUrl: string | undefined;
+  let nativeMime: string | undefined;
+  if (!winningUrl && Capacitor.isNativePlatform()) {
+    try {
+      const nativeRes = await QmNativeUrl.resolveImageUrl({ url: checked.url, includeDataUrl: true });
+      if (nativeRes?.ok && nativeRes.resolvedUrl) {
+        const directCheck = await tryLoadBrowserImage(nativeRes.resolvedUrl, 'no-referrer', 6000);
+        if (directCheck.ok) {
+          winningUrl = nativeRes.resolvedUrl;
+          dims = { width: directCheck.width, height: directCheck.height };
+          nativeMime = nativeRes.contentType;
+        } else if (nativeRes.dataUrl) {
+          const dataCheck = await tryLoadBrowserImage(nativeRes.dataUrl, '', 4000);
+          if (dataCheck.ok) {
+            winningUrl = nativeRes.resolvedUrl;
+            offlineDataUrl = nativeRes.dataUrl;
+            dims = { width: dataCheck.width, height: dataCheck.height };
+            nativeMime = nativeRes.contentType;
+          }
+        }
+      } else if (nativeRes?.error) {
+        lastErr = nativeRes.error;
+      }
+    } catch { /* fall through to friendly error */ }
+  }
+
+  if (!winningUrl) {
+    const shareMsg = unwrapped.isShareOrWebpage
+      ? 'Share/webpage link detected — open in browser, copy the direct image (or screenshot), and paste/attach it.'
+      : lastErr || 'URL could not be loaded as an image (404, blocked, or not an image).';
+    return { ok: false, error: shareMsg };
+  }
+
+  const { filename, extGuess } = guessFilenameAndMime(winningUrl);
 
   // Optional non-blocking MIME sniff if CORS permits; never fails display if CORS blocks it
-  let detectedType = extGuess || 'image';
-  let corsRestricted = false;
-  try {
-    const res = await fetch(url, { method: 'HEAD', mode: 'cors' });
-    const ct = res.headers.get('content-type')?.split(';')[0].trim();
-    if (ct && ct.startsWith('image/')) detectedType = ct;
-  } catch {
-    corsRestricted = true;
+  let detectedType = nativeMime || extGuess || 'image';
+  let corsRestricted = Boolean(offlineDataUrl);
+  if (!offlineDataUrl) {
+    try {
+      const res = await fetch(winningUrl, { method: 'HEAD', mode: 'cors' });
+      const ct = res.headers.get('content-type')?.split(';')[0].trim();
+      if (ct && ct.startsWith('image/')) detectedType = ct;
+    } catch {
+      corsRestricted = true;
+    }
   }
 
   return {
     ok: true,
-    url,
-    width: loaded.width,
-    height: loaded.height,
+    url: winningUrl,
+    ...(winningUrl !== checked.url ? { unwrappedFrom: checked.url } : {}),
+    ...(offlineDataUrl ? { offlineDataUrl } : {}),
+    width: dims.width,
+    height: dims.height,
     filename,
     detectedType,
     corsRestricted,

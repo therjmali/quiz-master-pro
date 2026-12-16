@@ -389,3 +389,44 @@ GENERAL RULES
 
 FORMAT PER TYPE
 ${(Object.keys(TYPE_EXAMPLES) as QuestionKind[]).map(k => `--- ${TYPE_EXAMPLES[k].title} ---\n${TYPE_EXAMPLES[k].how}\n\n${TYPE_EXAMPLES[k].text}`).join('\n\n')}`;
+
+/** Dedicated Text-Only prompt (excludes image/SVG/HTML visual tags). */
+export const COPY_PROMPT_TEXT_ONLY = `You write high-yield exam MCQs in a strict TEXT-ONLY offline-ready format (no [IMG:], no SVG, no HTML blocks).
+
+GENERAL RULES
+1. Question line: Q + number + difficulty in brackets (E, M or H) + full stop. Example: Q12(M). Question text
+2. Options: lowercase (a), (b), (c), (d) one per line (True/False uses 2; multiple-answer up to 6).
+3. Answer line: Answer - (b) full option text. Multiple-correct: Answer - (a), (c), (d)
+4. Explanation: "Rationale -" followed by 1 or 2 "📖 - ..." points.
+5. Optional "Type - NAME" line (e.g., SINGLE_CORRECT, MULTIPLE_CORRECT, TRUE_FALSE, ASSERTION_REASON, STATEMENT_BASED, MATCH_FOLLOWING, SEQUENCE, CASE_BASED, FILL_BLANK_MCQ, NEGATIVE_MCQ, NUMERICAL_MCQ, CLINICAL_PRIORITY, MATRIX, EXTENDED_MATCHING).
+6. Plain text ONLY: do NOT include image URLs, SVG code, HTML snippets, markdown bold, tables, or commentary.
+
+FORMAT EXAMPLES (TEXT ONLY)
+${(Object.keys(TYPE_EXAMPLES) as QuestionKind[]).filter(k => k !== 'image').map(k => `--- ${TYPE_EXAMPLES[k].title} ---\n${TYPE_EXAMPLES[k].how}\n\n${TYPE_EXAMPLES[k].text}`).join('\n\n')}`;
+
+/** Dedicated Image & Visual MCQ prompt (inline SVG diagrams, HTML clinical panels, URLs, & textbook image tags). */
+export const COPY_PROMPT_IMAGE_ONLY = `You write VISUAL / IMAGE-BASED exam MCQs in the exact format supported by RJ QUIZ PRO's Visual Engine. Every question MUST include a visual element (an inline SVG schematic, an HTML clinical/lab panel, an external image link, visual options, or a textbook image placeholder).
+
+VISUAL FORMAT OPTIONS
+1. Inline SVG diagram (best for anatomy, ECG/waveforms, flowcharts, schematics):
+\`\`\`svg
+<svg viewBox="0 0 240 140" xmlns="http://www.w3.org/2000/svg">...</svg>
+\`\`\`
+2. HTML Visual Panel (best for ABG reports, lab tables, ECG telemetry strips, medication charts — pure HTML + inline CSS, NO script tags):
+\`\`\`html-visual
+<div style="font-family:Arial;padding:14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;">...</div>
+\`\`\`
+3. Direct Image URL or Textbook Placeholder (when real photographs/radiographs are needed):
+[IMG: https://example.com/diagram.png]   OR   [IMG_NEEDED: #1 - Clear description of diagram]
+4. Image-based options (place visuals cleanly inside options):
+(a) Supine [IMG: https://...]
+(b) Lateral [IMG: https://...]
+Answer - (a)
+
+QUESTION RULES
+1. Start every question with Q1(E/M/H). Question text
+2. Add "Type - IMAGE_BASED" (or CLINICAL_PRIORITY / CASE_BASED alongside a visual!)
+3. Options (a), (b), (c), (d), Answer line "Answer - (letter) text", and "Rationale -" with "📖 - ..." lines (you may attach SVG/HTML/image visuals in rationales too).
+4. Return ONLY the formatted MCQs — no commentary.`;
+
+export const COPY_PROMPT_BOTH = COPY_PROMPT_ALL_TYPES;
