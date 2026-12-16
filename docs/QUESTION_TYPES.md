@@ -65,16 +65,17 @@ question stores its answers as one canonical string (options in the order writte
   sequence can only be part-right when the author wrote near-miss options.
 - Case, EMQ and every other kind: each question is scored on its own.
 
+## Unified v2 additions
+
+- **Direct interactive modes (options omitted):** `MATRIX` (`Rows:` / `Columns:` / `Answer - 1: A,C | 2: B` with Row × Column interactive grid), `MATCH_FOLLOWING` (`Answer - 1-B, 2-A` with Column A/B pairing selectors), `SEQUENCE` (`Answer - 2, 3, 1` with up/down step reordering), and `NUMERICAL_MCQ` (`Answer - 2 mg/mL (Tolerance: ±0.05)` with numeric input and scratchpad calculator) work both with classic `(a)–(d)` choices and in option-free direct mode.
+- Canonical internal JSON schema (`src/question/schemaV2.ts`): `QuestionItem` with lossless adapters `toCanonicalQuestionItem` / `fromCanonicalQuestionItem`.
+
 ## Limits
 
 - Options of True/False, Assertion & Reason, statements, match, matrix and sequence are never shuffled (they point at
   numbered items or read as a scale); the others follow the "shuffle options" setting.
-- Multiple-answer questions cannot be corrected through the dispute sheet or the in-quiz editor yet.
-- Match and sequence are answered by picking one of the written options; there is no drag-and-drop interface.
-- `MATRIX` is the same layout as match; there is no tap-a-grid interface. Numerical questions are option based (no typed
-  answer with a tolerance).
-- The text export writes `Image - [IMAGE_00n]` for attached pictures; the pictures travel in JSON, backups and sync,
-  not in the text.
+- Multiple-answer and direct-mode questions are not edited through the in-quiz quick editor yet.
+- The text export writes `Image - [IMAGE_00n]` for legacy `Image -` attachments; `[IMG: local://asset_*]` references persist across offline storage and cloud sync.
 - Visual & code-file blocks (`[IMG: ...]`, `![alt](url)`, ` ```svg `, ` ```html-visual `, `[IMG_NEEDED: ...]`) work
   across stems, case passages, options (with 2x2 visual option grids and isolated lightbox zoom), and rationales.
   Offline images live in `mcq_assets_db` IndexedDB via `AssetStorageService` (`local://asset_*`) and sync to Supabase's

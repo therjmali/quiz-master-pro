@@ -5,6 +5,7 @@ import {
 } from 'recharts';
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
+import QuestionTypeAnalytics from '../results/QuestionTypeAnalytics';
 
 interface Props { history: QuizResult[]; }
 
@@ -128,6 +129,8 @@ export default function AnalyticsTab({ history }: Props) {
           </ResponsiveContainer>
         </div>
       </div>
+
+      <QuestionTypeAnalytics results={history} title="Question Type Mastery" />
 
       {/* Subject performance */}
       {subjectData.length > 0 ? (

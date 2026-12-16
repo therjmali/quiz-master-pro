@@ -9,9 +9,10 @@
  * Everything else stays neutral.
  */
 import type { QuizQuestion } from '../types/quiz';
-import { correctOptionsOf, decodeSet, isAnswered } from '../question/answers';
+import { correctOptionsOf, decodeSet, isAnswerCorrect, isAnswered } from '../question/answers';
 
-type KeyOf = Pick<QuizQuestion, 'correctAnswer' | 'correctAnswers'> & Partial<Pick<QuizQuestion, 'kind' | 'correctSet'>>;
+type KeyOf = Pick<QuizQuestion, 'correctAnswer' | 'correctAnswers'> &
+  Partial<Pick<QuizQuestion, 'kind' | 'correctSet' | 'matrixSpec' | 'numericSpec' | 'directAnswerMode'>>;
 
 export type ReviewStatus = 'correct' | 'wrong' | 'skipped';
 export type OptionVisual = 'correct' | 'wrong' | 'neutral';
@@ -27,7 +28,10 @@ export function isCorrectOption(q: KeyOf, opt: string): boolean {
 
 /** null / undefined means the question was not answered. */
 export function reviewStatus(q: KeyOf, userAnswer: string | null | undefined): ReviewStatus {
-  if (userAnswer === null || userAnswer === undefined) return 'skipped';
+  if (userAnswer === null || userAnswer === undefined || userAnswer === '') return 'skipped';
+  if (q.matrixSpec || q.numericSpec || q.directAnswerMode) {
+    return isAnswerCorrect(q as QuizQuestion, userAnswer) ? 'correct' : 'wrong';
+  }
   if (q.kind === 'multiple') {
     if (!isAnswered(userAnswer)) return 'skipped';
     const key = new Set(correctOptionsOf(q as QuizQuestion).map(c => c.trim()));

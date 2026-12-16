@@ -65,6 +65,18 @@ export interface QuestionParts {
   items?: string[];
 }
 
+export interface MatrixSpec {
+  rows: string[];
+  cols: string[];
+  correctCells: Record<string, string[]>;
+}
+
+export interface NumericSpec {
+  value: number;
+  tolerance: number;
+  unit?: string;
+}
+
 export interface BookImagePlaceholder {
   id: string;
   index: number;
@@ -113,6 +125,12 @@ export interface QuizQuestion {
   assets?: string[];
   /** Universal Visual Engine: unresolved `[IMG_NEEDED: ...]` textbook placeholders attached to this question. */
   pendingPlaceholders?: BookImagePlaceholder[];
+  /** Unified v2 Engine: explicit Matrix grid specification when options (a)-(d) are omitted. */
+  matrixSpec?: MatrixSpec;
+  /** Unified v2 Engine: direct numeric input target + tolerance + unit when options (a)-(d) are omitted. */
+  numericSpec?: NumericSpec;
+  /** Unified v2 Engine: true when the student answers via interactive matcher / sequence / matrix / numeric input rather than (a)-(d) options. */
+  directAnswerMode?: boolean;
   difficulty: 'easy' | 'medium' | 'hard';
   rationale?: string;
   /** Rationale as an array of trimmed, cleaned bullet strings (set by the parser). */

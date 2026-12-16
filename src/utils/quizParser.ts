@@ -57,7 +57,12 @@ export const MCQ_RULES: { label: string; example: string }[] = [
 ];
 
 export type { McqIssue, McqParseResult } from '../question/parse';
-export { parseQuestions as parseMcqText, looksLikeQuestions as looksLikeMCQ } from '../question/parse';
+export {
+  parseQuestions as parseMcqText,
+  looksLikeQuestions as looksLikeMCQ,
+  hasMcqMarkers,
+  preprocessRawQuizInput,
+} from '../question/parse';
 export { toQuestionText as toMcqText } from '../question/serialize';
 
 /** Parse pasted questions. Throws when nothing valid is found (the message names the first problem). */

@@ -6,7 +6,7 @@ import { decodeSet } from './answers';
 import { isImageUrl } from './images';
 import { serializeVisualBlocks } from './visualParse';
 
-const LETTERS = 'abcdefghij';
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 
 export function toQuestionText(questions: QuizQuestion[]): string {
   const code = (d?: string): string => (d === 'easy' ? 'E' : d === 'hard' ? 'H' : 'M');
@@ -55,7 +55,7 @@ export function toQuestionText(questions: QuizQuestion[]): string {
     }
 
     const emqShared = grouped && kind === 'emq';
-    if (!emqShared) {
+    if (!emqShared && !q.directAnswerMode) {
       q.options.forEach((o, k) => {
         if (o.includes('\n')) out.push(`(${LETTERS[k]})\n${o}`);
         else out.push(`(${LETTERS[k]}) ${o}`);
@@ -66,6 +66,13 @@ export function toQuestionText(questions: QuizQuestion[]): string {
       const set = q.correctSet && q.correctSet.length ? q.correctSet : decodeSet(q.correctAnswer);
       const idx = set.map(s => q.options.findIndex(o => o.trim() === s.trim())).filter(k => k >= 0).sort((a, b) => a - b);
       out.push(`Answer - ${idx.map(k => `(${LETTERS[k]})`).join(', ')}`);
+    } else if (q.directAnswerMode) {
+      if (kind === 'numerical' && q.numericSpec) {
+        const tol = q.numericSpec.tolerance > 0 ? ` (Tolerance: ±${q.numericSpec.tolerance})` : '';
+        out.push(`Answer - ${q.correctAnswer}${tol}`);
+      } else {
+        out.push(`Answer - ${q.correctAnswer}`);
+      }
     } else {
       const k = Math.max(0, q.options.findIndex(o => o === q.correctAnswer));
       const opt = q.options[k] ?? '';
@@ -83,7 +90,7 @@ export function toQuestionText(questions: QuizQuestion[]): string {
         }
       }
     } else {
-      const bullets = (q.rationaleBullets?.length ? q.rationaleBullets : (q.rationale || '').split('\n')).map(l => cleanExplanationText(l)).filter(Boolean).slice(0, 6);
+      const bullets = (q.rationaleBullets?.length ? q.rationaleBullets : (q.rationale || '').split('\n')).map(l => cleanExplanationText(l)).filter(Boolean).slice(0, 40);
       bullets.forEach(b => out.push(`• ${b}`));
     }
   });

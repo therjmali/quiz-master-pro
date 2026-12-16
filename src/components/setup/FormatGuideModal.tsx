@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Overlay from '../ui/Overlay';
 import { X, Copy, Check } from 'lucide-react';
 import { MCQ_SAMPLE, MCQ_RULES } from '../../utils/quizParser';
@@ -8,11 +8,13 @@ import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
   open: boolean;
   onClose: () => void;
+  onInsertSample?: (text: string, title: string) => void;
+  initialSection?: string;
 }
 
 const EXAMPLE_MCQ = MCQ_SAMPLE;
 
-function TypeGuide() {
+function TypeGuide({ onInsertSample }: { onInsertSample?: (text: string, title: string) => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (key: string, text: string) => { writeClipboardText(text).then(() => { setCopied(key); setTimeout(() => setCopied(null), 1800); }).catch(() => {}); };
   return (
@@ -33,9 +35,22 @@ function TypeGuide() {
               <p className="mt-0.5 text-[10.5px] leading-snug text-foreground/50">{TYPE_EXAMPLES[k].how}</p>
               <p className="mt-1 text-[9.5px] font-black uppercase tracking-wider text-primary/70">Type - {KIND_META[k].id}</p>
             </div>
-            <button type="button" data-testid={`type-copy-${k}`} onClick={() => copy(k, TYPE_EXAMPLES[k].text)} className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-background/70 px-2 py-1 text-[10px] font-black text-foreground/70 active:scale-95" style={{ minHeight: 0, minWidth: 0 }}>
-              {copied === k ? <><Check className="h-3 w-3" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onInsertSample && (
+                <button
+                  type="button"
+                  data-testid={`type-insert-${k}`}
+                  onClick={() => onInsertSample(TYPE_EXAMPLES[k].text, TYPE_EXAMPLES[k].title)}
+                  className="flex shrink-0 items-center gap-1 rounded-lg bg-primary px-2 py-1 text-[10px] font-black text-primary-foreground active:scale-95"
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  ⚡ Insert
+                </button>
+              )}
+              <button type="button" data-testid={`type-copy-${k}`} onClick={() => copy(k, TYPE_EXAMPLES[k].text)} className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-background/70 px-2 py-1 text-[10px] font-black text-foreground/70 active:scale-95" style={{ minHeight: 0, minWidth: 0 }}>
+                {copied === k ? <><Check className="h-3 w-3" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
+              </button>
+            </div>
           </div>
           <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-foreground/[0.04] p-2.5 font-mono text-[10px] leading-relaxed text-foreground/60">{TYPE_EXAMPLES[k].text}</pre>
         </div>
@@ -154,11 +169,19 @@ function FormatRule({ label, example }: { label: string; example: string }) {
   );
 }
 
-export default function FormatGuideModal({ open, onClose }: Props) {
+export default function FormatGuideModal({ open, onClose, onInsertSample, initialSection = 'format' }: Props) {
   const [copied, setCopied] = useState(false);
-  const [activeSection, setActiveSection] = useState('format');
+  const [activeSection, setActiveSection] = useState(initialSection);
+
+  useEffect(() => {
+    if (open) setActiveSection(initialSection);
+  }, [open, initialSection]);
 
   if (!open) return null;
+
+  const sections = SECTIONS.map(s =>
+    s.id === 'types' ? { ...s, content: <TypeGuide onInsertSample={onInsertSample} /> } : s,
+  );
 
   const handleCopyExample = () => {
     writeClipboardText(EXAMPLE_MCQ).then(() => {
@@ -167,7 +190,7 @@ export default function FormatGuideModal({ open, onClose }: Props) {
     }).catch(() => {});
   };
 
-  const currentSection = SECTIONS.find(s => s.id === activeSection) || SECTIONS[0];
+  const currentSection = sections.find(s => s.id === activeSection) || sections[0];
 
   return (
     <Overlay open onClose={onClose} kind="sheet" layer="sheet" className="max-w-lg" label="Quiz format guide" hideClose>

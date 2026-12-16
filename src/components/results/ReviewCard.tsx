@@ -191,14 +191,36 @@ function ReviewCardInner({
           </h3>
         )}
 
-      {/* Options: 2x2 for visual grids (tablet/desktop) or short choices, stacked otherwise */}
-      <div className={`mb-4 ${hasVisualOpts ? 'grid grid-cols-1 md:grid-cols-2 gap-2.5' : shortOpts && opts.length === 4 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}`}>
-        {opts.map((opt, i) => {
-          const origIdx = q.options.indexOf(opt);
-          const blocks = origIdx >= 0 ? q.optionBlocks?.[origIdx] : undefined;
-          return <ReviewOptionItem key={i} opt={opt} index={i} visual={visuals[i]} blocks={blocks} />;
-        })}
-      </div>
+      {/* Options or Direct Answer Summary (Matrix / Match / Sequence / Numerical without (a)-(d)) */}
+      {opts.length === 0 || q.directAnswerMode ? (
+        <div className="mb-4 space-y-2 rounded-2xl border border-border/70 bg-background/50 p-3.5 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              ✅ Correct Answer:
+            </span>
+            <span className="font-mono font-bold text-foreground">
+              {q.correctAnswer}
+              {q.numericSpec?.tolerance ? ` (±${q.numericSpec.tolerance})` : ''}
+            </span>
+          </div>
+          {!isSkipped && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-2">
+              <span className={`text-[11px] font-black uppercase tracking-wider ${isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                {isCorrect ? '✓ Your Answer:' : '❌ Your Answer:'}
+              </span>
+              <span className="font-mono font-bold text-foreground/85">{userAnswer}</span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className={`mb-4 ${hasVisualOpts ? 'grid grid-cols-1 md:grid-cols-2 gap-2.5' : shortOpts && opts.length === 4 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}`}>
+          {opts.map((opt, i) => {
+            const origIdx = q.options.indexOf(opt);
+            const blocks = origIdx >= 0 ? q.optionBlocks?.[origIdx] : undefined;
+            return <ReviewOptionItem key={i} opt={opt} index={i} visual={visuals[i]} blocks={blocks} />;
+          })}
+        </div>
+      )}
 
       {/* No separate answer line: the answer is the bold green option above (✅), your own wrong pick the bold red one (❌). */}
 

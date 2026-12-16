@@ -15,6 +15,7 @@ import { useProfileStore } from '../../hooks/useProfileStore';
 import ScoreHero from './ScoreHero';
 import ReviewSection from './ReviewSection';
 import ResultsCharts from './ResultsCharts';
+import QuestionTypeAnalytics from './QuestionTypeAnalytics';
 import ReportDownloadPanel from '../reports/ReportDownloadPanel';
 import { ReportPreviewData } from '../reports/ReportPreviewPage';
 import TimingBreakdown from './TimingBreakdown';
@@ -666,6 +667,11 @@ export default function ResultsScreen({
       {/* Visual charts — revealed after hero animation */}
       <div className={`transition-all duration-700 ${phase === 'hero' ? 'opacity-0 translate-y-8' : 'opacity-100 translate-y-0'}`}>
         <ResultsCharts result={result} history={history} />
+      </div>
+
+      {/* Question Type & Case Breakdown */}
+      <div className={`transition-all duration-700 delay-75 ${phase === 'hero' ? 'opacity-0 translate-y-8' : 'opacity-100 translate-y-0'}`}>
+        <QuestionTypeAnalytics results={[result]} />
       </div>
 
       {/* Timing Breakdown */}

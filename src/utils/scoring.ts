@@ -1,5 +1,6 @@
-import { QuizQuestion, QuizResult, ScoreResult } from '../types/quiz';
+import { QuestionKind, QuizQuestion, QuizResult, ScoreResult } from '../types/quiz';
 import { questionMarks } from '../question/answers';
+import { KIND_META, kindOf } from '../question/kinds';
 
 /**
  * Derive the correct percentage from netScore and maxScore.
@@ -153,4 +154,136 @@ export function calculateStreak(timestamps: number[]): number {
   }
 
   return streak;
+}
+
+export interface QuestionTypeBreakdownRow {
+  kind: QuestionKind;
+  id: string;
+  label: string;
+  emoji: string;
+  total: number;
+  correct: number;
+  partial: number;
+  wrong: number;
+  skipped: number;
+  marksEarned: number;
+  negativeLost: number;
+  maxMarks: number;
+  accuracy: number;
+}
+
+export interface CaseBreakdownRow {
+  caseId: string;
+  title: string;
+  total: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  accuracy: number;
+}
+
+type BreakdownInput = Pick<QuizResult, 'quizData' | 'userAnswers'> & {
+  scoring?: QuizResult['scoring'];
+  marksPerQuestion?: number;
+  negativeMarking?: boolean;
+  negativeMarks?: number;
+  partialMarking?: boolean;
+};
+
+export function computeTypeBreakdown(results: BreakdownInput[]): QuestionTypeBreakdownRow[] {
+  const map = new Map<QuestionKind, {
+    total: number; correct: number; partial: number; wrong: number; skipped: number;
+    marksEarned: number; negativeLost: number; maxMarks: number;
+  }>();
+
+  for (const r of results) {
+    const mpq = r.scoring?.marksPerQuestion ?? r.marksPerQuestion ?? 1;
+    const nm = r.scoring?.negativeMarks ?? r.negativeMarks ?? 0;
+    const partialOn = !!(r.scoring?.partialMarking ?? r.partialMarking);
+    const negOn = !!(r.scoring?.negativeMarking ?? r.negativeMarking);
+
+    r.quizData.forEach((q, i) => {
+      const k = kindOf(q);
+      const cur = map.get(k) ?? {
+        total: 0, correct: 0, partial: 0, wrong: 0, skipped: 0,
+        marksEarned: 0, negativeLost: 0, maxMarks: 0,
+      };
+      const m = questionMarks(q, r.userAnswers[i], partialOn);
+      cur.total++;
+      cur.maxMarks += mpq;
+      if (m.status === 'skipped') {
+        cur.skipped++;
+      } else if (m.status === 'correct') {
+        cur.correct++;
+        cur.marksEarned += mpq;
+      } else {
+        cur.wrong++;
+        if (m.fraction > 0) {
+          cur.partial++;
+          cur.marksEarned += m.fraction * mpq;
+        }
+        if (negOn && m.penalize) {
+          cur.negativeLost += nm;
+        }
+      }
+      map.set(k, cur);
+    });
+  }
+
+  return Array.from(map.entries())
+    .map(([kind, d]) => {
+      const meta = KIND_META[kind];
+      const attempted = d.correct + d.wrong;
+      return {
+        kind,
+        id: meta.id,
+        label: meta.label,
+        emoji: meta.emoji,
+        total: d.total,
+        correct: d.correct,
+        partial: d.partial,
+        wrong: d.wrong,
+        skipped: d.skipped,
+        marksEarned: Math.round(d.marksEarned * 100) / 100,
+        negativeLost: Math.round(d.negativeLost * 100) / 100,
+        maxMarks: Math.round(d.maxMarks * 100) / 100,
+        accuracy: attempted > 0 ? Math.round((d.correct / attempted) * 100) : 0,
+      };
+    })
+    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
+}
+
+export function computeCaseBreakdown(
+  results: BreakdownInput[],
+): CaseBreakdownRow[] {
+  const map = new Map<string, { title: string; total: number; correct: number; wrong: number; skipped: number }>();
+
+  for (const r of results) {
+    const partialOn = !!(r.scoring?.partialMarking ?? r.partialMarking);
+    r.quizData.forEach((q, i) => {
+      if (!q.caseId && !q.caseTitle) return;
+      const cid = q.caseId || q.caseTitle || 'case';
+      const title = q.caseTitle || q.caseId || 'Case Scenario';
+      const cur = map.get(cid) ?? { title, total: 0, correct: 0, wrong: 0, skipped: 0 };
+      const m = questionMarks(q, r.userAnswers[i], partialOn);
+      cur.total++;
+      if (m.status === 'skipped') cur.skipped++;
+      else if (m.status === 'correct') cur.correct++;
+      else cur.wrong++;
+      map.set(cid, cur);
+    });
+  }
+
+  return Array.from(map.entries()).map(([caseId, d]) => {
+    const attempted = d.correct + d.wrong;
+    return {
+      caseId,
+      title: d.title,
+      total: d.total,
+      correct: d.correct,
+      wrong: d.wrong,
+      skipped: d.skipped,
+      accuracy: attempted > 0 ? Math.round((d.correct / attempted) * 100) : 0,
+    };
+  });
 }

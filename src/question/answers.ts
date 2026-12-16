@@ -46,10 +46,76 @@ const sameSet = (a: readonly string[], b: readonly string[]): boolean => {
 
 export const isAnswered = (ua: string | null | undefined): ua is string => ua !== null && ua !== undefined && ua !== '';
 
-/** Is this answer exactly right? (Same rule the whole app used before, plus the "pick all" rule for multiple.) */
+/** Parse `"1: A,C | 2: B"` or `'{"1":["A","C"],"2":["B"]}'` into `{ "1": ["A","C"], "2": ["B"] }`. */
+export function parseMatrixCells(raw: string | null | undefined): Record<string, string[]> | null {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (s.startsWith('{')) {
+    try {
+      const obj = JSON.parse(s) as Record<string, unknown>;
+      const out: Record<string, string[]> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        if (Array.isArray(v)) out[String(k).trim()] = v.map(x => String(x).trim().toUpperCase()).filter(Boolean).sort();
+      }
+      return Object.keys(out).length ? out : null;
+    } catch { return null; }
+  }
+  const out: Record<string, string[]> = {};
+  const chunks = s.split(/[|;\n]+/);
+  for (const ch of chunks) {
+    const m = ch.trim().match(/^(\d+)\s*[:\-–—=]+\s*(.+)$/);
+    if (!m) continue;
+    const rawCols = m[2].split(/[,&\s]+/).map(c => c.replace(/[()]/g, '').trim()).filter(Boolean);
+    if (!rawCols.length || rawCols.some(c => !/^[A-Za-z]$/.test(c))) return null;
+    const cols = rawCols.map(c => c.toUpperCase());
+    out[m[1]] = [...new Set(cols)].sort();
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+export function formatMatrixCells(cells: Readonly<Record<string, string[]>>): string {
+  return Object.keys(cells)
+    .sort((a, b) => Number(a) - Number(b))
+    .map(k => `${k}:${[...cells[k]].sort().join(',')}`)
+    .filter(part => !part.endsWith(':'))
+    .join(' | ');
+}
+
+export function parseNumericInput(raw: string | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
+  const m = String(raw).trim().replace(/,/g, '').match(/[-+]?\d+(?:\.\d+)?/);
+  if (!m) return null;
+  const v = Number(m[0]);
+  return Number.isFinite(v) ? v : null;
+}
+
+/** Is this answer exactly right? (Same rule the whole app used before, plus multi/matrix/numeric support.) */
 export function isAnswerCorrect(q: QuizQuestion, ua: string | null | undefined): boolean {
   if (!isAnswered(ua)) return false;
   if (q.kind === 'multiple') return sameSet(decodeSet(ua), correctOptionsOf(q));
+  if (q.matrixSpec) {
+    const got = parseMatrixCells(ua);
+    if (!got) return false;
+    const target = q.matrixSpec.correctCells;
+    const tKeys = Object.keys(target);
+    const gKeys = Object.keys(got).filter(k => (got[k]?.length ?? 0) > 0);
+    if (tKeys.length !== gKeys.length) return false;
+    return tKeys.every(k => sameSet(got[k] || [], target[k] || []));
+  }
+  if (q.numericSpec && q.directAnswerMode) {
+    const v = parseNumericInput(ua);
+    return v !== null && Math.abs(v - q.numericSpec.value) <= q.numericSpec.tolerance + 1e-9;
+  }
+  if (q.directAnswerMode && q.kind === 'match') {
+    const key = matchPairs(q.correctAnswer); const got = matchPairs(ua);
+    if (!key || !got || got.size !== key.size) return false;
+    return [...key.entries()].every(([k, v]) => got.get(k) === v);
+  }
+  if (q.directAnswerMode && q.kind === 'sequence') {
+    const key = sequenceOf(q.correctAnswer); const got = sequenceOf(ua);
+    return !!key && !!got && key.length === got.length && key.every((v, i) => got[i] === v);
+  }
   return same(ua, q.correctAnswer) || !!q.correctAnswers?.some(c => same(ua, c));
 }
 
@@ -108,6 +174,22 @@ export function questionMarks(q: QuizQuestion, ua: string | null | undefined, pa
     const picked = decodeSet(ua);
     if (!key.length || !picked.length || picked.some(p => !key.includes(p))) return wrong;
     const f = picked.length / key.length;
+    return f > 0 && f < 1 ? { status: 'wrong', fraction: f, penalize: false } : wrong;
+  }
+  if (q.kind === 'matrix' && q.matrixSpec) {
+    const target = q.matrixSpec.correctCells;
+    const got = parseMatrixCells(ua);
+    if (!got) return wrong;
+    let totalReq = 0; let hits = 0; let wrongPicks = 0;
+    for (const [rId, cols] of Object.entries(target)) {
+      totalReq += cols.length;
+      for (const c of cols) if (got[rId]?.includes(c)) hits++;
+    }
+    for (const [rId, cols] of Object.entries(got)) {
+      for (const c of cols) if (!target[rId]?.includes(c)) wrongPicks++;
+    }
+    if (!totalReq || hits === 0 || wrongPicks > 0) return wrong;
+    const f = hits / totalReq;
     return f > 0 && f < 1 ? { status: 'wrong', fraction: f, penalize: false } : wrong;
   }
   if (q.kind === 'match' || q.kind === 'matrix') {

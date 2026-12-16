@@ -74,7 +74,8 @@ interface Props {
   adaptiveDifficulty?: string;
 }
 
-import QuestionBody, { needsQuestionBody } from './QuestionBody';
+import QuestionBody, { CaseScenarioCard, needsQuestionBody } from './QuestionBody';
+import DirectQuestionResponder, { MiniClinicalCalculator } from './DirectQuestionResponder';
 import { correctOptionsOf, decodeSet, encodeSet, isAnswerCorrect } from '../../question/answers';
 
 /* ────────── Question Text ────────── */
@@ -420,9 +421,10 @@ export default function QuizScreen({
     if (assetIds.length > 0) void AssetStorageService.prefetchAssets(assetIds).catch(() => undefined);
   }, [quizData]);
 
-  // Multiple-answer questions: per-question pending map so both Card & Exam Paper Scroll stay isolated.
+  // Multiple-answer & direct-answer questions: per-question pending map so both Card & Exam Paper Scroll stay isolated.
   const [pendingMap, setPendingMap] = useState<Record<number, string[]>>({});
-  useEffect(() => { setPendingMap({}); setFeedbackState(null); }, [quizData]);
+  const [directPendingMap, setDirectPendingMap] = useState<Record<number, string | null>>({});
+  useEffect(() => { setPendingMap({}); setDirectPendingMap({}); setFeedbackState(null); }, [quizData]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const programmaticScrollLockRef = useRef(0);
@@ -603,6 +605,8 @@ export default function QuizScreen({
   }, [quizData, userAnswers, forcedNext, isLiveMode]);
 
   const handleKey = (e: KeyboardEvent) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     // Allow arrow navigation even when feedback is active (clears feedback + advances)
     if (feedbackAnswer !== null) {
       if (e.key === 'ArrowRight') { handleFeedbackNext(); }
@@ -681,6 +685,20 @@ export default function QuizScreen({
     const qBackNavReview = isLiveMode && qAnswered && qFeedbackHere === null && !settings.mockExamMode;
     const qBadge = getMergedBadge(q.difficulty, q.questionType);
     const qIsLast = targetIdx === quizData.length - 1;
+    const isDirectMode = Boolean(q.directAnswerMode || (q.kind === 'matrix' && q.matrixSpec && qOpts.length === 0));
+    const hasCaseGroup = Boolean(q.passage || q.caseTitle || q.passageBlocks?.length);
+    const caseProgress = (() => {
+      if (!q.caseId) return undefined;
+      const groupIndices = quizData.reduce<number[]>((acc, item, idx) => {
+        if (item.caseId === q.caseId) acc.push(idx);
+        return acc;
+      }, []);
+      return groupIndices.length > 1
+        ? { pos: groupIndices.indexOf(targetIdx) + 1, total: groupIndices.length }
+        : undefined;
+    })();
+    const splitCaseView = !inPaper && hasCaseGroup;
+    const directVal = isLiveMode && !qAnswered ? (directPendingMap[targetIdx] ?? null) : userAnswers[targetIdx];
 
     return (
       <div
@@ -718,7 +736,7 @@ export default function QuizScreen({
               >
                 <Flag className="w-3.5 h-3.5" fill={qFlagged ? 'currentColor' : 'none'} />
               </button>
-              {onEditQuestion && q.kind !== 'multiple' && (
+              {onEditQuestion && q.kind !== 'multiple' && !isDirectMode && (
                 <button
                   type="button"
                   onClick={() => { doPause(); setEditingQuestionIdx(targetIdx); }}
@@ -732,109 +750,158 @@ export default function QuizScreen({
           </div>
         )}
 
-        {/* ─── QUESTION CARD ─── */}
-        <div className={inPaper ? 'prem-question-card' : 'prem-question-card animate-slide-in'}>
-          {/* Question text */}
-          {needsQuestionBody(q) ? <QuestionBody q={q} size="quiz" /> : <QuestionText text={q.question} />}
-
-          {/* Image */}
-          {q.imageUrl && (
-            <QuestionImage url={q.imageUrl} maxHeight="300px" className="mt-4 mb-2" />
-          )}
-        </div>
-
-        {/* ─── ANSWER OPTIONS ─── */}
-        {(() => {
-          const hasVisualOpts = Boolean(q.optionBlocks?.some(obs => obs.some(b => b.type !== 'text')));
-          const tfLayout = q.kind === 'true_false' && qOpts.length === 2;
-          const containerCls = tfLayout
-            ? 'grid grid-cols-2 gap-3 mt-5 pb-2'
-            : hasVisualOpts
-              ? 'grid grid-cols-1 md:grid-cols-2 gap-3 mt-5 pb-2'
-              : 'space-y-3 mt-5 pb-2';
-          return (
-            <div
-              className={containerCls}
-              role={isMulti ? 'group' : 'radiogroup'} aria-label={`Options for Q${targetIdx + 1}`} data-testid={inPaper ? `options-${targetIdx}` : 'options'} data-kind={q.kind ?? 'single'}
-            >
-              {qOpts.map((opt, i) => {
-                const isSelected = isMulti ? qShownSet.includes(opt) : userAnswers[targetIdx] === opt;
-                const optClass = getOptClassFor(targetIdx, opt, qShownSet);
-                const tf = tfLayout;
-                const tfMark = tf ? (opt.trim().toLowerCase() === 'true' ? '✅ ' : opt.trim().toLowerCase() === 'false' ? '❌ ' : '') : '';
-                const isRippling = rippleTarget?.qIdx === targetIdx && rippleTarget?.optIdx === i;
-                const optDisabled = paused || qForced || (isLiveMode && (qFeedbackHere !== null || qAnswered));
-                const origIdx = q.options.indexOf(opt);
-                const optBlocks = origIdx >= 0 ? q.optionBlocks?.[origIdx] : undefined;
-
-                if (hasVisualOpts) {
-                  return (
-                    <div
-                      key={`${targetIdx}-${i}`}
-                      role={isMulti ? 'checkbox' : 'radio'}
-                      tabIndex={optDisabled ? -1 : 0}
-                      aria-checked={isSelected}
-                      aria-disabled={optDisabled || undefined}
-                      aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
-                      data-testid={inPaper ? `option-${targetIdx}-${i}` : 'option'}
-                      onClick={() => { if (!optDisabled) handleOptionClickFor(targetIdx, opt, i); }}
-                      onKeyDown={(e) => {
-                        if (!optDisabled && (e.key === 'Enter' || e.key === ' ')) {
-                          e.preventDefault();
-                          handleOptionClickFor(targetIdx, opt, i);
-                        }
-                      }}
-                      className={`prem-option-btn items-start ${optClass} ${isRippling ? 'prem-ripple' : ''} ${optDisabled ? 'opacity-65 cursor-default' : 'cursor-pointer'}`}
-                    >
-                      {isMulti
-                        ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
-                        : null}
-                      <span className={`prem-option-letter ${
-                        optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
-                        optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
-                        optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
-                      }`}>
-                        {String.fromCharCode(97 + i)}
-                      </span>
-                      <VisualOptionContent
-                        text={`${tfMark}${opt}`}
-                        blocks={optBlocks}
-                        textClassName="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold"
-                      />
-                    </div>
-                  );
-                }
-
-                return (
-                  <button
-                    key={`${targetIdx}-${i}`}
-                    onClick={() => handleOptionClickFor(targetIdx, opt, i)}
-                    disabled={optDisabled}
-                    role={isMulti ? 'checkbox' : 'radio'}
-                    aria-checked={isSelected}
-                    aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
-                    data-testid={inPaper ? `option-${targetIdx}-${i}` : 'option'}
-                    className={`prem-option-btn ${optClass} ${tf ? 'prem-opt-tf' : ''} ${isRippling ? 'prem-ripple' : ''}`}
-                  >
-                    {isMulti
-                      ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
-                      : null}
-                    <span className={`prem-option-letter ${
-                      optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
-                      optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
-                      optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
-                    }`}>
-                      {String.fromCharCode(97 + i)}
-                    </span>
-                    <span className="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold">
-                      {tfMark}{opt}
-                    </span>
-                  </button>
-                );
-              })}
+        <div className={splitCaseView ? 'md:grid md:grid-cols-[minmax(240px,0.9fr)_1.25fr] md:gap-5 md:items-start space-y-3 md:space-y-0' : undefined}>
+          {splitCaseView && (
+            <div className="md:sticky md:top-3">
+              <CaseScenarioCard q={q} size="quiz" caseProgress={caseProgress} collapsible />
             </div>
-          );
-        })()}
+          )}
+
+          <div className="min-w-0">
+            {/* ─── QUESTION CARD ─── */}
+            <div className={inPaper ? 'prem-question-card' : 'prem-question-card animate-slide-in'}>
+              {/* Question text */}
+              {needsQuestionBody(q) ? <QuestionBody
+                  q={q}
+                  size="quiz"
+                  selectedAnswer={userAnswers[targetIdx]}
+                  caseProgress={caseProgress}
+                  hideCasePassage={splitCaseView}
+                /> : <QuestionText text={q.question} />}
+
+              {/* Image */}
+              {q.imageUrl && (
+                <QuestionImage url={q.imageUrl} maxHeight="300px" className="mt-4 mb-2" />
+              )}
+
+              {/* Scratchpad calculator when option-based numerical question */}
+              {q.kind === 'numerical' && !isDirectMode && <MiniClinicalCalculator />}
+            </div>
+
+            {/* ─── ANSWER OPTIONS / DIRECT INTERACTIVE RESPONDER ─── */}
+            {isDirectMode ? (
+              <DirectQuestionResponder
+                q={q}
+                userAnswer={directVal}
+                disabled={paused || qForced || (isLiveMode && (qFeedbackHere !== null || qAnswered))}
+                isLiveMode={isLiveMode}
+                onChange={(val, commitNow) => {
+                  if (paused || qForced) return;
+                  if (isLiveMode) {
+                    if (qFeedbackHere !== null || qAnswered) return;
+                    if (!commitNow) {
+                      setDirectPendingMap(prev => ({ ...prev, [targetIdx]: val }));
+                      return;
+                    }
+                    if (val !== null) {
+                      hapticTap();
+                      onAnswer(targetIdx, val);
+                      setDirectPendingMap(prev => {
+                        const next = { ...prev };
+                        delete next[targetIdx];
+                        return next;
+                      });
+                      setFeedbackState({ idx: targetIdx, answer: val });
+                      if (isAnswerCorrect(q, val)) hapticSuccess(); else hapticError();
+                    }
+                    return;
+                  }
+                  onAnswer(targetIdx, val);
+                }}
+              />
+            ) : (() => {
+              const hasVisualOpts = Boolean(q.optionBlocks?.some(obs => obs.some(b => b.type !== 'text')));
+              const tfLayout = q.kind === 'true_false' && qOpts.length === 2;
+              const containerCls = tfLayout
+                ? 'grid grid-cols-2 gap-3 mt-5 pb-2'
+                : hasVisualOpts
+                  ? 'grid grid-cols-1 md:grid-cols-2 gap-3 mt-5 pb-2'
+                  : 'space-y-3 mt-5 pb-2';
+              return (
+                <div
+                  className={containerCls}
+                  role={isMulti ? 'group' : 'radiogroup'} aria-label={`Options for Q${targetIdx + 1}`} data-testid={inPaper ? `options-${targetIdx}` : 'options'} data-kind={q.kind ?? 'single'}
+                >
+                  {qOpts.map((opt, i) => {
+                    const isSelected = isMulti ? qShownSet.includes(opt) : userAnswers[targetIdx] === opt;
+                    const optClass = getOptClassFor(targetIdx, opt, qShownSet);
+                    const tf = tfLayout;
+                    const tfMark = tf ? (opt.trim().toLowerCase() === 'true' ? '✅ ' : opt.trim().toLowerCase() === 'false' ? '❌ ' : '') : '';
+                    const isRippling = rippleTarget?.qIdx === targetIdx && rippleTarget?.optIdx === i;
+                    const optDisabled = paused || qForced || (isLiveMode && (qFeedbackHere !== null || qAnswered));
+                    const origIdx = q.options.indexOf(opt);
+                    const optBlocks = origIdx >= 0 ? q.optionBlocks?.[origIdx] : undefined;
+
+                    if (hasVisualOpts) {
+                      return (
+                        <div
+                          key={`${targetIdx}-${i}`}
+                          role={isMulti ? 'checkbox' : 'radio'}
+                          tabIndex={optDisabled ? -1 : 0}
+                          aria-checked={isSelected}
+                          aria-disabled={optDisabled || undefined}
+                          aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
+                          data-testid={inPaper ? `option-${targetIdx}-${i}` : 'option'}
+                          onClick={() => { if (!optDisabled) handleOptionClickFor(targetIdx, opt, i); }}
+                          onKeyDown={(e) => {
+                            if (!optDisabled && (e.key === 'Enter' || e.key === ' ')) {
+                              e.preventDefault();
+                              handleOptionClickFor(targetIdx, opt, i);
+                            }
+                          }}
+                          className={`prem-option-btn items-start ${optClass} ${isRippling ? 'prem-ripple' : ''} ${optDisabled ? 'opacity-65 cursor-default' : 'cursor-pointer'}`}
+                        >
+                          {isMulti
+                            ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
+                            : null}
+                          <span className={`prem-option-letter ${
+                            optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
+                            optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
+                            optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
+                          }`}>
+                            {String.fromCharCode(97 + i)}
+                          </span>
+                          <VisualOptionContent
+                            text={`${tfMark}${opt}`}
+                            blocks={optBlocks}
+                            textClassName="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold"
+                          />
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={`${targetIdx}-${i}`}
+                        onClick={() => handleOptionClickFor(targetIdx, opt, i)}
+                        disabled={optDisabled}
+                        role={isMulti ? 'checkbox' : 'radio'}
+                        aria-checked={isSelected}
+                        aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
+                        data-testid={inPaper ? `option-${targetIdx}-${i}` : 'option'}
+                        className={`prem-option-btn ${optClass} ${tf ? 'prem-opt-tf' : ''} ${isRippling ? 'prem-ripple' : ''}`}
+                      >
+                        {isMulti
+                          ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
+                          : null}
+                        <span className={`prem-option-letter ${
+                          optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
+                          optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
+                          optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
+                        }`}>
+                          {String.fromCharCode(97 + i)}
+                        </span>
+                        <span className="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold">
+                          {tfMark}{opt}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+        </div>
 
         {/* Multiple answers, instant feedback: the answer is locked only when the student presses Check */}
         {isMulti && isLiveMode && !qAnswered && qFeedbackHere === null && (

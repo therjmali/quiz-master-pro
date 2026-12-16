@@ -16,16 +16,17 @@ function split(text: string, re: RegExp): Segment[] {
   return out.length ? out : [{ text, hit: false }];
 }
 
-/** Words that flip a question around (NOT / EXCEPT / INCORRECT ...), found case-insensitively. */
-export const NEGATION_RE = /\b(?:NOT|EXCEPT|INCORRECT|INCORRECTLY|FALSE|LEAST|NEVER|UNLIKELY|WRONG|CONTRAINDICATED)\b/i;
+/** Words that flip a question around (NOT / EXCEPT / INCORRECT ...), found case-insensitively when highlighting. */
+export const NEGATION_RE = /\b(?:NOT|EXCEPT|INCORRECT|INCORRECTLY|FALSE\s+REGARDING|FALSE|LEAST|NEVER|UNLIKELY|WRONG|CONTRAINDICATED)\b/i;
 export const negationSegments = (text: string): Segment[] => split(text, new RegExp(NEGATION_RE.source, 'gi'));
 
-/** Words a priority question turns on, matched in capitals only (so "first" in ordinary prose stays plain). */
-export const PRIORITY_RE = /\b(?:FIRST|PRIORITY|IMMEDIATELY|IMMEDIATE|BEST|NEXT|MOST)\b/;
+/** Words a priority question turns on, matched in capitals (and clear nursing priority phrases) so ordinary lowercase words stay plain. */
+export const PRIORITY_RE = /\b(?:FIRST|PRIORITY|IMMEDIATELY|IMMEDIATE|BEST|NEXT|MOST)\b|\b(?:INITIAL\s+action|IMMEDIATE\s+priority|MOST\s+appropriate)\b/;
 export const prioritySegments = (text: string): Segment[] => split(text, new RegExp(PRIORITY_RE.source, 'g'));
 
 /** `_____` marks the missing word of a fill-in-the-blank question. */
 export const BLANK_RE = /_{3,}/;
 export const blankSegments = (text: string): Segment[] => split(text, /_{3,}/g);
 
-export const hasNegation = (text: string): boolean => /\b(?:NOT|EXCEPT|INCORRECT)\b/.test(text);
+export const hasNegation = (text: string): boolean => /\b(?:NOT|EXCEPT|INCORRECT|FALSE\s+REGARDING|CONTRAINDICATED|LEAST)\b/.test(text);
+export const hasPriorityCue = (text: string): boolean => /\b(?:FIRST|PRIORITY|IMMEDIATE\s+priority|INITIAL\s+action|MOST\s+appropriate\s+(?:nursing\s+)?intervention|nurse\s+do\s+FIRST)\b/.test(text);

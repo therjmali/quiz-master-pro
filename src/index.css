@@ -3003,8 +3003,8 @@ html:not(.app-dark) .text-destructive { color: color-mix(in srgb, hsl(var(--dest
   transition: bottom 0.5s cubic-bezier(0.32, 0.72, 0, 1);
 }
 html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-bottom)); }
-/* Room under the last card so nothing hides behind the action bar */
-.cq-page { padding-bottom: 84px; animation: cq-fade 0.35s ease both; }
+/* Room under the last card so nothing hides behind the floating CTA pill and bottom dock */
+.cq-page { padding-bottom: calc(176px + var(--qmp-inset-bottom)); animation: cq-fade 0.35s ease both; }
 @keyframes cq-fade { from { opacity: 0; } to { opacity: 1; } }
 .cq-cta-bar > * { pointer-events: auto; }
 

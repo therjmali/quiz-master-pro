@@ -21,7 +21,7 @@ export const attachedImageRefs = (): string[] => [...store.keys()];
 export const questionImageVersion = (): number => version;
 export function subscribeQuestionImages(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
-export const isImageUrl = (s: string): boolean => /^https?:\/\//i.test(s) || /^data:image\//i.test(s);
+export const isImageUrl = (s: string): boolean => /^https?:\/\//i.test(s) || /^data:image\//i.test(s) || /^local:\/\/asset_/i.test(s);
 
 /** A value after "Image -": a URL / data URL is used as it is, anything else is a placeholder name. */
 export function resolveImageSpec(spec: string, extra?: Record<string, string>): { url?: string; ref?: string } {

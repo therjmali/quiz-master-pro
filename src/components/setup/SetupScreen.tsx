@@ -3,12 +3,14 @@ import QuizPreview from './QuizPreview';
 import ImageAttachPanel from './ImageAttachPanel';
 import { KIND_META, questionImageVersion, subscribeQuestionImages } from '../../question';
 import { scanBookImagePlaceholders } from '../../question/visualParse';
-import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle } from 'lucide-react';
+import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle, Maximize2, Minimize2, FileCode } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { hapticTap } from '../../utils/haptics';
 import { QuizQuestion, QuizSettings, UploadedFile, QuizResult, AIPrefs, RationalePrefs, AIMode } from '../../types/quiz';
-import { localOfflineParser, looksLikeMCQ, parseMcqText, MCQ_SAMPLE, COPY_PROMPT_TEXT } from '../../utils/quizParser';
+import { localOfflineParser, looksLikeMCQ, hasMcqMarkers, parseMcqText, MCQ_SAMPLE, COPY_PROMPT_TEXT } from '../../utils/quizParser';
+import { scanEditorVisualTargets, insertVisualIntoTarget, autoMatchUploadedAssetsToText } from '../../question/visualTarget';
+import TargetedVisualModal, { type VisualCandidate } from './TargetedVisualModal';
 import { getUserApiKeys } from '../../utils/apiKeys';
 import { loadFileTree, createFile, ROOT_ID, saveFileTree, findNode, FileNode } from '../../utils/fileTree';
 import { getHistorySync, setHistory } from '../../utils/historyStore';
@@ -266,6 +268,7 @@ export default function SetupScreen({
   const [showExportImport, setShowExportImport] = useState(false);
   const [showHighlighter, setShowHighlighter] = useState(false);
   const [showFormatGuide, setShowFormatGuide] = useState(false);
+  const [formatGuideSection, setFormatGuideSection] = useState<'format' | 'types'>('format');
   const [showAddUrl, setShowAddUrl] = useState(false);
   const [showCropper, setShowCropper] = useState(false);
   const [cropTargetId, setCropTargetId] = useState<string | undefined>(undefined);
@@ -273,6 +276,10 @@ export default function SetupScreen({
   const [missingRefs, setMissingRefs] = useState<MissingLocalRef[]>([]);
   const [attachedBookItems, setAttachedBookItems] = useState<Record<string, BookQueueItem>>({});
   const [showBookWarning, setShowBookWarning] = useState(false);
+  const [expandedEditor, setExpandedEditor] = useState(false);
+  const [targetVisualOpen, setTargetVisualOpen] = useState(false);
+  const [targetVisualMode, setTargetVisualMode] = useState<'image' | 'url' | 'visual_file'>('image');
+  const [targetVisualCandidate, setTargetVisualCandidate] = useState<VisualCandidate | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [targetFolderId, setTargetFolderId] = useState<string | null>(null);
   // Track whether user manually selected subject/folder (never override manual)
@@ -281,7 +288,9 @@ export default function SetupScreen({
   const [autoMatchedFolderName, setAutoMatchedFolderName] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
+  const visualFileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const zenTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Tablet / desktop: the settings column is visible by default; phones keep it tucked away.
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 1024px)').matches);
@@ -549,12 +558,45 @@ export default function SetupScreen({
       try {
         const res = await processBatchUploadFiles(visualBatchFiles);
         for (const err of res.errors) toast.error(err);
+
+        // Auto-resolve `[IMAGE_001]` / `[IMG: femur.png]` against current editor text if filenames match
+        const consumedRefs = new Set<string>();
+        if (res.storedAssets.length > 0 && text.trim()) {
+          const matched = autoMatchUploadedAssetsToText(text, res.storedAssets);
+          if (matched.matchedCount > 0) {
+            for (const a of res.storedAssets) {
+              if (matched.text.includes(`[IMG: ${a.ref}]`) && !text.includes(a.ref)) consumedRefs.add(a.ref);
+            }
+            setText(matched.text);
+            toast.success(`🖼️ Auto-matched ${matched.matchedCount} image placeholder${matched.matchedCount === 1 ? '' : 's'}!`);
+          }
+        }
+
         if (res.textSnippets.length > 0) {
           insertSnippet(res.textSnippets.join('\n\n'));
         }
-        if (res.standaloneAssetTags.length > 0) {
-          insertSnippet(res.standaloneAssetTags.join('\n'));
-          toast.success(`🖼️ Attached ${res.standaloneAssetTags.length} visual asset${res.standaloneAssetTags.length === 1 ? '' : 's'}`);
+
+        const remainingTags = res.standaloneAssetTags.filter(tag => {
+          const m = tag.match(/\[IMG:\s*([^\]]+)\]/i);
+          return !m || !consumedRefs.has(m[1].trim());
+        });
+
+        const hasTargets = res.textSnippets.length === 0 && scanEditorVisualTargets(text).length > 0;
+        if (remainingTags.length > 0) {
+          if (remainingTags.length === 1 && hasTargets && res.storedAssets.length > 0) {
+            const firstAsset = res.storedAssets.find(a => remainingTags[0].includes(a.ref)) ?? res.storedAssets[0];
+            setTargetVisualCandidate({
+              snippet: remainingTags[0],
+              previewUrl: firstAsset?.ref,
+              label: firstAsset?.filename || 'Uploaded image',
+              kind: firstAsset?.mimeType === 'image/svg+xml' ? 'svg' : 'image',
+            });
+            setTargetVisualMode('image');
+            setTargetVisualOpen(true);
+          } else {
+            insertSnippet(remainingTags.join('\n'));
+            toast.success(`🖼️ Attached ${remainingTags.length} visual asset${remainingTags.length === 1 ? '' : 's'}`);
+          }
         }
         if (res.healedCount > 0) {
           toast.success(`🩹 Auto-healed ${res.healedCount} local image reference${res.healedCount === 1 ? '' : 's'}`);
@@ -576,6 +618,35 @@ export default function SetupScreen({
     void handleIncomingFiles(newFiles);
     if (fileRef.current) fileRef.current.value = '';
     if (imageRef.current) imageRef.current.value = '';
+    if (visualFileRef.current) visualFileRef.current.value = '';
+  };
+
+  const visualTargets = useMemo(() => scanEditorVisualTargets(debouncedText), [debouncedText]);
+
+  const jumpToEditorLine = useCallback((lineOneBased: number) => {
+    const el = (expandedEditor ? zenTextareaRef.current : textareaRef.current) ?? textareaRef.current;
+    if (!el) return;
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    const idx = Math.max(0, Math.min(lines.length - 1, lineOneBased - 1));
+    let start = 0;
+    for (let i = 0; i < idx; i++) start += lines[i].length + 1;
+    const end = start + (lines[idx]?.length ?? 0);
+    el.focus();
+    try { el.setSelectionRange(start, end); } catch { /* noop */ }
+    const ratio = lines.length > 0 ? idx / lines.length : 0;
+    el.scrollTop = Math.max(0, Math.round(el.scrollHeight * ratio - el.clientHeight * 0.3));
+  }, [expandedEditor, text]);
+
+  const openBottomVisualPicker = (mode: 'image' | 'url' | 'visual_file') => {
+    setTargetVisualCandidate(null);
+    if (scanEditorVisualTargets(text).length > 0) {
+      setTargetVisualMode(mode);
+      setTargetVisualOpen(true);
+      return;
+    }
+    if (mode === 'url') { setShowAddUrl(true); return; }
+    if (mode === 'visual_file') { visualFileRef.current?.click(); return; }
+    imageRef.current?.click();
   };
 
   const insertSnippet = (snippet: string) => {
@@ -623,6 +694,8 @@ export default function SetupScreen({
     () => bookQueueItems.filter(it => !it.attachedRef).length,
     [bookQueueItems],
   );
+  const showCropAction = bookQueueItems.length > 0 || (detection?.needsImages?.length ?? 0) > 0;
+  const pendingCropTotal = unresolvedBookCount + (detection?.needsImages?.length ?? 0);
 
   const handleAssignBookAsset = (item: BookQueueItem, assetRef: string) => {
     setText(prev => {
@@ -731,12 +804,21 @@ export default function SetupScreen({
   const startQuizFlow = async () => {
     if (!text.trim() && files.length === 0) { setError('Paste text or upload a file first.'); return; }
     setLoading(true); setError(''); setRetryCount(0);
+    const mcqDetected = !files.length && (looksLikeMCQ(text) || hasMcqMarkers(text));
     try {
       let questions: QuizQuestion[] = [];
-      if (!files.length && looksLikeMCQ(text)) {
-        try { questions = localOfflineParser(text); } catch {}
-      }
-      if (!questions.length && aiPrefs.quizHelper !== 'off') {
+      if (mcqDetected) {
+        // Strict Offline Direct MCQ Parser lock — NEVER fall back to external AI generation
+        try {
+          questions = localOfflineParser(text);
+        } catch (parseErr: any) {
+          const msg = String(parseErr?.message || 'Could not parse formatted MCQs. Check the issue list above.');
+          setError(msg);
+          toast.error(msg);
+          setLoading(false);
+          return;
+        }
+      } else if (aiPrefs.quizHelper !== 'off') {
         const userKeys = getUserApiKeys();
         const useCustomKey = aiPrefs.quizHelper === 'cloud';
         const data = await generateQuiz({
@@ -757,10 +839,10 @@ export default function SetupScreen({
         if (firstWithSubject && !settings.subject) {
           set({ subject: (firstWithSubject as any).subject.trim().slice(0, 30) });
         }
-      } else if (!questions.length) {
+      } else {
         try { questions = localOfflineParser(text); } catch {}
         if (!questions.length) {
-          setError('🚫 AI is off. Paste MCQs in the required format (Q1(E). Question · (a)–(d) · Answer - (b) text · • explanation) and they will load instantly.');
+          setError('🚫 AI is off. Paste MCQs in the required format (Q1(E). Question · (a)–(d) · Answer - (b) text · Rationale -) and they will load instantly.');
           setLoading(false);
           return;
         }
@@ -774,7 +856,7 @@ export default function SetupScreen({
       }
     } catch (e: any) {
       // ── Offline fallback: try local parser when AI fails ──
-      if (text.trim() && looksLikeMCQ(text)) {
+      if (text.trim() && (looksLikeMCQ(text) || hasMcqMarkers(text))) {
         try {
           const fallbackQs = localOfflineParser(text);
           if (fallbackQs.length > 0) {
@@ -810,18 +892,29 @@ export default function SetupScreen({
   };
 
   const hasContent = text.trim().length > 0 || files.length > 0;
+  const isOfflineLockedMcq = !files.length && hasContent && (looksLikeMCQ(text) || hasMcqMarkers(text));
+
+  const ctaTitle = loading
+    ? 'Preparing quiz…'
+    : detection && detection.total > 0
+      ? `Start Quiz (${detection.total} Ready)`
+      : isOfflineLockedMcq
+        ? 'Check MCQ Format'
+        : 'Generate & Start';
 
   const ctaSub = loading
     ? 'Building your questions — this can take a few seconds'
     : !hasContent
       ? 'Paste or upload something to begin'
       : detection && detection.total > 0
-        ? `${detection.total} question${detection.total !== 1 ? 's' : ''} ready · loads instantly, no AI needed`
-        : files.length > 0 && !text.trim()
-          ? `${files.length} file${files.length !== 1 ? 's' : ''} attached · AI will build the quiz`
-          : detection
-            ? `${detection.words.toLocaleString()} words · AI will generate questions`
-            : 'Ready when you are';
+        ? `${detection.total} question${detection.total !== 1 ? 's' : ''} ready · offline instant mode`
+        : isOfflineLockedMcq
+          ? `${detection?.issues.length || 'Format'} issue(s) to fix · Offline MCQ Mode locked`
+          : files.length > 0 && !text.trim()
+            ? `${files.length} file${files.length !== 1 ? 's' : ''} attached · AI will build the quiz`
+            : detection
+              ? `${detection.words.toLocaleString()} words · AI will generate questions`
+              : 'Ready when you are';
 
   return (
     <div className="w-full space-y-4 cq-page">
@@ -908,8 +1001,160 @@ export default function SetupScreen({
         </div>
       )}
 
-      {/* Format Guide Modal */}
-      <FormatGuideModal open={showFormatGuide} onClose={() => setShowFormatGuide(false)} />
+      {/* Format Guide Modal (with 15-type 1-tap sample inserter) */}
+      <FormatGuideModal
+        open={showFormatGuide}
+        onClose={() => setShowFormatGuide(false)}
+        initialSection={formatGuideSection}
+        onInsertSample={(sampleText, title) => {
+          insertSnippet(sampleText);
+          setShowFormatGuide(false);
+          toast.success(`⚡ Inserted ${title} template`);
+        }}
+      />
+
+      {/* Targeted Visual Attachment Modal (Q1..Q20+ / Case / Rationale / Option) */}
+      <TargetedVisualModal
+        open={targetVisualOpen}
+        mode={targetVisualMode}
+        rawText={text}
+        preloaded={targetVisualCandidate}
+        onClose={() => { setTargetVisualOpen(false); setTargetVisualCandidate(null); }}
+        onAttach={(targetId, slot, snippet, optKey) => {
+          setText(prev => insertVisualIntoTarget(prev, targetId, slot, snippet, optKey));
+          setError('');
+        }}
+        onInsertAtCursor={(snippet) => insertSnippet(snippet)}
+      />
+
+      {/* Expandable 85vh Zen Full-View Drawer */}
+      <Overlay
+        open={expandedEditor}
+        onClose={() => setExpandedEditor(false)}
+        kind="sheet"
+        layer="sheet"
+        className="max-w-3xl"
+        label="Expanded Quiz Editor"
+        hideClose
+      >
+        <div className="flex h-[85vh] max-h-[88vh] flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs font-black text-foreground">Zen Quiz Editor</span>
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                {detection?.total ?? 0} Valid • {detection ? Object.keys(detection.kinds).length : 0} Types
+              </span>
+              {(detection?.issues.length ?? 0) > 0 && (
+                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-black text-amber-600 dark:text-amber-400">
+                  {detection!.issues.length} Issues
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="flex items-center gap-1 rounded-xl border border-foreground/10 bg-foreground/5 px-2.5 py-1.5 text-[11px] font-bold text-foreground/75"
+              >
+                <Upload className="w-3.5 h-3.5" /> Upload Quiz
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSmartClipboardPasteButton()}
+                className="flex items-center gap-1 rounded-xl border border-foreground/10 bg-foreground/5 px-2.5 py-1.5 text-[11px] font-bold text-foreground/75"
+              >
+                <Clipboard className="w-3.5 h-3.5" /> Paste
+              </button>
+              {text && (
+                <button
+                  type="button"
+                  onClick={() => { setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                  className="flex items-center gap-1 rounded-xl border border-red-500/20 bg-red-500/5 px-2 py-1.5 text-[11px] font-bold text-red-500"
+                >
+                  <X className="w-3.5 h-3.5" /> Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setExpandedEditor(false)}
+                className="flex items-center gap-1 rounded-xl bg-primary px-2.5 py-1.5 text-[11px] font-black text-primary-foreground"
+              >
+                <Minimize2 className="w-3.5 h-3.5" /> Collapse
+              </button>
+            </div>
+          </div>
+
+          {visualTargets.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-border/40 px-4 py-2 shrink-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-foreground/40 shrink-0 mr-1">Jump:</span>
+              {visualTargets.map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => jumpToEditorLine(t.startLine + 1)}
+                  className={`shrink-0 rounded-lg border px-2 py-1 text-[10.5px] font-bold transition-all ${
+                    t.hasPendingImage
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'border-border bg-foreground/[0.03] text-foreground/75 hover:border-primary/40'
+                  }`}
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex-1 min-h-0 p-3 sm:p-4">
+            <textarea
+              ref={zenTextareaRef}
+              value={text}
+              onChange={e => { setText(e.target.value); setError(''); }}
+              onPaste={(e) => void handleTextareaPaste(e)}
+              disabled={loading}
+              placeholder={`Paste your MCQs here — works offline too!\n\n${MCQ_SAMPLE}`}
+              className="h-full w-full resize-none rounded-2xl border border-foreground/[0.1] bg-foreground/[0.03] p-4 font-mono text-sm leading-relaxed text-foreground placeholder-foreground/25 focus:border-primary/50 focus:outline-none thin-scrollbar"
+              style={{ fontSize: '15px' }}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 px-4 py-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => openBottomVisualPicker('image')}
+              className="flex items-center gap-1.5 rounded-xl border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-bold text-foreground/80"
+            >
+              <ImageIcon className="w-3.5 h-3.5" /> Add Image
+            </button>
+            <button
+              type="button"
+              onClick={() => openBottomVisualPicker('url')}
+              className="flex items-center gap-1.5 rounded-xl border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-bold text-foreground/80"
+            >
+              <Link2 className="w-3.5 h-3.5" /> Add URL
+            </button>
+            <button
+              type="button"
+              onClick={() => openBottomVisualPicker('visual_file')}
+              className="flex items-center gap-1.5 rounded-xl border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-bold text-foreground/80"
+            >
+              <FileCode className="w-3.5 h-3.5" /> Upload Visual / Code File
+            </button>
+            {showCropAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (bookQueueItems.length > 0) setShowCropper(true);
+                  else openBottomVisualPicker('image');
+                }}
+                className="flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-black text-amber-700 dark:text-amber-300 ml-auto"
+              >
+                <Scissors className="w-3.5 h-3.5" /> Crop Book Images ({pendingCropTotal})
+              </button>
+            )}
+          </div>
+        </div>
+      </Overlay>
 
       {/* Add External Image URL Popover */}
       <AddUrlPopover
@@ -1040,11 +1285,11 @@ export default function SetupScreen({
           )}
           <CopyPromptButton />
           <button
-              onClick={() => setShowFormatGuide(true)}
+              onClick={() => { setFormatGuideSection('types'); setShowFormatGuide(true); }}
               className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/40 hover:text-foreground/70 bg-foreground/5 border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95"
-              title="Quiz format guide & tips"
+              title="15 Supported MCQ formats & templates"
             >
-              📋 <span className="hidden xs:inline">Format</span>
+              📋 <span className="hidden xs:inline">15 Formats</span>
             </button>
 
           {/* ── Separator ── */}
@@ -1118,88 +1363,96 @@ export default function SetupScreen({
           </div>
 
           <div className="h-px bg-foreground/[0.07]" />
-          {/* Supported types */}
-          <div className="flex flex-wrap items-center gap-1 mb-1">
-            <span className="text-[9px] text-foreground/25 font-medium">Supported:</span>
-            {['🖼️ IMG/SVG', '🌐 HTML', '📃 TXT/MD/JSON', '📄 PDF/DOCX'].map(t => (
-              <span key={t} className="text-[9px] text-foreground/25 bg-foreground/[0.04] border border-foreground/[0.06] px-1.5 py-0.5 rounded-md font-medium">{t}</span>
-            ))}
-          </div>
-
-          {/* Unified Visual & File Input Toolbar */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <label className={`flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/70 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 ${loading ? 'opacity-40 pointer-events-none' : 'cursor-pointer'}`}>
-              <Upload className="w-3.5 h-3.5" /> <span>Upload</span>
-              <input
-                ref={fileRef}
-                type="file"
-                accept={`${ACCEPTED_UPLOAD_EXTENSIONS.join(',')},application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document`}
-                multiple
-                className="hidden"
-                onChange={handleFileAdd}
-              />
-            </label>
-            <label className={`flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/70 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 ${loading ? 'opacity-40 pointer-events-none' : 'cursor-pointer'}`}>
-              <ImageIcon className="w-3.5 h-3.5" /> <span>Image</span>
-              <input
-                ref={imageRef}
-                type="file"
-                accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*"
-                multiple
-                className="hidden"
-                onChange={handleFileAdd}
-              />
-            </label>
+          {/* Interactive 15-Type Cheat-Sheet Launcher */}
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[9px] text-foreground/30 font-semibold">Supports:</span>
+              {['15 MCQ Types', '🖼️ IMG/SVG/HTML', '📃 TXT/MD/JSON'].map(t => (
+                <span key={t} className="text-[9px] text-foreground/40 bg-foreground/[0.04] border border-foreground/[0.06] px-1.5 py-0.5 rounded-md font-medium">{t}</span>
+              ))}
+            </div>
             <button
               type="button"
-              onClick={() => setShowAddUrl(true)}
-              disabled={loading}
-              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/70 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+              onClick={() => { setFormatGuideSection('types'); setShowFormatGuide(true); }}
+              className="shrink-0 text-[10px] font-black text-primary hover:underline"
+              style={{ minHeight: 0, minWidth: 0 }}
             >
-              <Link2 className="w-3.5 h-3.5" /> <span>Add URL</span>
+              Templates (15) ↗
+            </button>
+          </div>
+
+          {/* Hidden File Pickers shared by Split Toolbar & Zen Drawer */}
+          <input
+            ref={fileRef}
+            type="file"
+            accept={`${ACCEPTED_UPLOAD_EXTENSIONS.join(',')},application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document`}
+            multiple
+            className="hidden"
+            onChange={handleFileAdd}
+          />
+          <input
+            ref={imageRef}
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*"
+            multiple
+            className="hidden"
+            onChange={handleFileAdd}
+          />
+          <input
+            ref={visualFileRef}
+            type="file"
+            accept=".svg,.html,.htm,.png,.jpg,.jpeg,.webp,.gif"
+            multiple
+            className="hidden"
+            onChange={handleFileAdd}
+          />
+
+          {/* Top Header Bar of Paste Box */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={loading}
+              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" /> <span>Upload Quiz File</span>
             </button>
             <button
               type="button"
               onClick={() => void handleSmartClipboardPasteButton()}
               disabled={loading}
-              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/70 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 active:bg-foreground/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 active:bg-foreground/10 disabled:opacity-40 cursor-pointer"
             >
               <Clipboard className="w-3.5 h-3.5" /> <span>Paste</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (bookQueueItems.length === 0) {
-                  insertSnippet('[IMG_NEEDED: #1 - Page 1, Figure description]');
-                  toast('Inserted [IMG_NEEDED] tag — tap Crop again once ready to attach a photo page');
-                }
-                setShowCropper(true);
-              }}
-              disabled={loading}
-              className={`flex items-center gap-1.5 border text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer ${
-                unresolvedBookCount > 0
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                  : 'border-foreground/10 bg-foreground/5 text-foreground/70'
-              }`}
-            >
-              <Scissors className="w-3.5 h-3.5" /> <span>Crop{unresolvedBookCount > 0 ? ` (${unresolvedBookCount})` : ''}</span>
-            </button>
             {hasSavedDraft && (
               <button
+                type="button"
                 onClick={() => { const draft = localStorage.getItem('qmp_input') || ''; setText(draft); toast.success('📝 Draft loaded!'); }}
-                className="flex items-center gap-1.5 text-xs text-primary/60 hover:text-primary bg-primary/5 border border-primary/15 py-2 px-2.5 rounded-xl transition-all active:scale-95 font-bold"
+                className="flex items-center gap-1.5 text-xs text-primary/70 hover:text-primary bg-primary/5 border border-primary/15 py-2 px-2.5 rounded-xl transition-all active:scale-95 font-bold"
               >
-                ↻ Load Draft
+                ↻ Draft
               </button>
             )}
-            {(text || files.length > 0) && (
+            <div className="ml-auto flex items-center gap-1">
+              {(text || files.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => { setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                  className="flex items-center gap-1 text-xs text-foreground/35 hover:text-red-400 transition-colors font-bold py-2 px-2"
+                >
+                  <X className="w-3.5 h-3.5" /> Clear
+                </button>
+              )}
               <button
-                onClick={() => { setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
-                className="ml-auto flex items-center gap-1.5 text-xs text-foreground/25 active:text-red-400 transition-colors font-medium py-2 px-2"
+                type="button"
+                onClick={() => setExpandedEditor(true)}
+                className="flex items-center gap-1 rounded-xl border border-primary/25 bg-primary/[0.08] px-2.5 py-2 text-xs font-black text-primary transition-all active:scale-95"
+                title="Expand paste box to 85vh Zen editor"
               >
-                <X className="w-3.5 h-3.5" /> Clear
+                <Maximize2 className="w-3.5 h-3.5" /> <span className="hidden xs:inline">Expand</span>
               </button>
-            )}
+            </div>
           </div>
 
           {/* Physical Textbook Batch Image Queue */}
@@ -1245,10 +1498,20 @@ export default function SetupScreen({
                   </div>
                 )}
                 {bad > 0 && (
-                  <div className="pl-6 space-y-0.5 text-amber-700 dark:text-amber-400 font-semibold" data-testid="detect-issues">
+                  <div className="pl-6 space-y-1 text-amber-700 dark:text-amber-400 font-semibold" data-testid="detect-issues">
                     <p>⚠ {bad} question{bad !== 1 ? 's' : ''} not loaded — fix {bad !== 1 ? 'these' : 'this'}:</p>
                     {(showAllIssues ? detection.issues : detection.issues.slice(0, 5)).map(iss => (
-                      <p key={`${iss.label}-${iss.line}`} data-testid="detect-issue" className="text-[10px] text-amber-700/90 dark:text-amber-400/80">{iss.label}: {iss.reason} <span className="opacity-60">(line {iss.line})</span></p>
+                      <div key={`${iss.label}-${iss.line}`} data-testid="detect-issue" className="flex items-center justify-between gap-2 text-[10px] text-amber-700/90 dark:text-amber-400/80">
+                        <span>{iss.label}: {iss.reason} <span className="opacity-60">(line {iss.line})</span></span>
+                        <button
+                          type="button"
+                          onClick={() => jumpToEditorLine(iss.line)}
+                          className="shrink-0 rounded-md border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[9.5px] font-black text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
+                          style={{ minHeight: 0, minWidth: 0 }}
+                        >
+                          Jump &amp; Fix {iss.label}
+                        </button>
+                      </div>
                     ))}
                     {bad > 5 && <button type="button" data-testid="detect-issues-toggle" onClick={() => setShowAllIssues(v => !v)} className="text-[10px] font-black text-amber-400 underline" style={{ minHeight: 0, minWidth: 0 }}>{showAllIssues ? 'Show fewer' : `Show all ${bad}`}</button>}
                   </div>
@@ -1286,6 +1549,47 @@ export default function SetupScreen({
               className="w-full p-3 sm:p-4 rounded-2xl bg-foreground/[0.04] border border-foreground/[0.08] text-foreground placeholder-foreground/25 focus:outline-none focus:border-primary/40 transition-colors resize-y thin-scrollbar leading-relaxed min-h-[120px]"
               style={{ fontSize: '16px' }}
             />
+          </div>
+
+          {/* Bottom Action Bar of Paste Box — targeted Question/Case/Option/Rationale attachment */}
+          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+            <button
+              type="button"
+              onClick={() => openBottomVisualPicker('image')}
+              disabled={loading}
+              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+            >
+              <ImageIcon className="w-3.5 h-3.5" /> <span>Add Image</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openBottomVisualPicker('url')}
+              disabled={loading}
+              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+            >
+              <Link2 className="w-3.5 h-3.5" /> <span>Add URL</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openBottomVisualPicker('visual_file')}
+              disabled={loading}
+              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+            >
+              <FileCode className="w-3.5 h-3.5" /> <span>Upload Visual / Code File</span>
+            </button>
+            {showCropAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (bookQueueItems.length > 0) setShowCropper(true);
+                  else openBottomVisualPicker('image');
+                }}
+                disabled={loading}
+                className="flex items-center gap-1.5 border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer ml-auto"
+              >
+                <Scissors className="w-3.5 h-3.5" /> <span>Crop Book Images ({pendingCropTotal})</span>
+              </button>
+            )}
           </div>
 
           {/* File attachments */}
@@ -1466,7 +1770,7 @@ export default function SetupScreen({
             {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Rocket className="w-5 h-5" />}
           </span>
           <span className="cq-cta-text">
-            <span className="cq-cta-title">{loading ? 'Generating quiz…' : 'Generate & Start'}</span>
+            <span className="cq-cta-title">{ctaTitle}</span>
             <span className="cq-cta-sub">{ctaSub}</span>
           </span>
           <span className="cq-cta-go" aria-hidden="true"><ArrowRight className="w-5 h-5" /></span>

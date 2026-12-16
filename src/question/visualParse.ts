@@ -539,6 +539,7 @@ export type QuestionVisualFields = Pick<
   | 'kind'
   | 'parts'
   | 'imageUrl'
+  | 'imageRef'
   | 'passage'
   | 'caseId'
   | 'caseTitle'
@@ -552,6 +553,9 @@ export type QuestionVisualFields = Pick<
   | 'optionIds'
   | 'assets'
   | 'pendingPlaceholders'
+  | 'matrixSpec'
+  | 'numericSpec'
+  | 'directAnswerMode'
 >;
 
 export function pickQuestionVisualFields(src: Partial<import('../types/quiz').QuizQuestion>): Partial<QuestionVisualFields> {
@@ -559,6 +563,7 @@ export function pickQuestionVisualFields(src: Partial<import('../types/quiz').Qu
   if (src.kind) out.kind = src.kind;
   if (src.parts) out.parts = src.parts;
   if (src.imageUrl) out.imageUrl = src.imageUrl;
+  if (src.imageRef) out.imageRef = src.imageRef;
   if (src.passage !== undefined) out.passage = src.passage;
   if (src.caseId) out.caseId = src.caseId;
   if (src.caseTitle) out.caseTitle = src.caseTitle;
@@ -572,5 +577,8 @@ export function pickQuestionVisualFields(src: Partial<import('../types/quiz').Qu
   if (src.optionIds?.length) out.optionIds = src.optionIds;
   if (src.assets?.length) out.assets = src.assets;
   if (src.pendingPlaceholders?.length) out.pendingPlaceholders = src.pendingPlaceholders;
+  if (src.matrixSpec) out.matrixSpec = src.matrixSpec;
+  if (src.numericSpec) out.numericSpec = src.numericSpec;
+  if (src.directAnswerMode) out.directAnswerMode = src.directAnswerMode;
   return out;
 }

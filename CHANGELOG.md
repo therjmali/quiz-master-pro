@@ -13,6 +13,23 @@ All notable changes to this project are documented here. The format follows
 ### Known issue (not fixed yet)
 - The *Verify APK* step has never been able to fail the build: the script is piped into `tee` and GitHub's default shell has no `pipefail`, so its exit code was hidden. It now reports FAIL lines as a warning. After one release shows a clean report it should be made blocking.
 
+## [4.1.0] - 2026-12-16
+
+**RJ QUIZ PRO — Unified v2 Engine (15-Format & Targeted Visual Engine).** Upgraded the question engine, Create Quiz editor, polymorphic quiz players, scoring/analytics breakdowns, and safe-area layout while maintaining 100% backward compatibility with classic plain-text MCQs and Multiple Analysis history.
+
+### Added
+- **Canonical Internal JSON Schema (`src/question/schemaV2.ts`)**: Added `QuestionType`, `VisualAsset`, `QuestionItem`, and lossless bidirectional adapters `toCanonicalQuestionItem` / `fromCanonicalQuestionItem` with support for `matrixSpec` and `numericSpec`.
+- **Direct Interactive Question Responders & Scratchpad Calculator (`src/components/quiz/DirectQuestionResponder.tsx`)**: Added polymorphic interactive responders when `(a)–(d)` choices are omitted for `MATRIX` (Row × Column checkbox grid), `MATCH_FOLLOWING` (Column A/B pairing selectors), `SEQUENCE` (up/down step ordering), and `NUMERICAL_MCQ` (tolerance-aware numeric input), plus an isolated pure-arithmetic Scratchpad Calculator for numerical questions.
+- **Type-Aware & Case-Level Analytics (`src/components/results/QuestionTypeAnalytics.tsx`, `src/utils/scoring.ts`)**: Exported `computeTypeBreakdown` and `computeCaseBreakdown` and integrated Question Type & Case/EMQ scenario accuracy, partial-credit, and negative-marking breakdowns into Quiz Results and Analytics.
+- **Targeted Visual Attachment & Split-Toolbar Zen Editor (`src/question/visualTarget.ts`, `src/components/setup/TargetedVisualModal.tsx`, `SetupScreen.tsx`, `FormatGuideModal.tsx`)**: Added an expandable 85vh Zen editor drawer (`Overlay`) with `Q#` quick jump pills, split top (`Upload Quiz File | Paste | Clear | Expand`) & bottom (`Add Image | Add URL | Upload Visual / Code File | conditional Crop Book Images (N)`) toolbars, targeted `Q1..Q20+ / CASE / Rationale / Option` slot selector with `"Attach & Add Another"`, filename auto-matching (`IMAGE_001.png` / `femur.png`), and 1-tap `⚡ Insert` sample templates for all 15 formats.
+- **Automated v2 Verification (`tests/unifiedV2.test.ts`)**: Added comprehensive tests covering Python/JS wrapper stripping, forgiving `Rationale -` parsing, no-AI-fallback `hasMcqMarkers`, the 6-question Master Test Block, Type 14 Matrix (`Rows:` / `Columns:` / `Answer - 1: A,C | 2: B`), Type 15 EMQ (`Options Pool:`), direct Match/Sequence/Numerical (with tolerance) scoring, canonical schema round-trip, breakdown analytics, targeted visual attachment, and safe calculator evaluation.
+
+### Fixed
+- **Python/JS Wrapper Stripping & Forgiving Rationales (`src/question/parse.ts`)**: `preprocessRawQuizInput` strips outer `content = """..."""`, trailing `with open` / `f.write` / `print` scripts, and outer Markdown wrappers in O(1) without altering internal SVG/HTML fences; `parseBlock` accepts wrapped prose and `-` / `*` / `·` / `▪` / `└` sub-bullets after `Rationale -` or `Explanation -` up to 40 lines; contextual `CASE` scenarios stay bound to `CLINICAL_PRIORITY` and `NEGATIVE_MCQ` sub-questions.
+- **False AI-Generation Fallback Eliminated (`SetupScreen.tsx`)**: `hasMcqMarkers` / `looksLikeQuestions` lock formatted MCQs strictly into Offline Direct MCQ Parser Mode with actionable diagnostics and 1-tap `Jump & Fix Q#` line selection instead of calling AI generation.
+- **Floating CTA & Bottom Dock Safe-Area Overlap (`src/index.css`)**: Increased `.cq-page` bottom clearance to `calc(176px + var(--qmp-inset-bottom))`.
+- **Responsive `CASE_BASED` Split Pane & Live Fill-in-Blank (`QuizScreen.tsx`, `QuestionBody.tsx`, `ReviewCard.tsx`)**: Added sticky side-by-side scenario split view on tablet landscape/desktop with collapsible mobile banner, live blank pill insertion for `FILL_BLANK_MCQ`, `Negative Stem` / `Clinical Priority` highlight styling, and direct-answer Review summary.
+
 ## [4.0.0] - 2026-12-16
 
 **Universal Visual & Code-File MCQ Engine.** Upgraded RJ QUIZ PRO to seamlessly support external image URLs, clipboard screenshots, multi-file uploads, inline & uploaded SVG diagrams, isolated sandboxed HTML/CSS visual panels, TXT/Markdown/JSON imports, textbook photo cropping queues, offline IndexedDB asset persistence, and private per-user Supabase Storage synchronization while keeping 100% backward compatibility with the classic plain-text MCQ parser and Multiple Analysis engine.
