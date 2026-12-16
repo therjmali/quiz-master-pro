@@ -91,6 +91,8 @@ function FloatingPopup({ state, onDismiss }: { state: ProgressState; onDismiss: 
       setMinimized(prev => !prev);
     }
   };
+  const swipeX = useRef<number | null>(null);
+  const [swipeDx, setSwipeDx] = useState(0);
 
   const circumference = 2 * Math.PI * 18;
   const strokeDashoffset = circumference - (state.percent / 100) * circumference;
@@ -128,13 +130,13 @@ function FloatingPopup({ state, onDismiss }: { state: ProgressState; onDismiss: 
   return (
     <div
       ref={popupRef}
-      style={{ left: pos.x, top: pos.y, touchAction: 'none' }}
+      style={{ left: pos.x + swipeDx, top: pos.y, touchAction: 'none', opacity: swipeDx ? Math.max(0.25, 1 - Math.abs(swipeDx) / 100) : 1 }}
       className="fixed z-[calc(var(--qmp-z-sheet)-5)] select-none"
     >
       <div className={`rounded-2xl shadow-2xl border-2 p-3 min-w-[200px] max-w-[260px] backdrop-blur-xl transition-all ${
         state.completed ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-card/95 border-primary/20'
       }`}>
-        {/* Drag handle */}
+        {/* Drag handle + top-right close */}
         <div
           className="flex items-center gap-2 cursor-grab active:cursor-grabbing mb-2"
           onPointerDown={handlePointerDown}
@@ -143,13 +145,34 @@ function FloatingPopup({ state, onDismiss }: { state: ProgressState; onDismiss: 
         >
           <GripVertical className="w-3.5 h-3.5 text-foreground/20 flex-shrink-0" />
           <span className="text-[10px] font-black text-foreground/50 uppercase tracking-wider flex-1 truncate">{state.label}</span>
-          <button onClick={(e) => { e.stopPropagation(); onDismiss(); }} className="text-foreground/20 hover:text-foreground/50 transition-colors">
+          <button
+            type="button"
+            aria-label="Close progress popup"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); onDismiss(); }}
+            className="w-6 h-6 rounded-full flex items-center justify-center bg-foreground/5 text-foreground/50 hover:bg-foreground/15 hover:text-foreground transition-colors"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Progress circle + info */}
-        <div className="flex items-center gap-3">
+        {/* Progress circle + info (swipe left or right to dismiss) */}
+        <div
+          className="flex items-center gap-3"
+          onPointerDown={(e) => { swipeX.current = e.clientX; }}
+          onPointerMove={(e) => {
+            if (swipeX.current === null) return;
+            const dx = e.clientX - swipeX.current;
+            setSwipeDx(dx);
+            if (Math.abs(dx) > 56) {
+              swipeX.current = null;
+              setSwipeDx(0);
+              onDismiss();
+            }
+          }}
+          onPointerUp={() => { swipeX.current = null; setSwipeDx(0); }}
+          onPointerCancel={() => { swipeX.current = null; setSwipeDx(0); }}
+        >
           <div className="relative w-11 h-11 flex-shrink-0">
             <svg className="w-11 h-11 -rotate-90" viewBox="0 0 48 48">
               <circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" strokeWidth="3" className="text-foreground/10" />

@@ -13,6 +13,16 @@ All notable changes to this project are documented here. The format follows
 ### Known issue (not fixed yet)
 - The *Verify APK* step has never been able to fail the build: the script is piped into `tee` and GitHub's default shell has no `pipefail`, so its exit code was hidden. It now reports FAIL lines as a warning. After one release shows a clean report it should be made blocking.
 
+## [4.4.0] - 2026-12-16
+
+**Progress & Goals Shelf with Range Graph, App-Wide Search with Yellow Auto-Highlight & Scroll, Right-Corner Swipable Toast Popups & Unified Widget Typography.**
+
+### Added & Changed
+- **Progress & Goals Shelf with Graph Option (`ProgressGoalsShelf.tsx`, `quizProgressReport.ts`, `DashboardScreen.tsx`):** Added the `RJ Tracker Pro`-matched **Progress & Goals Shelf** on the Home Dashboard supporting **Today**, **Yesterday**, **1 week**, **30 days**, **Custom** date ranges, and **Complete** journey views, radial `% OF GOAL` ring, Today's Goals Status card linking straight to Stats Calendar, subject coverage strip, and an interactive **Graph** toggle switching between **Bar** & **Trend Line/Area** charts across **Questions**, **Accuracy %**, and **Study Time**.
+- **Global Search, Yellow Word Highlight & Auto-Scroll (`AppGlobalSearch.tsx`, `domHighlight.ts`, `SettingsTab.tsx`, `Navbar.tsx`, `ReviewSection.tsx`, `App.tsx`):** Added an app-wide search button (`Ctrl+K`) in the top bar searching Quizzes, Questions & Rationales, Library Folders/Files, Bookmarks, Mistakes, and Settings with category filter pills, crisp yellow `<mark>` keyword highlighting, automatic accordion expansion, and smooth scrolling directly to matched sub-sections and review questions.
+- **Right-Corner Toast Close & Left/Right Swipe (`sonner.tsx`, `OfflineIndicator.tsx`, `FloatingProgressPopup.tsx`, `index.css`):** Shifted the toast close `[×]` button from the left edge to the top-right corner across all status popups and enabled smooth left & right swipe dismissal.
+- **Unified Widget Text Fonts (`rj_widget_*.xml`, `WidgetRenderer.java`, `WidgetHtmlPreview.tsx`):** Explicit `sans-serif-medium` / `sans-serif` font families with `tabular-nums` (`tnum`) across all Android widget layouts and studio previews to match `RJ TRACKER PRO`.
+
 ## [4.3.0] - 2026-12-16
 
 **Cross-Device Visual Sync, Native URL Unwrapper & Clipboard Reader, Batch URL Importer, 3-Mode AI MCQ Prompts, Question Inspector & Tracker-Style Widgets.** Eliminated cross-device `"Image Unavailable"` errors, fixed external share/redirect URL failures, added numbered multi-question URL attachment, separated Text Only / Image Only / Both AI prompts, polished the Studio top bar & Question Inspector workflow, and restyled the Android Home widgets to match `rj-study-tracker`.

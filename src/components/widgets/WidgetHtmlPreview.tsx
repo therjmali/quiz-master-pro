@@ -77,6 +77,7 @@ function Txt({ size, color, bold = true, spacing, align, mt, children }: {
     lineHeight: 1.2,
     color,
     fontWeight: bold ? 700 : 400,
+    fontVariantNumeric: 'tabular-nums',
     letterSpacing: spacing ? `${spacing}em` : undefined,
     textAlign: align,
     marginTop: mt,

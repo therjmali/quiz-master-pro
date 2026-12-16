@@ -33,6 +33,7 @@ import { FloatingProgressProvider } from './components/FloatingProgressPopup';
 import CloudGate from './components/cloud/CloudGate';
 import SignInWindow from './components/cloud/SignInWindow';
 import ZoomShortcuts from './components/accessibility/ZoomShortcuts';
+import { scrollAndHighlightMatches } from './utils/domHighlight';
 import { openSignIn } from './platform/cloud/signInWindow';
 import { useAccount } from './platform/cloud/useAccount';
 import { syncFromCloud } from './platform/cloud/syncEngine';
@@ -88,6 +89,7 @@ const AIChatbot = lazyRetry(() => import('./components/AIChatbot'));
 const PracticeDashboardScreen = lazyRetry(() => import('./components/practice/PracticeDashboardScreen'));
 const SyncCenter = lazyRetry(() => import('./components/cloud/SyncCenter'));
 const NotificationCenter = lazyRetry(() => import('./components/NotificationCenter'));
+const AppGlobalSearch = lazyRetry(() => import('./components/shared/AppGlobalSearch'));
 
 // Warm the chunks of frequently-opened screens once the browser is idle, so the
 // first visit renders instantly instead of flashing the Suspense skeleton.
@@ -296,9 +298,21 @@ function AppScreens({
     try { return !localStorage.getItem('qmp_onboarding_done'); } catch { return false; }
   });
 
-  // Modals for Cloud Sync and Notifications
+  // Modals for Cloud Sync, Notifications, and App-Wide Global Search
   const [syncCenterOpen, setSyncCenterOpen] = useState(false);
   const [notifCenterOpen, setNotifCenterOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setGlobalSearchOpen(v => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // To-Do / Task Management
   const { todos, addTodo, toggleTodo, deleteTodo, updateTodo } = useTodos();
@@ -908,7 +922,7 @@ function AppScreens({
       className={`qmp-app-root ${bgTheme} ${theme === 'dark' ? 'app-dark' : 'app-light'} transition-colors duration-300 overflow-x-hidden`}
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
     >
-      <Toaster position="top-center" visibleToasts={1} offset={screen === 'quiz' ? 66 : 56} mobileOffset={screen === 'quiz' ? 66 : 56} />
+      <Toaster position="top-center" closeButton swipeDirections={['left', 'right']} visibleToasts={1} offset={screen === 'quiz' ? 66 : 56} mobileOffset={screen === 'quiz' ? 66 : 56} />
       <OfflineIndicator />
       <CloudGate onSignIn={openSignIn} />
       <SignInWindow />
@@ -944,6 +958,7 @@ function AppScreens({
             onOpenNotifications={() => setNotifCenterOpen(true)}
             unreadNotificationCount={pendingTaskCount}
             onOpenSyncCenter={() => setSyncCenterOpen(true)}
+            onOpenSearch={() => setGlobalSearchOpen(true)}
             isDashboard={screen === 'dashboard'}
             profileAvatarEmoji={profile.avatarEmoji}
             profileAvatarUrl={profile.avatarUrl}
@@ -1342,6 +1357,37 @@ function AppScreens({
             else if (target === 'flashcards') navigateTo('flashcards');
             else if (target === 'library') navigateTo('library');
             else if (target === 'stats') navigateTo('stats');
+          }}
+        />
+      </Suspense>
+
+      {/* App-Wide Global Search with Yellow Highlights & Auto-Scroll */}
+      <Suspense fallback={null}>
+        <AppGlobalSearch
+          open={globalSearchOpen}
+          onClose={() => setGlobalSearchOpen(false)}
+          history={history}
+          rationaleCache={rationaleCache}
+          onOpenSetting={(id, section, q) => {
+            try { sessionStorage.setItem('qm-search-jump', JSON.stringify({ id, section, query: q })); } catch { /* ignore */ }
+            openSettings();
+            window.setTimeout(() => window.dispatchEvent(new Event('qm:open-settings')), 40);
+          }}
+          onOpenQuizResult={(r, q) => {
+            viewResultWithDetail(r, screen).then(() => {
+              scrollAndHighlightMatches({ targetSelector: '[data-review-list], .glass-card, main', query: q, expandClosedAccordions: true });
+            });
+          }}
+          onNavigateScreen={(targetScreen, q, target) => {
+            if (target === 'calendar' || target === 'daily-today') {
+              openStatsSection(target);
+            } else if (target === 'widgets') {
+              screenMetaRef.current = { ...screenMetaRef.current, settingsView: 'widgets' };
+              navigateTo('settings');
+            } else {
+              navigateTo(targetScreen);
+            }
+            scrollAndHighlightMatches({ targetSelector: 'main', query: q, expandClosedAccordions: true });
           }}
         />
       </Suspense>

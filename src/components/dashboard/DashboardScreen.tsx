@@ -25,6 +25,7 @@ import WidgetErrorBoundary from '../WidgetErrorBoundary';
 import GettingStartedChecklist from './GettingStartedChecklist';
 import SignInCard from './SignInCard';
 import HeroClock from './HeroClock';
+import ProgressGoalsShelf from './ProgressGoalsShelf';
 import ExamShelf from './ExamShelf';
 import QuestionMasteryHeatmap from '../stats/QuestionMasteryHeatmap';
 import AnalyticsTrends from '../stats/AnalyticsTrends';
@@ -481,6 +482,19 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
           <p className="text-[11px] font-bold text-amber-300">Practice Mode — stats shown are for practice sessions only</p>
         </div>
       )}
+
+      {/* Progress & Goals Shelf — Period Filter, Today's Goals Status & Interactive Graph */}
+      <WidgetErrorBoundary name="Progress & Goals Shelf">
+        <ProgressGoalsShelf
+          history={filteredHistory}
+          dailyGoal={profile.dailyGoal}
+          dailyQuestionGoal={profile.dailyQuestionGoal}
+          weeklyGoal={profile.weeklyGoal}
+          weeklyQuestionGoal={profile.weeklyQuestionGoal}
+          onOpenCalendar={onOpenCalendar}
+          onStartQuiz={onStartCreate}
+        />
+      </WidgetErrorBoundary>
 
       {/* Analytics & Trends Module */}
       <AnalyticsTrends history={filteredHistory} onViewResult={onViewResult} />

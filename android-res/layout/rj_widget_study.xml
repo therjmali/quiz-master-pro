@@ -36,6 +36,8 @@
                 android:src="@mipmap/ic_launcher_round" />
 
             <TextView
+                android:fontFamily="sans-serif-medium"
+                android:fontFeatureSettings="tnum"
                 android:id="@+id/rj_widget_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -51,6 +53,8 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:fontFamily="sans-serif-medium"
+                android:fontFeatureSettings="tnum"
                 android:id="@+id/rj_widget_streak_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -89,6 +93,8 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
                     android:id="@+id/rj_widget_primary_label"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -101,6 +107,8 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
                     android:id="@+id/rj_widget_study_time"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -122,6 +130,8 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
                     android:id="@+id/rj_widget_goal_label"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -135,6 +145,8 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
                     android:id="@+id/rj_widget_topics_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -179,6 +191,8 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
                     android:id="@+id/rj_widget_syllabus_text"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -191,6 +205,8 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
                     android:id="@+id/rj_widget_cta"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

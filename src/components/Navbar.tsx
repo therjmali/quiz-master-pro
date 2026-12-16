@@ -7,6 +7,7 @@ import {
   Cloud,
   CloudOff,
   Loader2,
+  Search,
   Sun,
   Moon,
   Bell,
@@ -54,6 +55,7 @@ interface NavbarProps {
   onOpenNotifications?: () => void;
   unreadNotificationCount?: number;
   onOpenSyncCenter?: () => void;
+  onOpenSearch?: () => void;
 }
 
 function SyncBadge({ status, pending = 0, onClick, deviceMode = false }: { status: SyncStatus; pending?: number; onClick?: () => void; deviceMode?: boolean }) {
@@ -104,6 +106,7 @@ function NavbarInner({
   onOpenNotifications,
   unreadNotificationCount,
   onOpenSyncCenter,
+  onOpenSearch,
 }: NavbarProps) {
   const account = useAccount();
   const cloudAuth = useCloudAuth();
@@ -209,6 +212,19 @@ function NavbarInner({
                 pending={syncEngine.pendingCount ?? 0}
                 onClick={onBadgeTap}
               />
+
+              {/* Global App Search (Ctrl+K) */}
+              {onOpenSearch && (
+                <button
+                  type="button"
+                  onClick={onOpenSearch}
+                  title="Search entire app (Ctrl+K)"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-border/70 bg-card/60 text-foreground/70 shadow-sm transition-all hover:border-foreground/20 hover:text-foreground active:scale-95 shrink-0"
+                  aria-label="Search app"
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+              )}
 
 
               {/* Notifications with badge */}

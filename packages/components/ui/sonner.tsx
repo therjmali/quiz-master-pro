@@ -10,6 +10,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps['theme']}
       className="toaster group"
+      closeButton
+      swipeDirections={['left', 'right']}
       toastOptions={{
         classNames: {
           toast:

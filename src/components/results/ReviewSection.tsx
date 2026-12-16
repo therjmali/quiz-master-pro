@@ -183,7 +183,7 @@ export default function ReviewSection({
           No questions in this category.
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-5" data-review-list="">
           {filtered
             .filter(({ q }) => !showBookmarked || bookmarkedSet.has(q.question))
             .map(({ key, q, userAnswer, attemptIdx }) => (

@@ -5,6 +5,7 @@ import { Search, X, CornerDownLeft } from 'lucide-react';
 import { useCloudSync } from '../../hooks/useCloudSync';
 import type { AppTheme, QuizResult } from '../../types/quiz';
 import { SettingsQueryContext, Highlight } from './settings/controls';
+import { scrollAndHighlightMatches } from '../../utils/domHighlight';
 import { searchSettings, SECTION_META, SECTION_ORDER, type SectionId } from './settings/settingsSearch';
 import { AppearanceSection, QuizStudySection } from './settings/sectionsA';
 import { CloudSection } from './settings/sectionsCloud';
@@ -93,12 +94,13 @@ export default function SettingsTab({ theme, onThemeChange, isLoggedIn = false, 
   const flashTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(flashTimer.current), []);
 
-  const goTo = useCallback((id: string, section: SectionId) => {
+  const goTo = useCallback((id: string, section: SectionId, explicitQuery?: string) => {
+    const activeQ = (explicitQuery ?? input).trim();
     // Persist the section as open so it stays open after the search is cleared
     setOpen(p => ({ ...p, [section]: true }));
     setInput('');
     inputRef.current?.blur();
-    // Wait for the section to expand before scrolling
+    // Expand section, auto-scroll directly to sub-section & highlight matched words in crisp yellow
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const el = document.getElementById(`setting-${id}`);
       if (!el) return;
@@ -109,12 +111,26 @@ export default function SettingsTab({ theme, onThemeChange, isLoggedIn = false, 
       el.classList.add('setting-flash');
       clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => el.classList.remove('setting-flash'), 1800);
+      if (activeQ) {
+        scrollAndHighlightMatches({ targetSelector: `#setting-${id}`, query: activeQ, expandClosedAccordions: true });
+      }
     }));
-  }, []);
+  }, [input]);
 
-  // Deep links from elsewhere in the app (sign-in prompts, status tiles, the update banner) land here and open the right section.
+  // Deep links from elsewhere in the app (sign-in prompts, status tiles, global search, update banner) land here and open the right section.
   useEffect(() => {
     const run = () => {
+      let jumpRaw: string | null = null;
+      try { jumpRaw = sessionStorage.getItem('qm-search-jump'); sessionStorage.removeItem('qm-search-jump'); } catch { /* ignore */ }
+      if (jumpRaw) {
+        try {
+          const parsed = JSON.parse(jumpRaw) as { id?: string; section?: SectionId; query?: string };
+          if (parsed.id && parsed.section) {
+            goTo(parsed.id, parsed.section, parsed.query || '');
+            return;
+          }
+        } catch { /* ignore */ }
+      }
       let wanted: string | null = null;
       try { wanted = sessionStorage.getItem('qm-open-section'); sessionStorage.removeItem('qm-open-section'); } catch { /* ignore */ }
       if (!wanted) return;

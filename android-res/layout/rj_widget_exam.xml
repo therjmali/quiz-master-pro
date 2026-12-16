@@ -35,6 +35,8 @@
                 android:src="@mipmap/ic_launcher_round" />
 
             <TextView
+                android:fontFamily="sans-serif-medium"
+                android:fontFeatureSettings="tnum"
                 android:id="@+id/rj_widget_exam_label"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -50,6 +52,8 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:fontFamily="sans-serif-medium"
+                android:fontFeatureSettings="tnum"
                 android:id="@+id/rj_widget_exam_date"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -85,6 +89,8 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
                     android:id="@+id/rj_widget_exam_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -96,6 +102,8 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
                     android:id="@+id/rj_widget_exam_pace"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -109,6 +117,8 @@
             </LinearLayout>
 
             <TextView
+                android:fontFamily="sans-serif-medium"
+                android:fontFeatureSettings="tnum"
                 android:id="@+id/rj_widget_exam_days"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -131,6 +141,8 @@
             android:layout_weight="1" />
 
         <TextView
+            android:fontFamily="sans-serif"
+            android:fontFeatureSettings="tnum"
             android:id="@+id/rj_widget_exam_footer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

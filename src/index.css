@@ -2679,11 +2679,22 @@ button, .q-ball, .option-btn, .prem-option-btn, .pqn-btn { -webkit-user-select: 
 .settings-collapse[data-open="false"] > * { visibility: hidden; transition: visibility 0s 260ms; }
 .settings-collapse[data-open="true"] > * { visibility: visible; }
 .settings-chevron { transition: transform 200ms ease; }
-.settings-mark {
-  background: hsl(var(--primary) / 0.22);
-  color: inherit;
-  border-radius: 3px;
-  padding: 0 1px;
+.settings-mark,
+mark.rj-search-hit {
+  background: #FDE047;
+  color: #111827;
+  border-radius: 4px;
+  padding: 0 3px;
+  font-weight: 800;
+  box-shadow: 0 1px 0 rgba(202, 138, 4, 0.35);
+}
+.dark .settings-mark,
+.app-dark .settings-mark,
+.dark mark.rj-search-hit,
+.app-dark mark.rj-search-hit {
+  background: rgba(250, 204, 21, 0.36);
+  color: #FEF08A;
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.48);
 }
 @keyframes settingFlash {
   0%, 30% { background: hsl(var(--primary) / 0.16); box-shadow: 0 0 0 4px hsl(var(--primary) / 0.16); }
@@ -3567,8 +3578,43 @@ html.qmp-scroll-locked body { overscroll-behavior: none; }
 }
 [role="alertdialog"] ~ * { /* nothing */ }
 
-/* Toasts always float above overlays. */
-[data-sonner-toaster] { z-index: var(--qmp-z-toast) !important; }
+/* Toasts always float above overlays, with close [×] cleanly in the top-right corner & L/R swipe support. */
+[data-sonner-toaster] {
+  z-index: var(--qmp-z-toast) !important;
+  --toast-close-button-start: unset !important;
+  --toast-close-button-end: 8px !important;
+  --toast-close-button-transform: none !important;
+}
+[data-sonner-toast] {
+  position: relative;
+  user-select: none;
+}
+[data-sonner-toast][data-styled="true"] {
+  padding-right: 42px !important;
+}
+[data-sonner-toast] [data-close-button] {
+  left: auto !important;
+  inset-inline-start: auto !important;
+  right: 9px !important;
+  inset-inline-end: 9px !important;
+  top: 9px !important;
+  transform: none !important;
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 9999px !important;
+  border: 1px solid hsl(var(--border) / 0.65) !important;
+  background: hsl(var(--muted) / 0.85) !important;
+  color: hsl(var(--muted-foreground)) !important;
+  opacity: 1 !important;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease !important;
+}
+[data-sonner-toast] [data-close-button]:hover {
+  background: hsl(var(--foreground) / 0.12) !important;
+  color: hsl(var(--foreground)) !important;
+}
+[data-sonner-toast] [data-close-button]:active {
+  transform: scale(0.9) !important;
+}
 
 /* Keep the page still while a popup is open so the background never scrolls under a sheet. */
 html.qmp-scroll-locked body { touch-action: none; }
