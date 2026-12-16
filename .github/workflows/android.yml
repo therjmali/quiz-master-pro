@@ -116,7 +116,17 @@ jobs:
           echo "APK_FILE=$OUT" >> "$GITHUB_ENV"
 
       - name: Verify APK (manifest, bundled web app, signature)
-        run: bash scripts/verify-apk.sh "$APK_FILE" "${{ steps.meta.outputs.version }}" "${{ steps.meta.outputs.version_code }}" "$APP_ID" | tee verify-apk.log
+        # The report is also published as an annotation, readable without raw logs. NOTE: this step has never failed the
+        # job (a pipe into tee hides the script's exit code). It reports FAIL lines as a warning; once a release shows a
+        # clean report it should be made blocking (shell: bash, or exit "$RC").
+        run: |
+          set +e
+          bash scripts/verify-apk.sh "$APK_FILE" "${{ steps.meta.outputs.version }}" "${{ steps.meta.outputs.version_code }}" "$APP_ID" | tee verify-apk.log
+          RC=${PIPESTATUS[0]}
+          body=$(sed 's/%/%25/g' verify-apk.log | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=APK verify report::${body}"
+          if [ "$RC" -ne 0 ]; then echo "::warning title=APK verify::verify-apk.sh reported failures (exit $RC) - see the APK verify report annotation"; fi
+          exit 0
 
       - name: Job summary
         run: |

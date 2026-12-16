@@ -36,7 +36,7 @@ APK.
    several enabled).
 3. `src/platform/launcherIcon.ts` is the web side. `chooseIconStyle` switches the launcher first; if the phone refuses,
    nothing else changes. At start-up the phone is the truth: the app's own icon is brought in line with the launcher icon.
-4. CI proves it: `scripts/verify-apk.sh` checks that every alias and its icon files are in the APK, and
+4. CI proves it: `scripts/verify-apk.sh` checks that every alias and its icon resources are in the APK (by name in the resource table, because Android shortens the file paths inside an APK), and
    `scripts/emulator-smoke.sh` asks the emulator how many launcher icons the app has (must be exactly one).
 
 Widgets and the emulator test start `MainActivity` explicitly, so they keep working without the launcher filter.

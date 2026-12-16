@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed (CI only)
+- `scripts/verify-apk.sh` now checks the launcher icons **by name in the resource table** (`aapt2 dump resources`). Android shortens file paths inside an APK (`res/-B.png`), so the old file-name check could never match. It also checks every icon style's resources.
+- The *Verify APK* step publishes its report as an annotation ("APK verify report") so it can be read without raw logs.
+
+### Known issue (not fixed yet)
+- The *Verify APK* step has never been able to fail the build: the script is piped into `tee` and GitHub's default shell has no `pipefail`, so its exit code was hidden. It now reports FAIL lines as a warning. After one release shows a clean report it should be made blocking.
+
 ## [3.31.0] - 2026-12-15
 
 **One universal app icon, and it changes the real icon.** Changing the app icon no longer adds a second icon (a home-screen shortcut) next to the app. On Android the icon style you pick **is** the app's home-screen icon, the way Niagram and the Morphe / ReVanced branding patches do it.

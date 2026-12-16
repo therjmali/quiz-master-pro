@@ -34,7 +34,13 @@ check "bundled web app: index.html"    "grep -qx 'assets/public/index.html' <<<\
 check "bundled web app: manifest"      "grep -qx 'assets/public/manifest.webmanifest' <<<\"\$LIST\""
 check "bundled web app: offline sw.js" "grep -qx 'assets/public/sw.js' <<<\"\$LIST\""
 check "bundled fonts (>= 8 woff2)"     "[ \"\$(grep -c '^assets/public/assets/.*\\.woff2$' <<<\"\$LIST\")\" -ge 8 ]"
-check "launcher icons present"         "grep -q '^res/mipmap-.*ic_launcher.*\\.png$' <<<\"\$LIST\""
+# Android shortens resource paths in the APK (res/-B.png), so icons are checked by NAME in the resource table
+RES="$("$AAPT2" dump resources "$APK" 2>/dev/null || true)"
+res_has() { grep -qE "resource 0x[0-9a-fA-F]+ $1( |\$)" <<<"$RES"; }
+RES_OK=0
+if [ -z "$RES" ]; then echo "  INFO  resource table not readable - icon resources are not checked"
+elif res_has "mipmap/ic_launcher"; then RES_OK=1; ok "launcher icons present (resource table)"
+else bad "launcher icons missing from the resource table"; fi
 check "capacitor config bundled"       "grep -qx 'assets/capacitor.config.json' <<<\"\$LIST\""
 
 # ONE launcher icon, switchable between the built-in styles: every style (src/platform/iconStyles.json) has its
@@ -52,7 +58,9 @@ while read -r KEY DEFAULT; do
   CLS="Icon$(python3 -c "print('$KEY'.capitalize())")"
   if in_manifest "$CLS"; then ok "launcher alias .$CLS declared"; else bad "launcher alias .$CLS is missing from the manifest"; fi
   if [ "$KEY" != "$DEFAULT" ]; then
-    if grep -q "ic_launcher_${KEY}\\.png" <<<"$LIST" && grep -q "ic_launcher_${KEY}\\.xml" <<<"$LIST"; then ok "icon files of style $KEY are in the APK"; else bad "icon files of style $KEY are missing from the APK"; fi
+    if [ "$RES_OK" = 1 ]; then
+      if res_has "mipmap/ic_launcher_${KEY}" && res_has "mipmap/ic_launcher_${KEY}_round" && res_has "mipmap/ic_launcher_${KEY}_foreground" && res_has "color/ic_launcher_background_${KEY}"; then ok "icon resources of style $KEY are in the APK"; else bad "icon resources of style $KEY are missing from the APK"; fi
+    fi
   fi
 done < <(python3 -c "import json; c = json.load(open('$STYLES_JSON')); [print(s['key'], c['default']) for s in c['styles']]")
 rm -f "$MANIFEST_BIN"

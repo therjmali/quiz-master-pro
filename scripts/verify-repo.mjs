@@ -479,7 +479,7 @@ if (exists('.github/workflows/ci.yml')) {
 
   // CI proves it on the built APK
   check('v3.31 icon: the APK check and the emulator smoke test prove the aliases (one declared per style, exactly ONE launcher icon enabled at run time)',
-    read('scripts/verify-apk.sh').includes('launcher alias .$CLS declared') && read('scripts/verify-apk.sh').includes('icon files of style $KEY are in the APK') && read('scripts/emulator-smoke.sh').includes('exactly one launcher icon is enabled') && read('scripts/emulator-smoke.sh').includes('query-activities'), 'verify-apk.sh / emulator-smoke.sh');
+    read('scripts/verify-apk.sh').includes('launcher alias .$CLS declared') && read('scripts/verify-apk.sh').includes('icon resources of style $KEY are in the APK') && read('scripts/verify-apk.sh').includes('dump resources') && read('scripts/emulator-smoke.sh').includes('exactly one launcher icon is enabled') && read('scripts/emulator-smoke.sh').includes('query-activities'), 'verify-apk.sh / emulator-smoke.sh');
   check('v3.31: tests, docs and changelog are in place', exists('scripts/ui-qa-v331.mjs') && exists('tests/iconStyles.test.ts') && exists('docs/APP_ICON.md') && read('package.json').includes('"test:ui:v331"') && read('CHANGELOG.md').includes('## [3.31.0]') && read('README.md').includes('one universal app icon') && read('README.md').includes('docs/APP_ICON.md'), 'v3.31 tests / docs');
 }
 
