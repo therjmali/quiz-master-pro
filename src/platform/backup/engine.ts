@@ -24,6 +24,7 @@
  */
 import { STORE, idbDelete, idbGet, idbKeys, idbPut } from '../idb';
 import { applySectionsToDevice, describeSection, fingerprint, readAllLocalSections } from '../cloud/sections';
+import { AssetStorageService, type SerializedAssetBackup } from '../../storage/AssetStorageService';
 import { gunzipBytes, gunzipToString, gzipBlob, gzipBytes, gzipSupported, looksGzipped } from '../gzip';
 import { appVersion } from '../native';
 import { fromUtf8, sha256Hex, sha256OfText, utf8, yieldToUi } from './hash';
@@ -44,6 +45,7 @@ const CHUNK_PREFIX = 'c2:';
 const V1_INDEX_KEY = 'autobackup-index-v1';
 const PINS_KEY = 'autobackup-pins-v2';
 const VERIFIED_KEY = 'autobackup-verified-v2';
+const BACKUP_ASSET_KEY = 'mcq_assets_backup';
 const MAX_SAFETY = 5;
 
 /* ---- types private to the engine ----------------------------------------------------------- */
@@ -130,6 +132,10 @@ function accumulate(key: string, value: unknown, c: BackupCounts): number {
     c.library = (c.library ?? 0) + files;
     c.libraryQuestions = (c.libraryQuestions ?? 0) + questions;
     return files;
+  }
+  if (key === BACKUP_ASSET_KEY) {
+    const items = (obj as { items?: unknown[] }).items;
+    return Array.isArray(items) ? items.length : 0;
   }
   return 1;
 }
@@ -348,6 +354,10 @@ async function createSnapshotInner(reason: BackupReason, opts: CreateOptions = {
   progress({ phase: 'reading', done: 0, total: 1, label: 'Reading your data' });
   const sections = opts.sections ?? await readAllLocalSections();
   if (Object.keys(sections).filter(k => sections[k] !== undefined).length === 0) return null;     // nothing worth saving yet
+  if (!opts.sections && !sections[BACKUP_ASSET_KEY]) {
+    const exportedAssets = await AssetStorageService.exportAssetsForBackup().catch(() => []);
+    if (exportedAssets.length > 0) sections[BACKUP_ASSET_KEY] = { items: exportedAssets };
+  }
 
   const manifests = (await readManifests()).filter(x => x.manifest && Array.isArray(x.manifest.parts)).map(x => x.manifest!);
   const existing = new Set(await idbKeys(STORE.backups));
@@ -592,6 +602,12 @@ async function restoreFrom(source: RestoreSource, safetyReason: BackupReason, op
   }
   progress({ phase: 'restoring', done: 0, total: 1, label: 'Putting your data back' });
   const applied = await applySectionsToDevice(target, new Set(), { allowEmptyTree: true, overwriteDetails: true });
+  const assetBundle = loaded[BACKUP_ASSET_KEY] as { items?: SerializedAssetBackup[] } | SerializedAssetBackup[] | undefined;
+  const assetEntries = Array.isArray(assetBundle) ? assetBundle : Array.isArray(assetBundle?.items) ? assetBundle.items : [];
+  if (assetEntries.length > 0) {
+    await AssetStorageService.importAssetsFromBackup(assetEntries).catch(() => 0);
+    applied.push(BACKUP_ASSET_KEY);
+  }
 
   // 4. read the device again and compare with what the backup holds
   const warnings: string[] = [];
@@ -690,6 +706,10 @@ export function exportBackup(id?: string, opts: { onProgress?: ProgressFn } = {}
       }
     } else {
       const sections = await readAllLocalSections();
+      if (!sections[BACKUP_ASSET_KEY]) {
+        const exportedAssets = await AssetStorageService.exportAssetsForBackup().catch(() => []);
+        if (exportedAssets.length > 0) sections[BACKUP_ASSET_KEY] = { items: exportedAssets };
+      }
       const prep = await prepareParts(sections, () => true, progress);
       if (prep.parts.length === 0) throw new BackupError('empty', 'There is nothing to export yet.');
       createdAt = new Date().toISOString(); ver = appVersion(); counts = prep.counts; root = prep.root;

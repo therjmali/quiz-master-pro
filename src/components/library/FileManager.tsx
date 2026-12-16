@@ -35,6 +35,10 @@ import {
 } from './LibraryToolbar';
 import QuizExportImportModal from '../QuizExportImportModal';
 import SearchInput, { SearchEmptyState } from '../shared/SearchInput';
+import { pickQuestionVisualFields } from '../../question/visualParse';
+import QuestionImage from '../QuestionImage';
+import VisualContent from '../visuals/VisualContent';
+import VisualOptionContent from '../visuals/VisualOptionContent';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
@@ -928,6 +932,7 @@ function BookmarkPreviewModal({ node, onClose, onRemove, onPractice, onUpdateNot
   const handlePracticeThis = () => {
     if (!onPractice) return;
     onPractice([{
+      ...pickQuestionVisualFields(bm as Partial<QuizQuestion>),
       question: bm.question,
       options: bm.options,
       correctAnswer: bm.correctAnswer,
@@ -971,7 +976,10 @@ function BookmarkPreviewModal({ node, onClose, onRemove, onPractice, onUpdateNot
           </div>
 
           {/* Question */}
-          <p className="text-sm font-semibold text-foreground/90 leading-relaxed">{bm.question}</p>
+          {bm.imageUrl && <QuestionImage url={bm.imageUrl} maxHeight="160px" className="!mb-1" />}
+          {bm.promptBlocks?.some(b => b.type !== 'text')
+            ? <VisualContent blocks={bm.promptBlocks} compact maxImageHeight={160} textClassName="text-sm font-semibold text-foreground/90 leading-relaxed" />
+            : <p className="text-sm font-semibold text-foreground/90 leading-relaxed">{bm.question}</p>}
 
           {/* Options */}
           <div className="space-y-1.5">
@@ -988,11 +996,11 @@ function BookmarkPreviewModal({ node, onClose, onRemove, onPractice, onUpdateNot
                 badge = <span className="text-[9px] bg-red-500/15 text-red-400 px-2 py-0.5 rounded border border-red-500/25 font-bold flex-shrink-0">✗ Yours</span>;
               }
               return (
-                <div key={i} className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border ${cls}`}>
-                  <span className="text-xs text-foreground/80 leading-snug">
-                    <span className="text-foreground/30 font-bold mr-1.5 text-[10px]">({String.fromCharCode(97 + i)})</span>
-                    {opt}
-                  </span>
+                <div key={i} className={`flex items-start justify-between gap-2 p-2.5 rounded-xl border ${cls}`}>
+                  <div className="flex min-w-0 flex-1 items-start gap-1.5 text-xs text-foreground/80 leading-snug">
+                    <span className="text-foreground/30 font-bold text-[10px] shrink-0">({String.fromCharCode(97 + i)})</span>
+                    <VisualOptionContent text={opt} blocks={bm.optionBlocks?.[i]} compact textClassName="min-w-0 break-words" />
+                  </div>
                   {badge}
                 </div>
               );
@@ -1000,10 +1008,10 @@ function BookmarkPreviewModal({ node, onClose, onRemove, onPractice, onUpdateNot
           </div>
 
           {/* Rationale */}
-          {bm.rationale && (
+          {(bm.rationale || bm.rationaleBlocks?.length) && (
             <div className="bg-amber-500/10 border-l-4 border-amber-500/50 p-3 rounded-r-xl">
               <p className="text-[9px] font-black text-amber-400 uppercase tracking-widest mb-1">📖 Rationale</p>
-              <AiRationaleText text={bm.rationale} className="text-xs text-foreground/70" />
+              <AiRationaleText text={bm.rationale} blocks={bm.rationaleBlocks} className="text-xs text-foreground/70" />
             </div>
           )}
 

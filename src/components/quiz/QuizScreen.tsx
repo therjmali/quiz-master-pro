@@ -27,7 +27,10 @@ import CountdownCircle from './CountdownCircle';
 import InlineFeedbackPanel from './InlineFeedbackPanel';
 import QuestionEditModal from './QuestionEditModal';
 import AiRationaleText from '../AiRationaleText';
-import { useImageZoom } from './ImageWithZoom';
+import QuestionImage from '../QuestionImage';
+import VisualOptionContent from '../visuals/VisualOptionContent';
+import { pickQuestionVisualFields } from '../../question/visualParse';
+import { AssetStorageService } from '../../storage/AssetStorageService';
 import { loadFileTree, saveFileTree, addBookmarkToTree, isQuestionBookmarked, getAllBookmarks, removeBookmarkNode, FileNode } from '../../utils/fileTree';
 
 interface Props {
@@ -72,7 +75,6 @@ interface Props {
 }
 
 import QuestionBody, { needsQuestionBody } from './QuestionBody';
-import ImageViewer from '../ImageViewer';
 import { correctOptionsOf, decodeSet, encodeSet, isAnswerCorrect } from '../../question/answers';
 
 /* ────────── Question Text ────────── */
@@ -104,7 +106,7 @@ function BackNavReview({
   const [aiError, setAiError] = useState('');
   const autoFetchedRef = useRef(false);
 
-  const wasCorrect = userAnswer === q.correctAnswer || q.correctAnswers?.includes(userAnswer) || false;
+  const wasCorrect = isAnswerCorrect(q, userAnswer);
   const bookRat = q.rationale?.trim();
   const cachedAi = rationaleCache[q.question];
 
@@ -114,7 +116,7 @@ function BackNavReview({
     catch { return 'both' as RatMode; }
   })();
 
-  const showBook = (rationaleMode === 'book' || rationaleMode === 'both') && !!bookRat;
+  const showBook = (rationaleMode === 'book' || rationaleMode === 'both') && !!(bookRat || q.rationaleBlocks?.length);
   const showAiSection = rationaleMode === 'ai' || rationaleMode === 'both';
   const displayedAi = aiRationale || cachedAi || '';
 
@@ -174,7 +176,17 @@ function BackNavReview({
                 <CheckCircle2 className="w-3 h-3 text-sky-400" />
                 <p className="text-[9px] font-black text-sky-400/70 uppercase tracking-widest">Correct Answer</p>
               </div>
-              <p className="text-sm font-bold text-sky-200 leading-relaxed">{q.correctAnswer}</p>
+              {(() => {
+                const caIdx = q.options.indexOf(q.correctAnswer);
+                return (
+                  <VisualOptionContent
+                    text={q.correctAnswer}
+                    blocks={caIdx >= 0 ? q.optionBlocks?.[caIdx] : undefined}
+                    compact
+                    textClassName="text-sm font-bold text-sky-200 leading-relaxed"
+                  />
+                );
+              })()}
             </div>
           )}
           {showBook && (
@@ -183,7 +195,7 @@ function BackNavReview({
                 <BookOpen className="w-3 h-3 text-amber-400" />
                 <p className="text-[9px] font-black text-amber-400/70 uppercase tracking-widest">Rationale</p>
               </div>
-              <AiRationaleText text={bookRat!} className="text-[13px] text-amber-200/80" />
+              <AiRationaleText text={bookRat!} blocks={q.rationaleBlocks} className="text-[13px] text-amber-200/80" />
             </div>
           )}
           {showAiSection && (
@@ -234,10 +246,8 @@ export default function QuizScreen({
   const [navOpen, setNavOpen] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [feedbackState, setFeedbackState] = useState<{ idx: number; answer: string } | null>(null);
-  const [imgLoading, setImgLoading] = useState(false);
   const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
   const [rippleTarget, setRippleTarget] = useState<{ qIdx: number; optIdx: number } | null>(null);
-  const imgZoom = useImageZoom();
   const [fileTree, setFileTree] = useState<FileNode>(() => loadFileTree());
   const paused = externalPaused ?? isPaused;
 
@@ -300,6 +310,7 @@ export default function QuizScreen({
       rationale: targetQ.rationale,
       difficulty: targetQ.difficulty,
       questionType: targetQ.questionType,
+      ...pickQuestionVisualFields(targetQ),
       quizTitle: settings.quizTitle || 'Quiz',
       subject: settings.subject || 'General',
       bookmarkedAt: Date.now(),
@@ -401,11 +412,13 @@ export default function QuizScreen({
   useEffect(() => {
     if (!isPaperMode) {
       setFeedbackState(null);
-      imgZoom.resetZoom();
     }
-    const nextQ = quizData[currentIndex];
-    setImgLoading(!!nextQ?.imageUrl);
   }, [currentIndex, isPaperMode]); // eslint-disable-line
+
+  useEffect(() => {
+    const assetIds = quizData.flatMap(item => item.assets ?? []);
+    if (assetIds.length > 0) void AssetStorageService.prefetchAssets(assetIds).catch(() => undefined);
+  }, [quizData]);
 
   // Multiple-answer questions: per-question pending map so both Card & Exam Paper Scroll stay isolated.
   const [pendingMap, setPendingMap] = useState<Record<number, string[]>>({});
@@ -726,73 +739,102 @@ export default function QuizScreen({
 
           {/* Image */}
           {q.imageUrl && (
-            <div className="mt-4 mb-2 animate-fade-in">
-              <div className="overflow-auto rounded-2xl border border-border/30 bg-black/20 max-h-[300px] flex items-center justify-center relative">
-                {imgLoading && (
-                  <div className="absolute inset-0 flex items-center justify-center z-10 bg-black/30 rounded-2xl">
-                    <div className="qmp-spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
-                  </div>
-                )}
-                <ImageViewer url={q.imageUrl}>
-                  <img
-                    src={q.imageUrl}
-                    alt={`Question ${targetIdx + 1}`}
-                    className={`rounded-xl object-contain transition-opacity duration-200 mx-auto ${imgLoading ? 'opacity-0' : 'opacity-100'}`}
-                    style={{
-                      transform: `scale(${imgZoom.scale})`,
-                      transformOrigin: 'center center',
-                      transition: 'transform 0.2s ease',
-                      maxWidth: imgZoom.scale <= 1 ? '100%' : undefined,
-                      maxHeight: imgZoom.scale <= 1 ? '280px' : undefined,
-                    }}
-                    onLoad={() => setImgLoading(false)}
-                    onError={() => setImgLoading(false)}
-                  />
-                </ImageViewer>
-              </div>
-            </div>
+            <QuestionImage url={q.imageUrl} maxHeight="300px" className="mt-4 mb-2" />
           )}
         </div>
 
         {/* ─── ANSWER OPTIONS ─── */}
-        <div
-          className={q.kind === 'true_false' && qOpts.length === 2 ? 'grid grid-cols-2 gap-3 mt-5 pb-2' : 'space-y-3 mt-5 pb-2'}
-          role={isMulti ? 'group' : 'radiogroup'} aria-label={`Options for Q${targetIdx + 1}`} data-testid={inPaper ? `options-${targetIdx}` : 'options'} data-kind={q.kind ?? 'single'}
-        >
-          {qOpts.map((opt, i) => {
-            const isSelected = isMulti ? qShownSet.includes(opt) : userAnswers[targetIdx] === opt;
-            const optClass = getOptClassFor(targetIdx, opt, qShownSet);
-            const tf = q.kind === 'true_false' && qOpts.length === 2;
-            const tfMark = tf ? (opt.trim().toLowerCase() === 'true' ? '✅ ' : opt.trim().toLowerCase() === 'false' ? '❌ ' : '') : '';
-            const isRippling = rippleTarget?.qIdx === targetIdx && rippleTarget?.optIdx === i;
-            return (
-              <button
-                key={`${targetIdx}-${i}`}
-                onClick={() => handleOptionClickFor(targetIdx, opt, i)}
-                disabled={paused || qForced || (isLiveMode && (qFeedbackHere !== null || qAnswered))}
-                role={isMulti ? 'checkbox' : 'radio'}
-                aria-checked={isSelected}
-                aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
-                data-testid={inPaper ? `option-${targetIdx}-${i}` : 'option'}
-                className={`prem-option-btn ${optClass} ${tf ? 'prem-opt-tf' : ''} ${isRippling ? 'prem-ripple' : ''}`}
-              >
-                {isMulti
-                  ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
-                  : null}
-                <span className={`prem-option-letter ${
-                  optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
-                  optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
-                  optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
-                }`}>
-                  {String.fromCharCode(97 + i)}
-                </span>
-                <span className="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold">
-                  {tfMark}{opt}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {(() => {
+          const hasVisualOpts = Boolean(q.optionBlocks?.some(obs => obs.some(b => b.type !== 'text')));
+          const tfLayout = q.kind === 'true_false' && qOpts.length === 2;
+          const containerCls = tfLayout
+            ? 'grid grid-cols-2 gap-3 mt-5 pb-2'
+            : hasVisualOpts
+              ? 'grid grid-cols-1 md:grid-cols-2 gap-3 mt-5 pb-2'
+              : 'space-y-3 mt-5 pb-2';
+          return (
+            <div
+              className={containerCls}
+              role={isMulti ? 'group' : 'radiogroup'} aria-label={`Options for Q${targetIdx + 1}`} data-testid={inPaper ? `options-${targetIdx}` : 'options'} data-kind={q.kind ?? 'single'}
+            >
+              {qOpts.map((opt, i) => {
+                const isSelected = isMulti ? qShownSet.includes(opt) : userAnswers[targetIdx] === opt;
+                const optClass = getOptClassFor(targetIdx, opt, qShownSet);
+                const tf = tfLayout;
+                const tfMark = tf ? (opt.trim().toLowerCase() === 'true' ? '✅ ' : opt.trim().toLowerCase() === 'false' ? '❌ ' : '') : '';
+                const isRippling = rippleTarget?.qIdx === targetIdx && rippleTarget?.optIdx === i;
+                const optDisabled = paused || qForced || (isLiveMode && (qFeedbackHere !== null || qAnswered));
+                const origIdx = q.options.indexOf(opt);
+                const optBlocks = origIdx >= 0 ? q.optionBlocks?.[origIdx] : undefined;
+
+                if (hasVisualOpts) {
+                  return (
+                    <div
+                      key={`${targetIdx}-${i}`}
+                      role={isMulti ? 'checkbox' : 'radio'}
+                      tabIndex={optDisabled ? -1 : 0}
+                      aria-checked={isSelected}
+                      aria-disabled={optDisabled || undefined}
+                      aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
+                      data-testid={inPaper ? `option-${targetIdx}-${i}` : 'option'}
+                      onClick={() => { if (!optDisabled) handleOptionClickFor(targetIdx, opt, i); }}
+                      onKeyDown={(e) => {
+                        if (!optDisabled && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          handleOptionClickFor(targetIdx, opt, i);
+                        }
+                      }}
+                      className={`prem-option-btn items-start ${optClass} ${isRippling ? 'prem-ripple' : ''} ${optDisabled ? 'opacity-65 cursor-default' : 'cursor-pointer'}`}
+                    >
+                      {isMulti
+                        ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
+                        : null}
+                      <span className={`prem-option-letter ${
+                        optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
+                        optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
+                        optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
+                      }`}>
+                        {String.fromCharCode(97 + i)}
+                      </span>
+                      <VisualOptionContent
+                        text={`${tfMark}${opt}`}
+                        blocks={optBlocks}
+                        textClassName="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold"
+                      />
+                    </div>
+                  );
+                }
+
+                return (
+                  <button
+                    key={`${targetIdx}-${i}`}
+                    onClick={() => handleOptionClickFor(targetIdx, opt, i)}
+                    disabled={optDisabled}
+                    role={isMulti ? 'checkbox' : 'radio'}
+                    aria-checked={isSelected}
+                    aria-label={`Option ${String.fromCharCode(97 + i)}: ${opt}`}
+                    data-testid={inPaper ? `option-${targetIdx}-${i}` : 'option'}
+                    className={`prem-option-btn ${optClass} ${tf ? 'prem-opt-tf' : ''} ${isRippling ? 'prem-ripple' : ''}`}
+                  >
+                    {isMulti
+                      ? <span className={`prem-check ${isSelected || optClass === 'prem-opt-correct' ? 'prem-check-on' : ''}`} aria-hidden>✓</span>
+                      : null}
+                    <span className={`prem-option-letter ${
+                      optClass === 'prem-opt-selected' ? 'prem-letter-selected' :
+                      optClass === 'prem-opt-correct' ? 'prem-letter-correct' :
+                      optClass === 'prem-opt-incorrect' ? 'prem-letter-incorrect' : ''
+                    }`}>
+                      {String.fromCharCode(97 + i)}
+                    </span>
+                    <span className="leading-relaxed text-left text-[15px] sm:text-base break-words min-w-0 font-semibold">
+                      {tfMark}{opt}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
 
         {/* Multiple answers, instant feedback: the answer is locked only when the student presses Check */}
         {isMulti && isLiveMode && !qAnswered && qFeedbackHere === null && (

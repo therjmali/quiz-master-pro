@@ -1,5 +1,7 @@
 import { QuizResult, QuizQuestion } from '../types/quiz';
 import { getPracticeLabel } from './practiceNaming';
+import { isAnswerCorrect } from '../question/answers';
+import { pickQuestionVisualFields, type QuestionVisualFields } from '../question/visualParse';
 
 /** Stats aggregate for a filtered set of results */
 export interface StatsAggregate {
@@ -293,10 +295,11 @@ export function getMasterySummary(masteries: QuestionMastery[]) {
 // NEW: Weak Questions — consistently missed
 // ────────────────────────────────────────────────
 
-export interface WeakQuestion {
+export interface WeakQuestion extends Partial<QuestionVisualFields> {
   question: string;
   correctAnswer: string;
   options: string[];
+  difficulty?: string;
   timesWrong: number;
   timesAttempted: number;
   lastUserAnswer: string | null;
@@ -312,16 +315,19 @@ export function getWeakQuestions(history: QuizResult[], limit = 10): WeakQuestio
     result.quizData.forEach((q, i) => {
       const ua = result.userAnswers[i];
       const existing = qMap.get(q.question);
+      const wrong = ua !== null && !isAnswerCorrect(q, ua);
       if (existing) {
         existing.timesAttempted++;
-        if (ua !== null && ua !== q.correctAnswer) existing.timesWrong++;
+        if (wrong) existing.timesWrong++;
         existing.lastUserAnswer = ua;
       } else {
         qMap.set(q.question, {
           question: q.question,
           correctAnswer: q.correctAnswer,
           options: q.options,
-          timesWrong: ua !== null && ua !== q.correctAnswer ? 1 : 0,
+          difficulty: q.difficulty,
+          ...pickQuestionVisualFields(q),
+          timesWrong: wrong ? 1 : 0,
           timesAttempted: 1,
           lastUserAnswer: ua,
           quizTitle: result.quizTitle,

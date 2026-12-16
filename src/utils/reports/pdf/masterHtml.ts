@@ -12,7 +12,9 @@
  */
 import { parseInline } from './markdown';
 import type { ReportDoc, ReportItem, ReportStyle } from './types';
+import type { VisualContentBlock } from '../../../types/quiz';
 import { AI_EMOJI, BOOK_EMOJI, DIFF_EMOJI, STATUS_EMOJI, levelOf, markedOptions, emphasisOptions, rationaleBullets } from './cardModel';
+import { isSafeHttpUrl, sanitizeSvg } from '../../../visuals/sanitize';
 
 const esc = (s: unknown) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -254,6 +256,32 @@ function statsBar(doc: ReportDoc): string {
   }).join('')}</div>`;
 }
 
+function renderReportVisualBlocks(blocks?: readonly VisualContentBlock[], imageUrl?: string): string {
+  const parts: string[] = [];
+  if (imageUrl && isSafeHttpUrl(imageUrl)) {
+    parts.push(`<div style="margin:8px 0"><img src="${esc(imageUrl)}" alt="Question image" style="max-width:100%;max-height:220px;border-radius:8px;object-fit:contain"></div>`);
+  }
+  for (const b of blocks ?? []) {
+    if (b.type === 'svg') {
+      const s = sanitizeSvg(b.svg);
+      if (s.ok && s.svg) {
+        parts.push(`<div style="margin:8px 0;max-width:100%;background:#fff;padding:6px;border-radius:8px;border:1px solid #e2e8f0">${s.svg}</div>`);
+      }
+    } else if (b.type === 'image') {
+      if (isSafeHttpUrl(b.src)) {
+        parts.push(`<div style="margin:8px 0"><img src="${esc(b.src)}" alt="${esc(b.alt || 'Visual')}" style="max-width:100%;max-height:220px;border-radius:8px;object-fit:contain"></div>`);
+      } else {
+        parts.push(`<div style="margin:6px 0;font-size:11px;color:var(--mute)">[Attached image: ${esc(b.src)}]</div>`);
+      }
+    } else if (b.type === 'html') {
+      parts.push(`<div style="margin:6px 0;font-size:11px;color:var(--mute)">[HTML Visual Panel]</div>`);
+    } else if (b.type === 'placeholder') {
+      parts.push(`<div style="margin:6px 0;font-size:11px;color:#b45309">[Book Image Needed #${b.placeholder.index}${b.placeholder.page ? ` Page ${esc(b.placeholder.page)}` : ''}: ${esc(b.placeholder.description)}]</div>`);
+    }
+  }
+  return parts.join('');
+}
+
 /** Question card (same rules as the PDF: see cardModel.ts). */
 function questionCard(it: ReportItem, style: ReportStyle): string {
   const st = STATUS[it.status] ?? STATUS.unknown;
@@ -265,15 +293,16 @@ function questionCard(it: ReportItem, style: ReportStyle): string {
   const icon = it.status === 'correct' || it.status === 'wrong' || it.status === 'skipped' ? STATUS_EMOJI[it.status] : '';
   const label = it.status === 'correct' ? 'Correct' : it.status === 'wrong' ? 'Incorrect' : it.status === 'skipped' ? 'Skipped' : '';
 
-  const head = `<div class="qh">${icon ? `<span class="st" role="img" aria-label="${label}">${icon}</span>` : ''}<span class="qn">Q${it.n}.</span>${lvl ? `<span class="dl" role="img" aria-label="${lvl}">${DIFF_EMOJI[lvl]}</span>` : ''}<span class="qt">${esc(it.question || '(no question text)')}</span></div>`;
+  const head = `<div class="qh">${icon ? `<span class="st" role="img" aria-label="${label}">${icon}</span>` : ''}<span class="qn">Q${it.n}.</span>${lvl ? `<span class="dl" role="img" aria-label="${lvl}">${DIFF_EMOJI[lvl]}</span>` : ''}<span class="qt">${esc(it.question || '(no question text)')}</span></div>${renderReportVisualBlocks(it.visualBlocks, it.imageUrl)}`;
   const opts = options.length
-    ? `<div class="opts">${options.map((o, i) => `<div class="opt${em.ok[i] ? ' is-ok' : em.no[i] ? ' is-no' : ''}"><span class="ot"><b>(${L(i)})</b> ${esc(o)}</span>${m.ok[i] ? '<span class="mk ok" aria-label="Correct answer">✓</span>' : m.no[i] ? '<span class="mk no" aria-label="Your answer">✗</span>' : ''}</div>`).join('')}</div>`
+    ? `<div class="opts">${options.map((o, i) => `<div class="opt${em.ok[i] ? ' is-ok' : em.no[i] ? ' is-no' : ''}"><span class="ot"><b>(${L(i)})</b> ${esc(o)}${renderReportVisualBlocks(it.optionBlocks?.[i])}</span>${m.ok[i] ? '<span class="mk ok" aria-label="Correct answer">✓</span>' : m.no[i] ? '<span class="mk no" aria-label="Your answer">✗</span>' : ''}</div>`).join('')}</div>`
     : '';
-  const rat = (emoji: string, text: string | undefined) => {
+  const rat = (emoji: string, text: string | undefined, ratBlocks?: VisualContentBlock[]) => {
     const bullets = rationaleBullets(text);
-    return bullets.length ? `<div class="rat"><span class="ic" aria-hidden="true">${emoji}</span><ul>${bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul></div>` : '';
+    const vis = renderReportVisualBlocks(ratBlocks);
+    return (bullets.length || vis) ? `<div class="rat"><span class="ic" aria-hidden="true">${emoji}</span><div style="flex:1"><ul>${bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>${vis}</div></div>` : '';
   };
-  const rationale = inline ? rat(BOOK_EMOJI, it.book) + rat(AI_EMOJI, it.ai) : '';
+  const rationale = inline ? rat(BOOK_EMOJI, it.book, it.rationaleBlocks) + rat(AI_EMOJI, it.ai) : '';
   return `<article class="card ${st.cls}">
   ${head}
   ${opts}

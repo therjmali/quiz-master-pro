@@ -75,6 +75,10 @@ question stores its answers as one canonical string (options in the order writte
   answer with a tolerance).
 - The text export writes `Image - [IMAGE_00n]` for attached pictures; the pictures travel in JSON, backups and sync,
   not in the text.
+- Visual & code-file blocks (`[IMG: ...]`, `![alt](url)`, ` ```svg `, ` ```html-visual `, `[IMG_NEEDED: ...]`) work
+  across stems, case passages, options (with 2x2 visual option grids and isolated lightbox zoom), and rationales.
+  Offline images live in `mcq_assets_db` IndexedDB via `AssetStorageService` (`local://asset_*`) and sync to Supabase's
+  private `mcq-assets` bucket. HTML visual blocks run isolated in sandboxed iframes without `allow-same-origin`.
 - A picture is shrunk to 1280 px JPEG when attached, because it travels inside the question (and so inside backups and
   cloud sync, which cap a section at 8 MB).
 - With part marks on, the negative-marking panel and the re-scoring that infers a penalty from an old result assume

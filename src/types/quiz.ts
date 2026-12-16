@@ -65,6 +65,21 @@ export interface QuestionParts {
   items?: string[];
 }
 
+export interface BookImagePlaceholder {
+  id: string;
+  index: number;
+  page?: string;
+  description: string;
+  raw: string;
+}
+
+export type VisualContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; src: string; alt?: string; assetId?: string }
+  | { type: 'svg'; svg: string; assetId?: string }
+  | { type: 'html'; html: string; assetId?: string; interactive?: boolean; strippedDangerous?: boolean }
+  | { type: 'placeholder'; placeholder: BookImagePlaceholder };
+
 export interface QuizQuestion {
   question: string;
   options: string[];
@@ -84,6 +99,20 @@ export interface QuizQuestion {
   caseTitle?: string;
   /** Question engine: an `Image - [IMAGE_001]` placeholder that has no picture attached yet. */
   imageRef?: string;
+  /** Universal Visual Engine: rich blocks in question stem (absent on classic plain-text questions). */
+  promptBlocks?: VisualContentBlock[];
+  /** Universal Visual Engine: rich blocks parallel to `options` (absent when all options are plain text). */
+  optionBlocks?: VisualContentBlock[][];
+  /** Universal Visual Engine: rich blocks in rationale (absent when rationale is plain text). */
+  rationaleBlocks?: VisualContentBlock[];
+  /** Universal Visual Engine: rich blocks in case/EMQ passage. */
+  passageBlocks?: VisualContentBlock[];
+  /** Universal Visual Engine: canonical option identifiers (`a`, `b`, ...) for visual/mixed options. */
+  optionIds?: string[];
+  /** Universal Visual Engine: stable `asset_*` IDs referenced by this question for sync/backup prefetch. */
+  assets?: string[];
+  /** Universal Visual Engine: unresolved `[IMG_NEEDED: ...]` textbook placeholders attached to this question. */
+  pendingPlaceholders?: BookImagePlaceholder[];
   difficulty: 'easy' | 'medium' | 'hard';
   rationale?: string;
   /** Rationale as an array of trimmed, cleaned bullet strings (set by the parser). */

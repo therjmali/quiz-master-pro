@@ -9,6 +9,8 @@ import { idbSet } from '../utils/indexedDB';
 import { loadFileTree, saveFileTree, type FileNode } from '../utils/fileTree';
 import { loadMistakeStore, saveMistakeStore } from '../utils/globalMistakes';
 import { refreshOriginalScoreAfterFix } from '../utils/negativeMarkingStore';
+import { isAnswerCorrect } from '../question/answers';
+import { pickQuestionVisualFields } from '../question/visualParse';
 
 export type FixChange = { edit: QuestionEdit; by?: FixSource } | { revert: true };
 
@@ -64,7 +66,7 @@ function mapTree(root: FileNode, matchKey: string, change: FixChange, options: r
     }
     if (n.type === 'bookmark' && n.bookmarkData && questionKey(n.bookmarkData.question) === matchKey && sameOptionSet(n.bookmarkData.options, options)) {
       const b = n.bookmarkData;
-      const asQuestion: QuizQuestion = { question: b.question, options: b.options || [], correctAnswer: b.correctAnswer, rationale: b.rationale, difficulty: (b.difficulty as QuizQuestion['difficulty']) || 'medium' };
+      const asQuestion: QuizQuestion = { ...pickQuestionVisualFields(b as Partial<QuizQuestion>), question: b.question, options: b.options || [], correctAnswer: b.correctAnswer, rationale: b.rationale, difficulty: (b.difficulty as QuizQuestion['difficulty']) || 'medium' };
       const out = fixQuestionList([asQuestion], matchKey, change, options);
       if (out.changed > 0 && out.list) {
         const q = out.list[0];
@@ -142,12 +144,12 @@ export function useQuestionFixEngine(deps: Deps) {
         let touched = 0;
         const entries = store.entries.flatMap(e => {
           if (questionKey(e.question) !== matchKey || !sameOptionSet(e.options, req.options)) return [e];
-          const q: QuizQuestion = { question: e.question, options: e.options, correctAnswer: e.correctAnswer, rationale: e.rationale, difficulty: (e.difficulty as QuizQuestion['difficulty']) || 'medium' };
+          const q: QuizQuestion = { ...pickQuestionVisualFields(e as Partial<QuizQuestion>), question: e.question, options: e.options, correctAnswer: e.correctAnswer, rationale: e.rationale, difficulty: (e.difficulty as QuizQuestion['difficulty']) || 'medium' };
           const out = fixQuestionList([q], matchKey, change, req.options);
           if (!out.changed || !out.list) return [e];
           touched++;
           const nq = out.list[0];
-          const nowCorrect = nq.correctAnswer === e.userAnswer || !!nq.correctAnswers?.includes(e.userAnswer);
+          const nowCorrect = isAnswerCorrect(nq, e.userAnswer);
           if (nowCorrect) return [];
           return [{ ...e, question: nq.question, options: nq.options, correctAnswer: nq.correctAnswer, rationale: nq.rationale, difficulty: nq.difficulty }];
         });

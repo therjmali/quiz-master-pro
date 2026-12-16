@@ -10,6 +10,8 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { rationaleRows } from '../lib/rationaleFormat';
+import type { VisualContentBlock } from '../types/quiz';
+import VisualContent from './visuals/VisualContent';
 
 const OTHER_HEADING = /(?:^|\n)\s*[✗✘×]?\s*\**\s*Other\s*options?\s*\**\s*:?\s*\**\s*/im;
 const CORRECT_HEADING = /(?:^|\n)\s*[✓✔]?\s*\**\s*Why\s*correct\s*\**\s*:?\s*\**\s*/im;
@@ -35,17 +37,23 @@ function Point({ text, muted = false }: { text: string; muted?: boolean }) {
   );
 }
 
-export default function AiRationaleText({ text, className = '' }: { text?: string | string[] | null; className?: string }) {
+export default function AiRationaleText({ text, blocks, className = '' }: { text?: string | string[] | null; blocks?: readonly VisualContentBlock[]; className?: string }) {
   const [othersOpen, setOthersOpen] = useState(false);
   const { correctPart, otherPart } = splitSections(Array.isArray(text) ? text.join('\n') : (text || ''));
   const correctRows = rationaleRows(correctPart);
   const otherRows = rationaleRows(otherPart);
+  const hasVisualBlocks = Boolean(blocks?.some(b => b.type !== 'text'));
 
   return (
     <div className={className}>
-      <ul className="space-y-2 list-none m-0 p-0">
-        {correctRows.map((r, i) => <Point key={`c${i}`} text={r.text} />)}
-      </ul>
+      {correctRows.length > 0 && (
+        <ul className="space-y-2 list-none m-0 p-0">
+          {correctRows.map((r, i) => <Point key={`c${i}`} text={r.text} />)}
+        </ul>
+      )}
+      {hasVisualBlocks && blocks && (
+        <VisualContent blocks={blocks} visualsOnly compact className={correctRows.length > 0 ? 'mt-2.5' : ''} />
+      )}
 
       {otherRows.length > 0 && (
         <div className="mt-3">

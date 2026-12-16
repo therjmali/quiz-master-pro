@@ -1,4 +1,5 @@
 import type { Block } from './markdown';
+import type { VisualContentBlock } from '../../../types/quiz';
 
 export type ReportKind = 'all' | 'correct' | 'wrong' | 'skipped' | 'notes' | 'exam' | 'revision' | 'custom';
 export type AnswerMode = 'inline' | 'key' | 'none';
@@ -16,6 +17,10 @@ export interface ReportItem {
   ai?: string;
   /** Where the question came from (quiz title) - shown when a report mixes several quizzes. */
   source?: string;
+  imageUrl?: string;
+  visualBlocks?: VisualContentBlock[];
+  optionBlocks?: VisualContentBlock[][];
+  rationaleBlocks?: VisualContentBlock[];
 }
 
 export interface ReportSummary {

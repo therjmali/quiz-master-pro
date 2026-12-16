@@ -19,11 +19,20 @@
  * A block that is not valid is never silently skipped: it is reported with its question number, line and the
  * exact reason, and only the valid blocks become questions.
  */
-import type { QuestionKind, QuestionParts, QuizQuestion } from '../types/quiz';
+import type { BookImagePlaceholder, QuestionKind, QuestionParts, QuizQuestion, VisualContentBlock } from '../types/quiz';
 import { cleanExplanationText } from '../lib/rationaleFormat';
 import { encodeSet, matchPairs, sequenceOf } from './answers';
 import { KIND_IDS, KIND_META, kindFromType } from './kinds';
 import { resolveImageSpec } from './images';
+import {
+  expandVisualCodeTokensForText,
+  extractVisualCodePlaceholders,
+  hasVisualSyntax,
+  isPureVisualLine,
+  parseVisualSegments,
+  stripVisualMarkers,
+  type ExtractedVisualCode,
+} from './visualParse';
 
 export interface McqIssue {
   /** Question label as written, e.g. "Q4" (or "CASE 1") */
@@ -42,6 +51,8 @@ export interface McqParseResult {
   kinds: Partial<Record<QuestionKind, number>>;
   /** Pictures that are named in the text but not attached yet: the question waits for them */
   needsImages: { label: string; ref: string }[];
+  /** Physical textbook placeholders ([IMG_NEEDED: ...]) awaiting cropped scans */
+  bookImagePlaceholders?: BookImagePlaceholder[];
 }
 
 const LETTERS = 'abcdefghij'.split('');
@@ -97,7 +108,14 @@ function checkNumbering(nums: number[], what: string): string | null {
 
 type BlockOut = { q?: QuizQuestion; reason?: string; needImage?: string };
 
-function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<string, string>): BlockOut {
+function parseBlock(
+  rows: Row[],
+  group: Group | null,
+  extraImages?: Record<string, string>,
+  visualEntries?: ReadonlyMap<string, ExtractedVisualCode>,
+  phCounter?: { n: number },
+): BlockOut {
+  const entries = visualEntries ?? new Map<string, ExtractedVisualCode>();
   const qm = rows[0].text.match(Q_LINE);
   if (!qm) return { reason: 'question line must look like "Q1(E). Question text"' };
 
@@ -120,12 +138,22 @@ function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<strin
 
   const rest = rows.slice(1).map(r => r.text);
   const lines = [...work, ...rest];
-  for (const t of lines) {
+  for (let idx = 0; idx < lines.length; idx++) {
+    const t = lines[idx];
     let m: RegExpMatchArray | null;
     if ((m = t.match(TYPE_LINE)) && TYPE_VALUE.test(m[1].trim())) { explicit = m[1]; continue; }
     if ((m = t.match(IMAGE_LINE))) { imageSpec = m[1].trim(); continue; }
 
     if (phase === 'stem' || phase === 'opt') {
+      // Tolerate `(c)\n[IMG: ...]` or `(c)\n```svg...``` ` where visual sits on the next line
+      const emptyOpt = t.match(/^\(([a-j])\)\s*$/);
+      if (emptyOpt && idx + 1 < lines.length && hasVisualSyntax(lines[idx + 1])) {
+        const want = LETTERS[options.length];
+        if (emptyOpt[1] !== want) return { reason: `missing option (${want})` };
+        options.push(lines[++idx].trim());
+        phase = 'opt';
+        continue;
+      }
       if ((m = t.match(OPT_LINE))) {
         const want = LETTERS[options.length];
         if (m[1] !== want) return { reason: `missing option (${want})` };
@@ -134,6 +162,10 @@ function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<strin
       if (UPPER_OPT.test(t)) return { reason: 'options must use lowercase letters: (a), (b), (c), (d)' };
       if ((m = t.match(ANS_LINE))) { ans = parseAnswerLine(m[1]); phase = 'tail'; continue; }
       if (phase === 'opt' && (RAT_LINE.test(t) || BULLET_LINE.test(t))) return { reason: 'missing answer line "Answer - (x) option text"' };
+      if (phase === 'opt' && options.length > 0 && isPureVisualLine(t)) {
+        options[options.length - 1] += `\n${t}`;
+        continue;
+      }
       if (phase === 'opt') return { reason: `unexpected line "${short(t)}" between the options and the answer` };
 
       // ── still in the question ──
@@ -155,17 +187,74 @@ function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<strin
     if (ANS_LINE.test(t)) return { reason: 'more than one answer line' };
     if ((m = t.match(RAT_LINE))) {
       const inline = m[1].replace(/^(?:•|📖\uFE0F?)\s*(?:[-–—]\s*)?/, '').trim();
-      if (inline) { const c = cleanExplanationText(inline); if (c) bullets.push(c); }
+      if (inline) { const c = hasVisualSyntax(inline) ? inline : cleanExplanationText(inline); if (c) bullets.push(c); }
       continue;
     }
-    if ((m = t.match(BULLET_LINE))) { const c = cleanExplanationText(m[1]); if (c) bullets.push(c); continue; }
+    if ((m = t.match(BULLET_LINE))) {
+      const rawBullet = m[1];
+      const c = hasVisualSyntax(rawBullet) ? rawBullet : cleanExplanationText(rawBullet);
+      if (c) bullets.push(c);
+      continue;
+    }
+    if (isPureVisualLine(t)) {
+      if (bullets.length > 0) bullets[bullets.length - 1] += `\n${t}`;
+      else bullets.push(t);
+      continue;
+    }
     return { reason: 'explanation lines must start with "•" or "📖" (or follow "Rationale -")' };
   }
 
   // ── the options ──
   const emqShared = group?.type === 'emq';
   if (emqShared && options.length > 0) return { reason: 'a question inside an EMQ uses the shared options of its EMQ header; do not repeat (a), (b) ...' };
-  const opts = emqShared ? [...group!.options] : options;
+  const rawOpts = emqShared ? [...group!.options] : options;
+  const stemText = stem.join('\n').trim();
+  const stemHasVisual = hasVisualSyntax(stemText);
+  const optsHaveVisual = rawOpts.some(hasVisualSyntax);
+  const groupHasVisual = Boolean(group?.passage.some(hasVisualSyntax));
+  const bulletsHaveVisual = bullets.some(hasVisualSyntax);
+  const anyVisual = stemHasVisual || optsHaveVisual || groupHasVisual || bulletsHaveVisual;
+
+  // Resolve visual segments upfront when visual tokens are present so validation & option text are accurate
+  const assetSet = new Set<string>();
+  const allPlaceholders: BookImagePlaceholder[] = [];
+
+  let promptBlocks: VisualContentBlock[] | undefined;
+  let finalQuestionText = stemText;
+  if (stemHasVisual) {
+    const seg = parseVisualSegments(stemText, entries, { extraImages, nextPlaceholderIndex: phCounter });
+    if (seg.error) return { reason: seg.error, ...(seg.needImage ? { needImage: seg.needImage } : {}) };
+    promptBlocks = seg.blocks;
+    finalQuestionText = seg.plainText || (seg.blocks.some(b => b.type !== 'text') ? 'Visual question' : '');
+    for (const a of seg.assets) assetSet.add(a);
+    allPlaceholders.push(...seg.placeholders);
+  }
+
+  let optionBlocks: VisualContentBlock[][] | undefined;
+  const opts: string[] = [];
+  const optPlainTexts: string[] = [];
+  if (optsHaveVisual) {
+    optionBlocks = [];
+    for (let i = 0; i < rawOpts.length; i++) {
+      const ro = rawOpts[i];
+      if (hasVisualSyntax(ro)) {
+        const seg = parseVisualSegments(ro, entries, { extraImages, nextPlaceholderIndex: phCounter });
+        if (seg.error) return { reason: seg.error, ...(seg.needImage ? { needImage: seg.needImage } : {}) };
+        optionBlocks.push(seg.blocks);
+        for (const a of seg.assets) assetSet.add(a);
+        allPlaceholders.push(...seg.placeholders);
+        opts.push(expandVisualCodeTokensForText(ro, entries));
+        optPlainTexts.push(stripVisualMarkers(ro));
+      } else {
+        optionBlocks.push([{ type: 'text', text: ro }]);
+        opts.push(ro);
+        optPlainTexts.push(ro);
+      }
+    }
+  } else {
+    opts.push(...rawOpts);
+    optPlainTexts.push(...rawOpts);
+  }
 
   // ── which kind ──
   let kind: QuestionKind;
@@ -174,14 +263,14 @@ function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<strin
     if (!k) return { reason: `unknown question type "${short(explicit)}". Use one of: ${KIND_IDS.join(', ')}` };
     kind = k;
   } else {
-    const text = stem.join('\n');
+    const text = stemText;
     const letters = ans?.letters.length ?? 0;
     const tf = opts.length === 2 && new Set(opts.map(norm)).size === 2 && opts.every(o => ['true', 'false'].includes(norm(o)));
     if (emqShared) kind = 'emq';
     else if (assertion !== undefined && reasonText !== undefined) kind = 'assertion_reason';
     else if (sawColA && sawColB) kind = 'match';
     else if (letters > 1) kind = 'multiple';
-    else if (imageSpec || group?.imageSpec) kind = 'image';
+    else if (imageSpec || group?.imageSpec || stemHasVisual || optsHaveVisual) kind = 'image';
     else if (items.length >= 2 && SEQ_WORDS.test(text)) kind = 'sequence';
     else if (items.length >= 2) kind = 'statement';
     else if (tf) kind = 'true_false';
@@ -224,11 +313,25 @@ function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<strin
     if (idxs.length >= n) return { reason: 'every option is marked correct; a multiple-answer question needs at least one wrong option' };
   } else {
     if (idxs.length > 1) return { reason: `the answer lists ${idxs.length} options but a ${KIND_META[kind].label.toLowerCase()} question has one correct answer (write "Type - MULTIPLE_CORRECT" if several are right)` };
-    if (ans.rest && norm(ans.rest) !== norm(opts[idxs[0]])) return { reason: `answer letter (${ans.letters[0]}) does not match its option text` };
+    if (ans.rest) {
+      const targetIdx = idxs[0];
+      const targetRaw = opts[targetIdx];
+      const targetPlain = optPlainTexts[targetIdx];
+      const restNorm = norm(ans.rest);
+      const restExpandedNorm = norm(expandVisualCodeTokensForText(ans.rest, entries));
+      const optIsVisual = optsHaveVisual && hasVisualSyntax(rawOpts[targetIdx]);
+      const optIsPureVisual = optIsVisual && norm(targetPlain) === '';
+      const exactMatch = restNorm === norm(targetRaw) || restExpandedNorm === norm(targetRaw);
+      const plainLabelMatch = norm(targetPlain) !== '' && restNorm === norm(targetPlain);
+      const pureVisualDescMatch = optIsPureVisual && !hasVisualSyntax(ans.rest);
+      if (!exactMatch && !plainLabelMatch && !pureVisualDescMatch) {
+        return { reason: `answer letter (${ans.letters[0]}) does not match its option text` };
+      }
+    }
   }
 
   // ── structure that each kind needs ──
-  const text = stem.join('\n').trim();
+  const text = anyVisual ? finalQuestionText : stemText;
   let parts: QuestionParts | undefined;
   if (kind === 'assertion_reason') {
     if (assertion === undefined || reasonText === undefined) return { reason: `${tag} needs both an "Assertion (A): …" line and a "Reason (R): …" line` };
@@ -274,7 +377,7 @@ function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<strin
     if (noNum >= 0) return { reason: `option ${ordinal(noNum)} has no number (${tag} options are values)` };
   }
 
-  if (!text) return { reason: 'question text is empty' };
+  if (!text && !stemHasVisual) return { reason: 'question text is empty' };
 
   // ── picture ──
   const spec = imageSpec ?? group?.imageSpec;
@@ -284,30 +387,76 @@ function parseBlock(rows: Row[], group: Group | null, extraImages?: Record<strin
     if (r.url) imageUrl = r.url;
     else if (r.ref) return { reason: `picture ${r.ref} is not attached yet`, needImage: r.ref };
     else return { reason: 'the "Image -" line is empty' };
-  } else if (kind === 'image') {
-    return { reason: `${tag} needs an "Image - [IMAGE_001]" line` };
+  } else if (kind === 'image' && !stemHasVisual && !optsHaveVisual) {
+    return { reason: `${tag} needs an "Image - [IMAGE_001]", [IMG: ...], or diagram block` };
   }
 
   // ── explanation ──
   if (bullets.length < 1) return { reason: 'missing explanation (• bullet, 📖 line or "Rationale - …")' };
   if (bullets.length > 6) return { reason: 'more than 6 explanation lines' };
 
+  let rationaleBlocks: VisualContentBlock[] | undefined;
+  const cleanBullets: string[] = [];
+  if (bulletsHaveVisual) {
+    rationaleBlocks = [];
+    for (const b of bullets) {
+      if (hasVisualSyntax(b)) {
+        const seg = parseVisualSegments(b, entries, { extraImages, nextPlaceholderIndex: phCounter });
+        if (seg.error) return { reason: seg.error, ...(seg.needImage ? { needImage: seg.needImage } : {}) };
+        rationaleBlocks.push(...seg.blocks);
+        for (const a of seg.assets) assetSet.add(a);
+        allPlaceholders.push(...seg.placeholders);
+        cleanBullets.push(seg.plainText ? cleanExplanationText(seg.plainText) || seg.plainText : 'Visual explanation');
+      } else {
+        rationaleBlocks.push({ type: 'text', text: b });
+        cleanBullets.push(b);
+      }
+    }
+  } else {
+    cleanBullets.push(...bullets);
+  }
+
+  let passageBlocks: VisualContentBlock[] | undefined;
+  let cleanPassage: string | undefined;
+  if (group) {
+    const rawPassage = group.passage.join('\n').trim();
+    if (groupHasVisual) {
+      const seg = parseVisualSegments(rawPassage, entries, { extraImages, nextPlaceholderIndex: phCounter });
+      if (seg.error) return { reason: seg.error, ...(seg.needImage ? { needImage: seg.needImage } : {}) };
+      passageBlocks = seg.blocks;
+      cleanPassage = seg.plainText || rawPassage;
+      for (const a of seg.assets) assetSet.add(a);
+      allPlaceholders.push(...seg.placeholders);
+    } else {
+      cleanPassage = rawPassage;
+    }
+  }
+
   const q: QuizQuestion = {
     question: text,
     options: opts,
     correctAnswer: opts[idxs[0]],
     difficulty: DIFF[qm[2]],
-    rationale: bullets.join('\n'),
-    rationaleBullets: bullets,
+    rationale: cleanBullets.join('\n'),
+    rationaleBullets: cleanBullets,
   };
   if (kind !== 'single') q.kind = kind;
   if (kind === 'multiple') { const set = idxs.map(i => opts[i]); q.correctSet = [...set].sort((a, b) => opts.indexOf(a) - opts.indexOf(b)); q.correctAnswer = encodeSet(opts, set); }
   if (parts) q.parts = parts;
   if (imageUrl) q.imageUrl = imageUrl;
   if (group) {
-    q.passage = group.passage.join('\n').trim();
+    q.passage = cleanPassage ?? group.passage.join('\n').trim();
     q.caseId = group.id;
     q.caseTitle = group.title;
+  }
+  if (anyVisual) {
+    if (promptBlocks && promptBlocks.some(b => b.type !== 'text')) q.promptBlocks = promptBlocks;
+    if (optionBlocks && optsHaveVisual) q.optionBlocks = optionBlocks;
+    if (rationaleBlocks && bulletsHaveVisual) q.rationaleBlocks = rationaleBlocks;
+    if (passageBlocks && groupHasVisual) q.passageBlocks = passageBlocks;
+    q.optionIds = opts.map((_, i) => LETTERS[i]);
+    if (assetSet.size > 0) q.assets = [...assetSet];
+    if (allPlaceholders.length > 0) q.pendingPlaceholders = allPlaceholders;
   }
   return { q };
 }
@@ -340,12 +489,15 @@ function readGroupHeader(lines: string[], start: number): { group: Group; next: 
 
 /** Parse pasted text. Only valid questions are returned; every problem is reported with its question number. */
 export function parseQuestions(text: string, extraImages?: Record<string, string>): McqParseResult {
-  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(cleanLine);
+  const pre = extractVisualCodePlaceholders(String(text || ''));
+  const lines = pre.text.replace(/\r\n?/g, '\n').split('\n').map(cleanLine);
   const questions: QuizQuestion[] = [];
   const issues: McqIssue[] = [];
   const duplicates: string[] = [];
   const kinds: Partial<Record<QuestionKind, number>> = {};
   const needsImages: { label: string; ref: string }[] = [];
+  const bookImagePlaceholders: BookImagePlaceholder[] = [];
+  const phCounter = { n: 1 };
   const seen = new Map<string, string>();
   let group: Group | null = null;
 
@@ -390,12 +542,18 @@ export function parseQuestions(text: string, extraImages?: Record<string, string
     if (brokenGroup) {
       issues.push({ label, line: i + 1, reason: `belongs to ${group!.label}, which is incomplete (see the ${group!.label} message)` });
     } else {
-      const out = parseBlock(rows, group, extraImages);
+      const out = parseBlock(rows, group, extraImages, pre.entries, phCounter);
       if (out.q) {
-        const key = norm(out.q.question + (out.q.passage ? '\u0001' + out.q.passage : ''));
+        const visSig = out.q.promptBlocks
+          ? out.q.promptBlocks
+              .map(b => b.type === 'image' ? b.src : b.type === 'svg' ? `${b.svg.length}:${b.svg.slice(0, 64)}` : b.type === 'html' ? `${b.html.length}:${b.html.slice(0, 64)}` : b.type === 'placeholder' ? b.placeholder.raw : '')
+              .filter(Boolean).join('|')
+          : '';
+        const key = norm(out.q.question + (out.q.passage ? '\u0001' + out.q.passage : '') + (visSig ? '\u0002' + visSig : ''));
         const prev = seen.get(key);
         if (prev) duplicates.push(`${label} repeats ${prev}`); else seen.set(key, label);
         questions.push(out.q);
+        if (out.q.pendingPlaceholders?.length) bookImagePlaceholders.push(...out.q.pendingPlaceholders);
         const k = out.q.kind ?? 'single';
         kinds[k] = (kinds[k] ?? 0) + 1;
       } else {
@@ -406,7 +564,9 @@ export function parseQuestions(text: string, extraImages?: Record<string, string
     i = j;
   }
   closeGroup();
-  return { questions, issues, duplicates, kinds, needsImages };
+  const res: McqParseResult = { questions, issues, duplicates, kinds, needsImages };
+  if (bookImagePlaceholders.length > 0) res.bookImagePlaceholders = bookImagePlaceholders;
+  return res;
 }
 
 /** True when the text contains at least one line that starts a question in the required format. */

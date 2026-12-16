@@ -2,7 +2,8 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import QuizPreview from './QuizPreview';
 import ImageAttachPanel from './ImageAttachPanel';
 import { KIND_META, questionImageVersion, subscribeQuestionImages } from '../../question';
-import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal } from 'lucide-react';
+import { scanBookImagePlaceholders } from '../../question/visualParse';
+import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { hapticTap } from '../../utils/haptics';
@@ -16,7 +17,15 @@ import SubjectManager from './SubjectManager';
 import { syncSubjectsFromHistory, getUserSubjects } from '../../utils/subjects';
 import ShuffleControlsButton from '../ShuffleControlsButton';
 import AISourceControls from '../AISourceControls';
-import { readClipboardText, writeClipboardText } from '../../platform/clipboard';
+import { readClipboardRich, writeClipboardText } from '../../platform/clipboard';
+import { AssetStorageService } from '../../storage/AssetStorageService';
+import { processBatchUploadFiles, ACCEPTED_UPLOAD_EXTENSIONS, type HtmlExtractionPreview, type MissingLocalRef } from '../../visuals/importers';
+import AddUrlPopover from './AddUrlPopover';
+import HtmlImportModal from './HtmlImportModal';
+import MissingAssetFixModal from './MissingAssetFixModal';
+import BookImageQueueBar, { type BookQueueItem } from './BookImageQueueBar';
+import BookCropperModal from './BookCropperModal';
+import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overlay';
 
 import BulkImportModal from './BulkImportModal';
 import PhotoQuizModal from './PhotoQuizModal';
@@ -257,12 +266,21 @@ export default function SetupScreen({
   const [showExportImport, setShowExportImport] = useState(false);
   const [showHighlighter, setShowHighlighter] = useState(false);
   const [showFormatGuide, setShowFormatGuide] = useState(false);
+  const [showAddUrl, setShowAddUrl] = useState(false);
+  const [showCropper, setShowCropper] = useState(false);
+  const [cropTargetId, setCropTargetId] = useState<string | undefined>(undefined);
+  const [htmlPreviews, setHtmlPreviews] = useState<HtmlExtractionPreview[]>([]);
+  const [missingRefs, setMissingRefs] = useState<MissingLocalRef[]>([]);
+  const [attachedBookItems, setAttachedBookItems] = useState<Record<string, BookQueueItem>>({});
+  const [showBookWarning, setShowBookWarning] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [targetFolderId, setTargetFolderId] = useState<string | null>(null);
   // Track whether user manually selected subject/folder (never override manual)
   const manualSubjectRef = useRef(false);
   const manualFolderRef = useRef(false);
   const [autoMatchedFolderName, setAutoMatchedFolderName] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Tablet / desktop: the settings column is visible by default; phones keep it tucked away.
@@ -496,33 +514,221 @@ export default function SetupScreen({
     return ext === 'txt' || ext === 'md' || file.type === 'text/plain' || file.type === 'text/markdown';
   };
 
-  const handleFileAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newFiles = Array.from(e.target.files || []);
-    if (files.length + newFiles.length > 5) { toast.error('Max 5 files.'); return; }
-    newFiles.forEach(file => {
-      if (file.size > 10 * 1024 * 1024) { toast.error(`${file.name} exceeds 10MB`); return; }
-      if (isTextFile(file)) {
-        const reader = new FileReader();
-        reader.onload = ev => {
-          const content = ev.target?.result as string;
-          setText(prev => prev ? `${prev}\n\n--- ${file.name} ---\n${content}` : content);
-          toast.success(`📃 ${file.name} — added to text area`);
-        };
-        reader.readAsText(file);
-        return;
+  const handleIncomingFiles = async (incoming: File[]) => {
+    if (incoming.length === 0) return;
+
+    const aiOnlyFiles: File[] = [];
+    const visualBatchFiles: File[] = [];
+    for (const f of incoming) {
+      const lower = f.name.toLowerCase();
+      if (lower.endsWith('.pdf') || lower.endsWith('.doc') || lower.endsWith('.docx')) {
+        aiOnlyFiles.push(f);
+      } else {
+        visualBatchFiles.push(f);
       }
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const b64 = (ev.target?.result as string).split(',')[1];
-        const mimeType = getFileMimeType(file);
-        setFiles(p => [...p, { base64: b64, mimeType, name: file.name, size: file.size }]);
-      };
-      reader.readAsDataURL(file);
-    });
-    if (fileRef.current) fileRef.current.value = '';
+    }
+
+    if (aiOnlyFiles.length > 0) {
+      if (files.length + aiOnlyFiles.length > 5) {
+        toast.error('Max 5 document files.');
+      } else {
+        aiOnlyFiles.forEach(file => {
+          if (file.size > 10 * 1024 * 1024) { toast.error(`${file.name} exceeds 10MB`); return; }
+          const reader = new FileReader();
+          reader.onload = ev => {
+            const b64 = (ev.target?.result as string).split(',')[1];
+            const mimeType = getFileMimeType(file);
+            setFiles(p => [...p, { base64: b64, mimeType, name: file.name, size: file.size }]);
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+    }
+
+    if (visualBatchFiles.length > 0) {
+      try {
+        const res = await processBatchUploadFiles(visualBatchFiles);
+        for (const err of res.errors) toast.error(err);
+        if (res.textSnippets.length > 0) {
+          insertSnippet(res.textSnippets.join('\n\n'));
+        }
+        if (res.standaloneAssetTags.length > 0) {
+          insertSnippet(res.standaloneAssetTags.join('\n'));
+          toast.success(`🖼️ Attached ${res.standaloneAssetTags.length} visual asset${res.standaloneAssetTags.length === 1 ? '' : 's'}`);
+        }
+        if (res.healedCount > 0) {
+          toast.success(`🩹 Auto-healed ${res.healedCount} local image reference${res.healedCount === 1 ? '' : 's'}`);
+        }
+        if (res.htmlPreviews.length > 0) {
+          setHtmlPreviews(res.htmlPreviews);
+        }
+        if (res.missingRefs.length > 0) {
+          setMissingRefs(res.missingRefs);
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to process uploaded files');
+      }
+    }
   };
 
-  const handleGenerate = async () => {
+  const handleFileAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newFiles = Array.from(e.target.files || []);
+    void handleIncomingFiles(newFiles);
+    if (fileRef.current) fileRef.current.value = '';
+    if (imageRef.current) imageRef.current.value = '';
+  };
+
+  const insertSnippet = (snippet: string) => {
+    const clean = snippet.trim();
+    if (!clean) return;
+    const el = textareaRef.current;
+    setText(prev => {
+      if (!prev.trim()) return clean;
+      if (el && document.activeElement === el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        const needLeading = start > 0 && prev[start - 1] !== '\n' ? '\n' : '';
+        const needTrailing = end < prev.length && prev[end] !== '\n' ? '\n' : '';
+        return prev.slice(0, start) + needLeading + clean + needTrailing + prev.slice(end);
+      }
+      return `${prev.trimEnd()}\n\n${clean}`;
+    });
+    setError('');
+  };
+
+  const bookQueueItems: BookQueueItem[] = useMemo(() => {
+    const liveMatches = scanBookImagePlaceholders(text);
+    const merged: BookQueueItem[] = [];
+    // Include previously attached items whose asset tag still lives in the editor text
+    for (const attached of Object.values(attachedBookItems)) {
+      if (attached.attachedRef && text.includes(`[IMG: ${attached.attachedRef}]`)) {
+        merged.push(attached);
+      }
+    }
+    for (const m of liveMatches) {
+      if (!merged.some(it => it.id === m.placeholder.id)) {
+        merged.push({
+          id: m.placeholder.id,
+          index: m.placeholder.index,
+          page: m.placeholder.page,
+          description: m.placeholder.description,
+          rawTag: m.placeholder.raw,
+        });
+      }
+    }
+    return merged.sort((a, b) => a.index - b.index);
+  }, [text, attachedBookItems]);
+
+  const unresolvedBookCount = useMemo(
+    () => bookQueueItems.filter(it => !it.attachedRef).length,
+    [bookQueueItems],
+  );
+
+  const handleAssignBookAsset = (item: BookQueueItem, assetRef: string) => {
+    setText(prev => {
+      if (item.attachedRef && prev.includes(`[IMG: ${item.attachedRef}]`)) {
+        return prev.replace(`[IMG: ${item.attachedRef}]`, `[IMG: ${assetRef}]`);
+      }
+      if (prev.includes(item.rawTag)) {
+        return prev.replace(item.rawTag, `[IMG: ${assetRef}]`);
+      }
+      return prev;
+    });
+    setAttachedBookItems(prev => ({
+      ...prev,
+      [item.id]: { ...item, attachedRef: assetRef },
+    }));
+  };
+
+  const handleDetachBookAsset = (item: BookQueueItem) => {
+    if (!item.attachedRef) return;
+    setText(prev => prev.replace(`[IMG: ${item.attachedRef}]`, item.rawTag));
+    setAttachedBookItems(prev => {
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
+  };
+
+  const handleSmartClipboardPasteButton = async () => {
+    try {
+      const res = await readClipboardRich();
+      if (res.kind === 'image') {
+        const rec = await AssetStorageService.storeProcessedImage(res.blob, res.filename);
+        insertSnippet(`[IMG: ${rec.ref}]`);
+        toast.success('📋 Image pasted & optimized!');
+        return;
+      }
+      if (res.kind === 'html') {
+        const cleaned = await AssetStorageService.cleanupBase64InText(res.html, { asImgTag: true });
+        if (cleaned.replacedCount > 0) {
+          insertSnippet(cleaned.text);
+          toast.success(`📋 Pasted & extracted ${cleaned.replacedCount} embedded image(s)!`);
+          return;
+        }
+        const txt = res.text || res.html;
+        if (txt.trim()) {
+          insertSnippet(txt);
+          toast.success('Pasted!');
+          return;
+        }
+      }
+      if (res.kind === 'text' && res.text.trim()) {
+        const cleaned = await AssetStorageService.cleanupBase64InText(res.text, { asImgTag: true });
+        insertSnippet(cleaned.text);
+        toast.success(cleaned.replacedCount > 0 ? `Pasted & stored ${cleaned.replacedCount} image(s)!` : 'Pasted!');
+        return;
+      }
+      toast.error('Clipboard is empty');
+    } catch {
+      toast.error('Clipboard blocked — long-press the box and tap Paste (Ctrl+V on a computer).');
+    }
+  };
+
+  const handleTextareaPaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const dt = e.clipboardData;
+    if (!dt) return;
+
+    const imageFiles = Array.from(dt.files || []).filter(f => f.type.startsWith('image/') || IMAGE_NAME_RE.test(f.name));
+    if (imageFiles.length === 0 && dt.items) {
+      for (const item of Array.from(dt.items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) imageFiles.push(f);
+        }
+      }
+    }
+
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      for (const f of imageFiles) {
+        try {
+          const rec = await AssetStorageService.storeProcessedImage(f, f.name || `screenshot-${Date.now()}.png`);
+          insertSnippet(`[IMG: ${rec.ref}]`);
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : 'Failed to store pasted image');
+        }
+      }
+      toast.success(`🖼️ Stored ${imageFiles.length} pasted image${imageFiles.length === 1 ? '' : 's'}!`);
+      return;
+    }
+
+    const html = dt.getData('text/html');
+    const plain = dt.getData('text/plain');
+    if ((html && /data:image\//i.test(html)) || (plain && /data:image\//i.test(plain))) {
+      e.preventDefault();
+      const targetStr = plain && /data:image\//i.test(plain) ? plain : html;
+      const cleaned = await AssetStorageService.cleanupBase64InText(targetStr, { asImgTag: true });
+      insertSnippet(cleaned.text);
+      if (cleaned.replacedCount > 0) {
+        toast.success(`Extracted ${cleaned.replacedCount} inline Base64 image(s) to offline storage!`);
+      }
+    }
+  };
+
+  const IMAGE_NAME_RE = /\.(png|jpe?g|webp|gif|svg)$/i;
+
+  const startQuizFlow = async () => {
     if (!text.trim() && files.length === 0) { setError('Paste text or upload a file first.'); return; }
     setLoading(true); setError(''); setRetryCount(0);
     try {
@@ -592,6 +798,15 @@ export default function SetupScreen({
         setError(msg || 'Failed to generate quiz.');
       }
     } finally { setLoading(false); }
+  };
+
+  const handleGenerate = () => {
+    if (!text.trim() && files.length === 0) { setError('Paste text or upload a file first.'); return; }
+    if (unresolvedBookCount > 0) {
+      setShowBookWarning(true);
+      return;
+    }
+    void startQuizFlow();
   };
 
   const hasContent = text.trim().length > 0 || files.length > 0;
@@ -695,6 +910,72 @@ export default function SetupScreen({
 
       {/* Format Guide Modal */}
       <FormatGuideModal open={showFormatGuide} onClose={() => setShowFormatGuide(false)} />
+
+      {/* Add External Image URL Popover */}
+      <AddUrlPopover
+        open={showAddUrl}
+        onClose={() => setShowAddUrl(false)}
+        onInsert={(tag) => { insertSnippet(tag); toast.success('🔗 Image URL added'); }}
+      />
+
+      {/* HTML File Extraction vs Visual Diagram Choice */}
+      <HtmlImportModal
+        previews={htmlPreviews}
+        onClose={() => setHtmlPreviews([])}
+        onApplyText={(snippet, msg) => { insertSnippet(snippet); toast.success(msg); }}
+      />
+
+      {/* Missing Relative Local Image Auto-Healer */}
+      <MissingAssetFixModal
+        missingRefs={missingRefs}
+        onClose={() => setMissingRefs([])}
+        onHealRef={(rawRef, localRef) => {
+          setText(prev => prev.split(rawRef).join(localRef));
+          toast.success(`🩹 Healed ${rawRef}`);
+        }}
+      />
+
+      {/* Physical Book Page Batch Cropper */}
+      <BookCropperModal
+        open={showCropper}
+        items={bookQueueItems}
+        initialTargetId={cropTargetId}
+        onClose={() => { setShowCropper(false); setCropTargetId(undefined); }}
+        onAssignAsset={handleAssignBookAsset}
+        onDetachItem={handleDetachBookAsset}
+      />
+
+      {/* Unresolved [IMG_NEEDED] Confirmation before starting quiz */}
+      <Overlay open={showBookWarning} onClose={() => setShowBookWarning(false)} kind="center" layer="dialog" label="Missing Book Visuals">
+        <OverlayHeader
+          title="Missing Book Images"
+          subtitle={`${unresolvedBookCount} question image${unresolvedBookCount === 1 ? '' : 's'} still pending`}
+          icon={<AlertTriangle className="h-4 w-4 text-amber-500" />}
+          onClose={() => setShowBookWarning(false)}
+        />
+        <OverlayBody>
+          <p className="text-xs leading-relaxed text-foreground/75">
+            This quiz still has <strong>{unresolvedBookCount}</strong> unresolved <code>[IMG_NEEDED: ...]</code> placeholder{unresolvedBookCount === 1 ? '' : 's'}.
+            You can crop the missing diagrams from your textbook pages now, or continue with placeholders shown.
+          </p>
+        </OverlayBody>
+        <OverlayFooter>
+          <button
+            type="button"
+            onClick={() => { setShowBookWarning(false); setShowCropper(true); }}
+            className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs font-bold text-amber-700 dark:text-amber-300"
+          >
+            ✂️ Open Book Cropper
+          </button>
+          <button
+            type="button"
+            onClick={() => { setShowBookWarning(false); void startQuizFlow(); }}
+            className="rounded-xl bg-primary px-4 py-2 text-xs font-black text-primary-foreground"
+          >
+            Proceed Anyway
+          </button>
+        </OverlayFooter>
+      </Overlay>
 
       {/* Photo Quiz Modal (OCR) */}
       <PhotoQuizModal
@@ -840,60 +1121,93 @@ export default function SetupScreen({
           {/* Supported types */}
           <div className="flex flex-wrap items-center gap-1 mb-1">
             <span className="text-[9px] text-foreground/25 font-medium">Supported:</span>
-            {['📄 PDF', '🖼️ IMG', '📝 DOCX', '📃 TXT', '📋 MD'].map(t => (
+            {['🖼️ IMG/SVG', '🌐 HTML', '📃 TXT/MD/JSON', '📄 PDF/DOCX'].map(t => (
               <span key={t} className="text-[9px] text-foreground/25 bg-foreground/[0.04] border border-foreground/[0.06] px-1.5 py-0.5 rounded-md font-medium">{t}</span>
             ))}
           </div>
 
-          {/* Toolbar */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={async () => {
-                try {
-                  const t = await readClipboardText();
-                  if (t.trim()) {
-                    setText(t);
-                    toast.success('Pasted!');
-                  } else {
-                    toast.error('Clipboard is empty');
-                  }
-                } catch {
-                  toast.error('Clipboard blocked — long-press the box and tap Paste (Ctrl+V on a computer).');
-                }
-              }}
-              disabled={loading}
-              className="flex items-center gap-2 bg-foreground/5 border border-foreground/10 text-foreground/60 text-xs font-bold py-2.5 px-3 rounded-xl transition-all active:scale-95 active:bg-foreground/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Clipboard className="w-3.5 h-3.5" /> Paste
-            </button>
-            <label className={`flex items-center gap-2 bg-foreground/5 border border-foreground/10 text-foreground/60 text-xs font-bold py-2.5 px-3 rounded-xl transition-all active:scale-95 ${loading ? 'opacity-40 pointer-events-none' : 'cursor-pointer'}`}>
-              <Upload className="w-3.5 h-3.5" /> Upload
+          {/* Unified Visual & File Input Toolbar */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <label className={`flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/70 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 ${loading ? 'opacity-40 pointer-events-none' : 'cursor-pointer'}`}>
+              <Upload className="w-3.5 h-3.5" /> <span>Upload</span>
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,.md,.txt,.doc,.docx"
+                accept={`${ACCEPTED_UPLOAD_EXTENSIONS.join(',')},application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document`}
                 multiple
                 className="hidden"
                 onChange={handleFileAdd}
               />
             </label>
+            <label className={`flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/70 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 ${loading ? 'opacity-40 pointer-events-none' : 'cursor-pointer'}`}>
+              <ImageIcon className="w-3.5 h-3.5" /> <span>Image</span>
+              <input
+                ref={imageRef}
+                type="file"
+                accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*"
+                multiple
+                className="hidden"
+                onChange={handleFileAdd}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowAddUrl(true)}
+              disabled={loading}
+              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/70 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+            >
+              <Link2 className="w-3.5 h-3.5" /> <span>Add URL</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSmartClipboardPasteButton()}
+              disabled={loading}
+              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/70 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 active:bg-foreground/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Clipboard className="w-3.5 h-3.5" /> <span>Paste</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (bookQueueItems.length === 0) {
+                  insertSnippet('[IMG_NEEDED: #1 - Page 1, Figure description]');
+                  toast('Inserted [IMG_NEEDED] tag — tap Crop again once ready to attach a photo page');
+                }
+                setShowCropper(true);
+              }}
+              disabled={loading}
+              className={`flex items-center gap-1.5 border text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer ${
+                unresolvedBookCount > 0
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'border-foreground/10 bg-foreground/5 text-foreground/70'
+              }`}
+            >
+              <Scissors className="w-3.5 h-3.5" /> <span>Crop{unresolvedBookCount > 0 ? ` (${unresolvedBookCount})` : ''}</span>
+            </button>
             {hasSavedDraft && (
               <button
                 onClick={() => { const draft = localStorage.getItem('qmp_input') || ''; setText(draft); toast.success('📝 Draft loaded!'); }}
-                className="flex items-center gap-1.5 text-xs text-primary/60 hover:text-primary bg-primary/5 border border-primary/15 py-2.5 px-3 rounded-xl transition-all active:scale-95 font-bold"
+                className="flex items-center gap-1.5 text-xs text-primary/60 hover:text-primary bg-primary/5 border border-primary/15 py-2 px-2.5 rounded-xl transition-all active:scale-95 font-bold"
               >
                 ↻ Load Draft
               </button>
             )}
             {(text || files.length > 0) && (
               <button
-                onClick={() => { setText(''); setFiles([]); setError(''); localStorage.removeItem('qmp_input'); }}
-                className="ml-auto flex items-center gap-1.5 text-xs text-foreground/25 active:text-red-400 transition-colors font-medium py-3 px-2"
+                onClick={() => { setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                className="ml-auto flex items-center gap-1.5 text-xs text-foreground/25 active:text-red-400 transition-colors font-medium py-2 px-2"
               >
                 <X className="w-3.5 h-3.5" /> Clear
               </button>
             )}
           </div>
+
+          {/* Physical Textbook Batch Image Queue */}
+          <BookImageQueueBar
+            items={bookQueueItems}
+            onOpenCropper={(targetId) => { setCropTargetId(targetId); setShowCropper(true); }}
+            onDetachItem={handleDetachBookAsset}
+          />
 
           {/* Smart paste detection — live question count */}
           {detection && (() => {
@@ -949,17 +1263,30 @@ export default function SetupScreen({
             );
           })()}
 
-          {/* Textarea */}
-          <textarea
-            ref={textareaRef}
-            value={text}
-            onChange={e => { setText(e.target.value); setError(''); }}
-            disabled={loading}
-            rows={5}
-            placeholder={`Paste your MCQs here — works offline too!\n\n${MCQ_SAMPLE}\n\nOr paste study notes — AI will generate questions.`}
-            className="w-full p-3 sm:p-4 rounded-2xl bg-foreground/[0.04] border border-foreground/[0.08] text-foreground placeholder-foreground/25 focus:outline-none focus:border-primary/40 transition-colors resize-y thin-scrollbar leading-relaxed min-h-[120px]"
-            style={{ fontSize: '16px' }}
-          />
+          {/* Textarea with drag-and-drop + smart screenshot/Base64 paste */}
+          <div
+            onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              const dropped = Array.from(e.dataTransfer?.files || []);
+              if (dropped.length > 0) void handleIncomingFiles(dropped);
+            }}
+            className={`rounded-2xl transition-all ${dragActive ? 'ring-2 ring-primary/60 bg-primary/[0.04]' : ''}`}
+          >
+            <textarea
+              ref={textareaRef}
+              value={text}
+              onChange={e => { setText(e.target.value); setError(''); }}
+              onPaste={(e) => void handleTextareaPaste(e)}
+              disabled={loading}
+              rows={5}
+              placeholder={`Paste your MCQs here — works offline too!\n\n${MCQ_SAMPLE}\n\nOr paste study notes — AI will generate questions.`}
+              className="w-full p-3 sm:p-4 rounded-2xl bg-foreground/[0.04] border border-foreground/[0.08] text-foreground placeholder-foreground/25 focus:outline-none focus:border-primary/40 transition-colors resize-y thin-scrollbar leading-relaxed min-h-[120px]"
+              style={{ fontSize: '16px' }}
+            />
+          </div>
 
           {/* File attachments */}
           {files.length > 0 && (

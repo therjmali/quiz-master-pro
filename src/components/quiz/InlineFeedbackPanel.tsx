@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { QuizQuestion } from '../../types/quiz';
 import AiRationaleText from '../AiRationaleText';
+import VisualOptionContent from '../visuals/VisualOptionContent';
 
 type TrainingRationaleMode = 'off' | 'book' | 'ai' | 'both';
 const RATIONALE_MODE_KEY = 'qmp_training_rationale';
@@ -248,18 +249,28 @@ export default function InlineFeedbackPanel({
                 <CheckCircle2 className="w-3 h-3 text-sky-400 flex-shrink-0" />
                 <p className="text-[9px] font-black text-sky-400/70 uppercase tracking-widest">Correct Answer</p>
               </div>
-              <p className="text-sm font-bold text-sky-200 leading-relaxed">{q.correctAnswer}</p>
+              {(() => {
+                const caIdx = q.options.indexOf(q.correctAnswer);
+                return (
+                  <VisualOptionContent
+                    text={q.correctAnswer}
+                    blocks={caIdx >= 0 ? q.optionBlocks?.[caIdx] : undefined}
+                    compact
+                    textClassName="text-sm font-bold text-sky-200 leading-relaxed"
+                  />
+                );
+              })()}
             </div>
           )}
 
           {/* Book Rationale */}
-          {showBook && (
+          {(showBook || Boolean(q.rationaleBlocks?.length && rationaleMode !== 'off' && rationaleMode !== 'ai')) && (
             <div className="mt-3 bg-amber-500/8 border border-amber-500/18 rounded-xl px-4 py-3">
               <div className="flex items-center gap-1.5 mb-1.5">
                 <BookOpen className="w-3 h-3 text-amber-400 flex-shrink-0" />
                 <p className="text-[9px] font-black text-amber-400/70 uppercase tracking-widest">Rationale</p>
               </div>
-              <AiRationaleText text={bookRationale} className="text-[13px] text-amber-200/80" />
+              <AiRationaleText text={bookRationale} blocks={q.rationaleBlocks} className="text-[13px] text-amber-200/80" />
             </div>
           )}
 

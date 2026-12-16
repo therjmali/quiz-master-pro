@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Eye, EyeOff, ChevronDown, Check, AlertTriangle, FileText, Sparkles } from 'lucide-react';
 import type { QuizQuestion } from '../../types/quiz';
+import VisualContent from '../visuals/VisualContent';
+import VisualOptionContent from '../visuals/VisualOptionContent';
+import QuestionImage from '../QuestionImage';
 
 interface Props {
   questions: QuizQuestion[];
@@ -76,13 +79,20 @@ export default function QuizPreview({ questions, issues, duplicates, words, text
             {shown.map((q, i) => (
               <li key={i} className="cq-prev-q">
                 <p className="cq-prev-qtext"><span className="cq-prev-num">{i + 1}</span>{q.question}</p>
+                {q.imageUrl && <QuestionImage url={q.imageUrl} maxHeight="130px" className="mt-2 !mb-1" />}
+                {q.passageBlocks?.some(b => b.type !== 'text') && (
+                  <VisualContent blocks={q.passageBlocks} visualsOnly compact maxImageHeight={130} className="mt-2" />
+                )}
+                {q.promptBlocks?.some(b => b.type !== 'text') && (
+                  <VisualContent blocks={q.promptBlocks} visualsOnly compact maxImageHeight={130} className="mt-2" />
+                )}
                 <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
                   {q.options.map((o, oi) => {
                     const ok = showAnswers && (o === q.correctAnswer || !!q.correctAnswers?.includes(o));
                     return (
                       <li key={oi} className={`cq-prev-opt ${ok ? 'is-correct' : ''}`}>
                         <span className="cq-prev-letter">{LETTERS[oi]}</span>
-                        <span className="min-w-0 break-words">{o}</span>
+                        <VisualOptionContent text={o} blocks={q.optionBlocks?.[oi]} compact textClassName="min-w-0 break-words" />
                         {ok && <Check className="ml-auto w-3.5 h-3.5 flex-shrink-0" strokeWidth={3} aria-label="Correct answer" />}
                       </li>
                     );

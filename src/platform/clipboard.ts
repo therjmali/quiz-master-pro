@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { Clipboard } from '@capacitor/clipboard';
+import { dataUrlToBlob } from '../visuals/imageProcessor';
 
 interface NativeClipboardBridge {
   readClipboard?: () => string;
@@ -105,4 +106,72 @@ export async function writeClipboardText(text: string): Promise<void> {
   }
 
   throw new Error('Clipboard write unavailable');
+}
+
+export type RichClipboardResult =
+  | { kind: 'image'; blob: Blob; filename: string }
+  | { kind: 'html'; html: string; text: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'empty' };
+
+/**
+ * Rich clipboard reader supporting screenshots/images across Capacitor native + Web Clipboard API,
+ * plus HTML snippets and plain text fallback.
+ */
+export async function readClipboardRich(): Promise<RichClipboardResult> {
+  const native = Capacitor.isNativePlatform();
+
+  // 1) Capacitor Clipboard (can return base64 data: URLs when image was copied)
+  if (native || Capacitor.isPluginAvailable('Clipboard')) {
+    try {
+      const res = await Clipboard.read();
+      const val = typeof res?.value === 'string' ? res.value : '';
+      const type = String(res?.type || '');
+      if (val && (type.startsWith('image') || val.startsWith('data:image/'))) {
+        const parsed = dataUrlToBlob(val.startsWith('data:') ? val : `data:${type || 'image/png'};base64,${val}`);
+        if (parsed) {
+          return { kind: 'image', blob: parsed.blob, filename: 'clipboard-image.png' };
+        }
+      }
+      if (val) return { kind: 'text', text: val };
+    } catch {
+      // fall through to Web Clipboard API / native bridge
+    }
+  }
+
+  // 2) Web Clipboard API read() supporting image blobs & HTML snippets
+  if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function') {
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imgType = item.types.find(t => t.startsWith('image/'));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          const ext = imgType.split('/')[1]?.split(';')[0] || 'png';
+          return { kind: 'image', blob, filename: `clipboard.${ext}` };
+        }
+      }
+      let html = '';
+      let text = '';
+      for (const item of items) {
+        if (!html && item.types.includes('text/html')) {
+          html = await (await item.getType('text/html')).text();
+        }
+        if (!text && item.types.includes('text/plain')) {
+          text = await (await item.getType('text/plain')).text();
+        }
+      }
+      if (html && /<(?:img|svg|div|table|p)\b/i.test(html)) {
+        return { kind: 'html', html, text };
+      }
+      if (text) return { kind: 'text', text };
+    } catch {
+      // fallback to plain readClipboardText below
+    }
+  }
+
+  // 3) Plain text fallback (Android bridge / readText)
+  const plain = await readClipboardText();
+  if (plain) return { kind: 'text', text: plain };
+  return { kind: 'empty' };
 }

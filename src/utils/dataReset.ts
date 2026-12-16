@@ -18,6 +18,7 @@ import { ALL_APP_KEYS } from './backupUtils';
 import { idbClearAll, idbDelete, idbDeleteByPrefix, idbSet } from './indexedDB';
 import { clearHistoryStore } from './historyStore';
 import { resetFileTreeCaches } from './fileTree';
+import { AssetStorageService } from '../storage/AssetStorageService';
 
 const OWNED_PREFIXES = ['qmp_', 'idb_', 'rjquiz:'];
 
@@ -42,8 +43,9 @@ export async function wipeAllLocalStores(opts: { keepPreferences?: boolean } = {
   try { await clearHistoryStore(); } catch {}
   try { resetFileTreeCaches(); } catch {}
 
-  // 2) IndexedDB (history, history cache, sync marker, details, tree, trash, bookmarks, mistakes…)
+  // 2) IndexedDB (history, history cache, sync marker, details, tree, trash, bookmarks, mistakes, visual assets…)
   await idbClearAll();
+  try { await AssetStorageService.clearAllLocalAssets(); } catch {}
 
   // 3) localStorage — everything the app owns
   try {

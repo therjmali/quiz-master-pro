@@ -6,6 +6,7 @@ import type { QuizQuestion, QuizSettings } from '../types/quiz';
 import { canShuffleOptions, normalizeQuestion } from '../question/answers';
 import { totalTimerSeconds } from './examModes';
 import type { SessionBlob } from './drafts';
+import { AssetStorageService } from '../storage/AssetStorageService';
 
 export interface PreparedQuiz {
   /** questions in play order, each with `originalIndex` and `shuffledOpts` */
@@ -26,6 +27,8 @@ export function prepareQuiz(questions: readonly QuizQuestion[], s: QuizSettings)
     return { ...q, originalIndex: originalIdx, shuffledOpts: shuffle ? [...q.options].sort(() => Math.random() - 0.5) : [...q.options] };
   });
   const ordered = s.shuffleQuestions ? [...processed].sort(() => Math.random() - 0.5) : processed;
+  const assetIds = ordered.flatMap(q => q.assets ?? []);
+  if (assetIds.length > 0) void AssetStorageService.prefetchAssets(assetIds).catch(() => undefined);
   return { ordered, secondsPerQuestion, totalSeconds };
 }
 

@@ -16,6 +16,9 @@ import { storeQuizDetail } from '../hooks/useHistorySync';
 import { getQuizDetail } from 'zitejs/api';
 import { useAuth } from 'zitejs/auth';
 import { readClipboardText, writeClipboardText } from '../platform/clipboard';
+import { AssetStorageService } from '../storage/AssetStorageService';
+import { parseJsonQuizImport } from '../visuals/importers';
+import VisualContent from './visuals/VisualContent';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -243,8 +246,12 @@ function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLogged
 
         const withData = fullQuizzes.filter(r => r.quizData?.length > 0);
         const withoutData = fullQuizzes.filter(r => !r.quizData?.length);
+        const assetIds = [...new Set(withData.flatMap(r => r.quizData.flatMap(q => q.assets ?? [])))];
+        const visualAssets = assetIds.length > 0
+          ? await AssetStorageService.exportAssetsForBackup(assetIds).catch(() => [])
+          : [];
 
-        const exportData = {
+        const exportData: Record<string, unknown> = {
           _meta: {
             version: 5,
             type: 'quiz-master-pro-full-backup',
@@ -257,6 +264,7 @@ function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLogged
               recordsWithEmptyData: withoutData.length,
             },
           },
+          ...(visualAssets.length > 0 ? { visualAssets } : {}),
           quizHistory: {
             totalQuizzes: fullQuizzes.length,
             records: fullQuizzes.map(r => {
@@ -340,7 +348,11 @@ function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLogged
           createdAt: r.timestamp,
           updatedAt: Date.now(),
         }));
-      const pkg = { version: 2, type: 'quiz-package', files };
+      const pkgAssetIds = [...new Set(files.flatMap(f => f.questions.flatMap(q => q.assets ?? [])))];
+      const visualAssets = pkgAssetIds.length > 0
+        ? await AssetStorageService.exportAssetsForBackup(pkgAssetIds).catch(() => [])
+        : [];
+      const pkg = { version: 2, type: 'quiz-package', files, ...(visualAssets.length > 0 ? { visualAssets } : {}) };
       const json = JSON.stringify(pkg, null, 2);
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -523,6 +535,9 @@ function ImportPanel({ onStartQuiz, onClose, onImportToHistory, isLoggedIn }: {
         const pkgText = await file.text();
         try {
           const pkgData = JSON.parse(pkgText);
+          if (Array.isArray(pkgData?.visualAssets) && pkgData.visualAssets.length > 0) {
+            await AssetStorageService.importAssetsFromBackup(pkgData.visualAssets).catch(() => 0);
+          }
           if (pkgData?.type === 'quiz-package') {
             const items = pkgData.files || pkgData.collections || [];
             if (Array.isArray(items) && items.length > 0) {
@@ -537,7 +552,16 @@ function ImportPanel({ onStartQuiz, onClose, onImportToHistory, isLoggedIn }: {
             }
           }
         } catch { /* not valid JSON quiz package, continue */ }
-        // Try JSON
+        // Try Zod-validated visual/classic JSON schema too
+        const jsonRes = await parseJsonQuizImport(pkgText);
+        if (jsonRes.ok && jsonRes.questions.length > 0) {
+          setImportedQuestions(jsonRes.questions);
+          setImportName(file.name.replace(/\.[^.]+$/, ''));
+          toast.success(`📄 Loaded ${jsonRes.questions.length} questions from JSON${jsonRes.importedAssetCount ? ` (+${jsonRes.importedAssetCount} visual assets)` : ''}!`);
+          setLoading(false);
+          return;
+        }
+        // Try JSON backup structures
         const text = await file.text();
         try {
           const data = JSON.parse(text);
@@ -791,8 +815,11 @@ function ImportPanel({ onStartQuiz, onClose, onImportToHistory, isLoggedIn }: {
             {previewOpen && (
               <div className="max-h-48 overflow-y-auto thin-scrollbar space-y-2 pr-1">
                 {importedQuestions.slice(0, 20).map((q, i) => (
-                  <div key={i} className="bg-foreground/4 rounded-lg p-3 border border-border">
-                    <p className="text-xs font-bold text-foreground mb-1">Q{i + 1}. {q.question.substring(0, 120)}{q.question.length > 120 ? '…' : ''}</p>
+                  <div key={i} className="bg-foreground/4 rounded-lg p-3 border border-border space-y-1.5">
+                    <p className="text-xs font-bold text-foreground">Q{i + 1}. {q.question.substring(0, 120)}{q.question.length > 120 ? '…' : ''}</p>
+                    {q.promptBlocks?.some(b => b.type !== 'text') && (
+                      <VisualContent blocks={q.promptBlocks} visualsOnly compact maxImageHeight={100} />
+                    )}
                     <div className="flex flex-wrap gap-1.5 mt-1.5">
                       {q.options.map((o, j) => (
                         <span key={j} className={`text-[10px] px-2 py-0.5 rounded ${o === q.correctAnswer ? 'bg-emerald-500/20 text-emerald-500 font-bold border border-emerald-500/30' : 'bg-foreground/8 text-foreground/50'}`}>

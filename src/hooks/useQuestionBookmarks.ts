@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { loadFileTree, addBookmarkToTree, removeBookmarkNode, isQuestionBookmarked, getAllBookmarks, type FileNode, type BookmarkData } from '../utils/fileTree';
 import type { QuizQuestion } from '../types/quiz';
+import { pickQuestionVisualFields } from '../question/visualParse';
 
 /**
  * Bookmarks live in the file tree (Bookmarks / Subject / Quiz). One hook for every list that shows a 🔖 button,
@@ -31,6 +32,7 @@ export function useQuestionBookmarks() {
         rationale: q.rationale,
         difficulty: q.difficulty,
         questionType: q.questionType,
+        ...pickQuestionVisualFields(q),
         quizTitle: ctx.quizTitle || 'Untitled Quiz',
         subject: ctx.subject || 'General',
         bookmarkedAt: Date.now(),

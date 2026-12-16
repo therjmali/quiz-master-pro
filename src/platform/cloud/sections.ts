@@ -16,6 +16,7 @@
  */
 import { STORE, idbGet, idbPut, idbDelete } from '../idb';
 import { stableStringify } from './merge3';
+import { AssetStorageService } from '../../storage/AssetStorageService';
 import { getHistory, setHistory } from '../../utils/historyStore';
 import { initBookmarkStore, saveBookmarkStore } from '../../utils/bookmarkStore';
 import { initMistakeStore, saveMistakeStore } from '../../utils/globalMistakes';
@@ -101,6 +102,8 @@ const HISTORY_KEY_RE = /^hist:(\d{4}-\d{2}|undated)$/;
 export const DETAIL_PREFIX = 'qd:';
 const DETAIL_KEY_RE = /^qd:(\d{4}-\d{2}|undated)$/;
 const DETAIL_IDB_PREFIX = 'qmp_detail_';
+/** Lightweight cloud path registry for visual assets synced to private Supabase `mcq-assets`. */
+export const ASSET_INDEX_KEY = 'mcq_assets_index';
 
 /** localStorage keys whose writes mean "the synced data may have changed" (includes the IDB mirrors). */
 export const LS_WATCH_KEYS: ReadonlySet<string> = new Set([
@@ -119,12 +122,14 @@ export const DEVICE_ONLY_ITEMS = [
 ];
 
 export function isSyncKey(key: string): boolean {
-  return key in LS_MAP || key in STORE_MAP || HISTORY_KEY_RE.test(key) || DETAIL_KEY_RE.test(key);
+  return key in LS_MAP || key in STORE_MAP || HISTORY_KEY_RE.test(key) || DETAIL_KEY_RE.test(key) || key === ASSET_INDEX_KEY;
 }
 
 export function describeSection(key: string): SectionInfo {
   if (LS_MAP[key]) return LS_MAP[key];
   if (STORE_MAP[key]) return STORE_MAP[key];
+  if (key === ASSET_INDEX_KEY) return { key, label: 'Visual MCQ asset index', group: 'library' };
+  if (key === 'mcq_assets_backup') return { key, label: 'Visual MCQ images & diagrams', group: 'library' };
   const dm = DETAIL_KEY_RE.exec(key);
   if (dm) {
     if (dm[1] === 'undated') return { key, label: 'Quiz questions - undated', group: 'quiz' };
@@ -394,6 +399,12 @@ export async function readAllLocalSections(): Promise<Record<string, unknown>> {
       Object.assign(out, buildDetailShards(history, r => found.get(DETAIL_IDB_PREFIX + String(r.timestamp)) ?? (r.id ? found.get(DETAIL_IDB_PREFIX + String(r.id)) : undefined)));
     }
   } catch { /* ignore */ }
+  try {
+    const assetIndex = await AssetStorageService.getSyncIndex();
+    if (assetIndex && Object.keys(assetIndex.items).length > 0) {
+      out[ASSET_INDEX_KEY] = assetIndex;
+    }
+  } catch { /* ignore */ }
   return out;
 }
 
@@ -482,6 +493,9 @@ export async function applySectionsToDevice(
       }
       if (wrote) changed.push(key);
     } catch { /* storage full or blocked: the next sync tries again */ }
+  }
+  if (!skip.has(ASSET_INDEX_KEY) && target[ASSET_INDEX_KEY] !== undefined) {
+    try { AssetStorageService.applySyncIndex(target[ASSET_INDEX_KEY]); } catch { /* ignore */ }
   }
   return changed;
 }

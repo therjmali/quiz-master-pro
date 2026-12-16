@@ -3,6 +3,9 @@ import AiRationaleText from '../AiRationaleText';
 import { ChevronDown, ChevronUp, Trash2, Loader2 } from 'lucide-react';
 import { FileNode, BookmarkData, loadFileTree, findNode, saveFileTree } from '../../utils/fileTree';
 import { explainQuestion } from 'zitejs/api';
+import QuestionImage from '../QuestionImage';
+import VisualContent from '../visuals/VisualContent';
+import VisualOptionContent from '../visuals/VisualOptionContent';
 
 function getStatus(bm: BookmarkData) {
   if (bm.userAnswer === null) return { label: '⏭ Skipped', cls: 'text-amber-400 bg-amber-500/10 border-amber-500/20' };
@@ -86,8 +89,14 @@ export default function BookmarkQuestionCard({ node, showRationale, showAiRation
       {/* Expanded content */}
       {expanded && (
         <div className="px-3 pb-3 space-y-2 border-t border-border/50 pt-2">
+          {bm.imageUrl && <QuestionImage url={bm.imageUrl} maxHeight="160px" className="!mb-1" />}
+          {bm.passageBlocks?.some(b => b.type !== 'text') && (
+            <VisualContent blocks={bm.passageBlocks} visualsOnly compact maxImageHeight={140} />
+          )}
           {/* Full question */}
-          <p className="text-sm font-semibold text-foreground/90 leading-relaxed">{bm.question}</p>
+          {bm.promptBlocks?.some(b => b.type !== 'text')
+            ? <VisualContent blocks={bm.promptBlocks} compact maxImageHeight={160} textClassName="text-sm font-semibold text-foreground/90 leading-relaxed" />
+            : <p className="text-sm font-semibold text-foreground/90 leading-relaxed">{bm.question}</p>}
 
           {/* Options */}
           <div className="space-y-1">
@@ -96,25 +105,25 @@ export default function BookmarkQuestionCard({ node, showRationale, showAiRation
               const isUA = opt === bm.userAnswer;
               const isWrong = isUA && !isCA;
               return (
-                <div key={i} className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs ${
+                <div key={i} className={`flex items-start gap-2 px-2.5 py-2 rounded-lg border text-xs ${
                   isCA ? 'bg-emerald-500/10 border-emerald-500/25 text-foreground' :
                   isWrong ? 'bg-red-500/10 border-red-500/25 text-foreground' :
                   'bg-foreground/[0.03] border-border text-foreground/70'
                 }`}>
                   <span className="text-foreground/30 font-bold text-[10px]">({String.fromCharCode(97 + i)})</span>
-                  <span className="flex-1">{opt}</span>
-                  {isCA && <span className="text-emerald-400 text-[9px] font-bold">✓ Correct</span>}
-                  {isWrong && <span className="text-red-400 text-[9px] font-bold">✗ Yours</span>}
+                  <VisualOptionContent text={opt} blocks={bm.optionBlocks?.[i]} compact textClassName="flex-1 min-w-0 break-words" />
+                  {isCA && <span className="text-emerald-400 text-[9px] font-bold shrink-0">✓ Correct</span>}
+                  {isWrong && <span className="text-red-400 text-[9px] font-bold shrink-0">✗ Yours</span>}
                 </div>
               );
             })}
           </div>
 
           {/* Book rationale */}
-          {showRationale && bm.rationale && (
+          {showRationale && (bm.rationale || bm.rationaleBlocks?.length) && (
             <div className="bg-amber-500/10 border-l-4 border-amber-500/50 p-2.5 rounded-r-lg">
               <p className="text-[9px] font-black text-amber-400 uppercase tracking-widest mb-1">📖 Book Rationale</p>
-              <AiRationaleText text={bm.rationale} className="text-xs text-foreground/70" />
+              <AiRationaleText text={bm.rationale} blocks={bm.rationaleBlocks} className="text-xs text-foreground/70" />
             </div>
           )}
 

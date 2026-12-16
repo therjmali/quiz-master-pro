@@ -6,6 +6,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import FlashcardStats from './FlashcardStats';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
 import { getMergedBadge } from '../../utils/difficultyBadge';
+import QuestionImage from '../QuestionImage';
+import VisualContent from '../visuals/VisualContent';
+import VisualOptionContent from '../visuals/VisualOptionContent';
 
 /* ── Types ── */
 type SourceFilter = 'incorrect' | 'skipped' | 'correct' | 'all' | 'random20';
@@ -189,9 +192,12 @@ function FlashCard({ card, isFlipped, onFlip, progress, srInfo, cardNumber, tota
           </div>
 
           {/* Question */}
-          <div className="flex-1 flex flex-col items-center justify-center text-center">
+          <div className="flex-1 flex flex-col items-center justify-center text-center overflow-y-auto">
             <span className="text-[9px] font-black text-foreground/25 uppercase tracking-widest mb-3">QUESTION</span>
-            <p className="text-base sm:text-lg font-bold text-foreground leading-relaxed max-w-lg">{card.question}</p>
+            {card.imageUrl && <QuestionImage url={card.imageUrl} maxHeight="135px" className="!mb-2" />}
+            {card.promptBlocks?.some(b => b.type !== 'text')
+              ? <VisualContent blocks={card.promptBlocks} compact maxImageHeight={135} textClassName="text-base sm:text-lg font-bold text-foreground leading-relaxed max-w-lg" />
+              : <p className="text-base sm:text-lg font-bold text-foreground leading-relaxed max-w-lg">{card.question}</p>}
             <div className="mt-5 flex flex-wrap justify-center gap-1.5">
               {(card.shuffledOpts || card.options).map((opt, i) => (
                 <span key={i} className="text-[10px] text-foreground/40 bg-foreground/5 border border-border px-2.5 py-1.5 rounded-lg">
@@ -215,13 +221,25 @@ function FlashCard({ card, isFlipped, onFlip, progress, srInfo, cardNumber, tota
           className="absolute inset-0 rounded-2xl bg-card border-2 border-emerald-500/25 p-5 sm:p-7 flex flex-col"
           style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
         >
-          <div className="flex-1 flex flex-col items-center justify-center text-center">
+          <div className="flex-1 flex flex-col items-center justify-center text-center overflow-y-auto">
             <span className="text-[9px] font-black text-emerald-400/60 uppercase tracking-widest mb-3">✓ ANSWER</span>
-            <p className="text-lg sm:text-xl font-black text-emerald-400 leading-relaxed mb-4">{card.correctAnswer}</p>
-            {card.rationale && (
+            {(() => {
+              const caIdx = card.options.indexOf(card.correctAnswer);
+              return (
+                <div className="mb-4">
+                  <VisualOptionContent
+                    text={card.correctAnswer}
+                    blocks={caIdx >= 0 ? card.optionBlocks?.[caIdx] : undefined}
+                    compact
+                    textClassName="text-lg sm:text-xl font-black text-emerald-400 leading-relaxed"
+                  />
+                </div>
+              );
+            })()}
+            {(card.rationale || card.rationaleBlocks?.length) && (
               <div className="bg-amber-500/8 border border-amber-500/15 rounded-xl px-4 py-3 max-w-lg w-full text-left">
                 <p className="text-[9px] font-black text-amber-400/60 uppercase tracking-widest mb-1.5">📖 Rationale</p>
-                <AiRationaleText text={card.rationale} className="text-sm text-foreground/50" />
+                <AiRationaleText text={card.rationale} blocks={card.rationaleBlocks} className="text-sm text-foreground/50" />
               </div>
             )}
             {card.wrongCount > 1 && (

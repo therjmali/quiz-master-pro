@@ -20,6 +20,7 @@ import { getHistorySync, setHistory } from '../utils/historyStore';
 import {
   parseBackupFile, formatBytes, safeNum, ALL_APP_KEYS, BackupPreview,
 } from '../utils/backupUtils';
+import { AssetStorageService } from '../storage/AssetStorageService';
 
 type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -245,6 +246,7 @@ export default function CloudDataManager({ open, onClose, onSync, isLoggedIn }: 
     settings: Record<string, string | null>;
     preview: BackupPreview;
     fileName: string;
+    visualAssets?: any[];
   } | null>(null);
   const [importProcessing, setImportProcessing] = useState(false);
   const [importProgress, setImportProgress] = useState(0);
@@ -347,6 +349,7 @@ export default function CloudDataManager({ open, onClose, onSync, isLoggedIn }: 
         settings: result.settings,
         preview: result.preview,
         fileName: file.name,
+        visualAssets: result.visualAssets,
       });
     };
     reader.readAsText(file);
@@ -389,6 +392,9 @@ export default function CloudDataManager({ open, onClose, onSync, isLoggedIn }: 
         if (val != null) localStorage.setItem(key, val);
       }
       await mirrorRestoredSettingsToIdb(settings as Record<string, string | undefined>);
+      if (pendingImport.visualAssets && pendingImport.visualAssets.length > 0) {
+        await AssetStorageService.importAssetsFromBackup(pendingImport.visualAssets).catch(() => 0);
+      }
       setImportProgress(50);
       setImportProgress(95);
 

@@ -3,10 +3,12 @@ import { useState, useEffect, useRef, memo } from 'react';
 import React from 'react';
 import { Loader2, Sparkles, BookOpen, BrainCircuit, Bookmark, Shield } from 'lucide-react';
 import { hapticTap } from '../../utils/haptics';
-import { QuizQuestion, QuizResult } from '../../types/quiz';
+import { QuizQuestion, QuizResult, type VisualContentBlock } from '../../types/quiz';
 import { getMergedBadge } from '../../utils/difficultyBadge';
 import AiRationaleText from '../AiRationaleText';
 import QuestionImage from '../QuestionImage';
+import VisualOptionContent from '../visuals/VisualOptionContent';
+import { AssetStorageService } from '../../storage/AssetStorageService';
 import DisputeModal from './DisputeModal';
 import { getDispute } from '../../utils/disputes';
 import { optionVisuals, reviewStatus, type OptionVisual } from '../../utils/reviewOptions';
@@ -35,11 +37,13 @@ interface ReviewOptionItemProps {
   opt: string;
   index: number;
   visual: OptionVisual;
+  blocks?: readonly VisualContentBlock[];
 }
 
 /** Colour + icon only. No sentence ever explains the state. */
-function ReviewOptionItem({ opt, index, visual }: ReviewOptionItemProps) {
+function ReviewOptionItem({ opt, index, visual, blocks }: ReviewOptionItemProps) {
   const letter = String.fromCharCode(65 + index);
+  const hasVisuals = Boolean(blocks?.some(b => b.type !== 'text'));
 
   let containerClass = 'bg-background/60 border-border text-foreground/90 font-medium';
   let letterClass = 'text-foreground/75 font-bold';
@@ -56,11 +60,11 @@ function ReviewOptionItem({ opt, index, visual }: ReviewOptionItemProps) {
   }
 
   return (
-    <div className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors ${containerClass}`} data-option-state={visual}>
-      <span className="text-[0.95rem] md:text-base leading-snug flex-1 min-w-0 break-words">
-        <span className={`mr-1.5 text-[0.8rem] ${letterClass}`}>({letter})</span>
-        {opt}
-      </span>
+    <div className={`flex ${hasVisuals ? 'items-start' : 'items-center'} justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors ${containerClass}`} data-option-state={visual}>
+      <div className="flex min-w-0 flex-1 items-start gap-1.5 text-[0.95rem] md:text-base leading-snug">
+        <span className={`shrink-0 text-[0.8rem] ${letterClass}`}>({letter})</span>
+        <VisualOptionContent text={opt} blocks={blocks} compact textClassName="min-w-0 break-words" />
+      </div>
       {icon}
     </div>
   );
@@ -97,6 +101,10 @@ function ReviewCardInner({
     const cached = rationaleCache[q.question];
     if (cached && cached !== aiRationale) setAiRationale(cached);
   }, [rationaleCache, q.question]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (q.assets?.length) void AssetStorageService.prefetchAssets(q.assets).catch(() => undefined);
+  }, [q.assets]);
 
   const status    = reviewStatus(q, userAnswer);
   const isSkipped = status === 'skipped';
@@ -141,7 +149,8 @@ function ReviewCardInner({
     : isSkipped
     ? 'bg-yellow-50 border-yellow-200 dark:bg-yellow-950/30 dark:border-yellow-500/25'
     : 'bg-red-50 border-red-200 dark:bg-red-950/30 dark:border-red-500/25';
-  const shortOpts = opts.every(o => String(o).length <= 14);
+  const hasVisualOpts = Boolean(q.optionBlocks?.some(obs => obs.some(b => b.type !== 'text')));
+  const shortOpts = !hasVisualOpts && opts.every(o => String(o).length <= 14);
   const disputeDot = existingDispute ? (existingDispute.verdict === 'confirmed' ? 'bg-emerald-500' : existingDispute.verdict === 'disputed' ? 'bg-amber-500' : 'bg-red-500') : '';
 
   const act = 'relative flex h-10 min-w-0 items-center justify-center gap-1 rounded-xl border px-1 text-[11px] font-bold transition-all duration-200 ease-in-out active:scale-95 whitespace-nowrap cursor-pointer';
@@ -182,11 +191,13 @@ function ReviewCardInner({
           </h3>
         )}
 
-      {/* Options: 2x2 when short, stacked when long */}
-      <div className={`mb-4 ${shortOpts && opts.length === 4 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}`}>
-        {opts.map((opt, i) => (
-          <ReviewOptionItem key={i} opt={opt} index={i} visual={visuals[i]} />
-        ))}
+      {/* Options: 2x2 for visual grids (tablet/desktop) or short choices, stacked otherwise */}
+      <div className={`mb-4 ${hasVisualOpts ? 'grid grid-cols-1 md:grid-cols-2 gap-2.5' : shortOpts && opts.length === 4 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}`}>
+        {opts.map((opt, i) => {
+          const origIdx = q.options.indexOf(opt);
+          const blocks = origIdx >= 0 ? q.optionBlocks?.[origIdx] : undefined;
+          return <ReviewOptionItem key={i} opt={opt} index={i} visual={visuals[i]} blocks={blocks} />;
+        })}
       </div>
 
       {/* No separate answer line: the answer is the bold green option above (✅), your own wrong pick the bold red one (❌). */}
@@ -200,8 +211,8 @@ function ReviewCardInner({
               <div className="flex items-start gap-2">
                 <span className="pt-1 text-lg leading-none" role="img" aria-label="Book rationale">📖</span>
                 <div className="min-w-0 flex-1">
-                  {bookRationale
-                    ? <AiRationaleText text={bookRationale} className="qmp-rationale" />
+                  {bookRationale || q.rationaleBlocks?.length
+                    ? <AiRationaleText text={bookRationale} blocks={q.rationaleBlocks} className="qmp-rationale" />
                     : <p className="text-xs font-medium text-foreground/60">No explanation came with this question.</p>}
                 </div>
               </div>

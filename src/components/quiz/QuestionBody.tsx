@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { QuizQuestion } from '../../types/quiz';
 import { KIND_META, blankSegments, kindOf, negationSegments, prioritySegments, type Segment } from '../../question';
+import VisualContent from '../visuals/VisualContent';
 
 /**
  * The question as the student sees it: the kind badge, the shared case scenario, and the question laid out
@@ -67,14 +68,31 @@ export default function QuestionBody({ q, size = 'quiz' }: { q: QuizQuestion; si
         </div>
       )}
 
-      {(q.passage || q.caseTitle) && (
-        <div data-testid="case-passage" className="rounded-2xl border border-[#0ea5a4]/30 bg-gradient-to-br from-[#0ea5a4]/[0.10] to-transparent px-3.5 py-3">
+      {(q.passage || q.caseTitle || q.passageBlocks?.length) && (
+        <div data-testid="case-passage" className="rounded-2xl border border-[#0ea5a4]/30 bg-gradient-to-br from-[#0ea5a4]/[0.10] to-transparent px-3.5 py-3 space-y-2">
           <p className={`mb-1 font-black uppercase tracking-[0.12em] text-[#0f766e] dark:text-[#2dd4bf] ${t.label}`}>{q.kind === 'emq' ? '🧬' : '🏥'} {q.caseTitle || 'Case'}</p>
-          {q.passage && <p className={`${t.item} whitespace-pre-line`}>{q.passage}</p>}
+          {q.passageBlocks?.some(b => b.type !== 'text') ? (
+            <VisualContent blocks={q.passageBlocks} textClassName={`${t.item} whitespace-pre-line`} compact={size === 'review'} />
+          ) : (
+            q.passage && <p className={`${t.item} whitespace-pre-line`}>{q.passage}</p>
+          )}
         </div>
       )}
 
-      <Lines lines={lead} kind={kind} className={t.lead} />
+      {!parts && q.promptBlocks?.some(b => b.type !== 'text') ? (
+        <VisualContent
+          blocks={q.promptBlocks}
+          textClassName={t.lead}
+          compact={size === 'review'}
+        />
+      ) : (
+        <>
+          <Lines lines={lead} kind={kind} className={t.lead} />
+          {q.promptBlocks?.some(b => b.type !== 'text') && (
+            <VisualContent blocks={q.promptBlocks} visualsOnly compact={size === 'review'} />
+          )}
+        </>
+      )}
 
       {parts?.assertion !== undefined && parts.reason !== undefined && kind === 'assertion_reason' && (
         <div className="space-y-2">
@@ -130,4 +148,5 @@ export default function QuestionBody({ q, size = 'quiz' }: { q: QuizQuestion; si
 }
 
 /** Whether a question needs the structured body (classic questions keep their original, untouched layout). */
-export const needsQuestionBody = (q: Pick<QuizQuestion, 'kind' | 'passage' | 'caseTitle'>): boolean => !!(q.kind || q.passage || q.caseTitle);
+export const needsQuestionBody = (q: Pick<QuizQuestion, 'kind' | 'passage' | 'caseTitle' | 'promptBlocks' | 'passageBlocks'>): boolean =>
+  !!(q.kind || q.passage || q.caseTitle || q.promptBlocks?.length || q.passageBlocks?.length);

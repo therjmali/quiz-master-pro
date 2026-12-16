@@ -25,6 +25,7 @@ import { getDeviceIdentity } from './device';
 import { getCloudUser } from './cloudUser';
 import { onLocalChange, setSyncWriteGuard, isSyncWriteGuarded } from './changeBus';
 import {
+  ASSET_INDEX_KEY,
   describeSection,
   applySectionsToDevice,
   readAllLocalSections,
@@ -38,6 +39,7 @@ import {
   saveMeta,
   type SyncMeta,
 } from './sections';
+import { AssetStorageService } from '../../storage/AssetStorageService';
 import { mergeSections, onlySyncable, planPush, remoteFromDoc, type Sections } from './syncCore';
 import type { MergeConflict } from './merge3';
 import * as remoteApi from './remote';
@@ -565,6 +567,11 @@ async function performSync(reason: string): Promise<SyncResult> {
     return { ok: true, reason, version: doc.version, pushed: [], pulled: [], conflicts: 0 };
   }
 
+  // Upload pending visual assets to Supabase Storage first so mcq_assets_index captures their cloudPath
+  if (deps.readLocal === defaultDeps.readLocal) {
+    try { await AssetStorageService.syncPendingAssets(); } catch { /* media retry stays queued */ }
+  }
+
   // Read local device data
   const local = onlySyncable(await deps.readLocal());
   const localCount = Object.keys(local).length;
@@ -686,6 +693,12 @@ async function performSync(reason: string): Promise<SyncResult> {
     appliedKeys = await deps.applyLocal(merged, touched);
   } finally {
     setSyncWriteGuard(false);
+  }
+  if (deps.applyLocal === defaultDeps.applyLocal) {
+    const idxItems = (merged[ASSET_INDEX_KEY] as { items?: Record<string, unknown> } | undefined)?.items;
+    if (idxItems && Object.keys(idxItems).length > 0) {
+      void AssetStorageService.prefetchAssets(Object.keys(idxItems)).catch(() => undefined);
+    }
   }
 
   const nextMeta: SyncMeta = {

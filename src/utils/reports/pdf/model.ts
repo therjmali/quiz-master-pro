@@ -72,6 +72,10 @@ export function buildQuestionDoc(results: QuizResult[], o: BuildOptions): Report
         difficulty: q.difficulty, source: r.quizTitle,
         book: o.rationale.showBook ? (q.rationale || '').trim() : '',
         ai: o.rationale.showAi ? (o.rationaleCache[q.question] || '').trim() : '',
+        ...(q.imageUrl ? { imageUrl: q.imageUrl } : {}),
+        ...(q.promptBlocks?.length ? { visualBlocks: q.promptBlocks } : {}),
+        ...(q.optionBlocks?.length ? { optionBlocks: q.optionBlocks } : {}),
+        ...(q.rationaleBlocks?.length ? { rationaleBlocks: q.rationaleBlocks } : {}),
       });
       lastCase = q.caseId;
     }

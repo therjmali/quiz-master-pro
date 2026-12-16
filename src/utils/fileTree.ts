@@ -1,9 +1,10 @@
 import { QuizQuestion } from '../types/quiz';
 import { idbGet, idbSet } from './indexedDB';
+import type { QuestionVisualFields } from '../question/visualParse';
 
 // ─── Unified File Tree Node ────────────────────────────────────────────────────
 
-export interface BookmarkData {
+export interface BookmarkData extends Partial<QuestionVisualFields> {
   question: string;
   options: string[];
   correctAnswer: string;

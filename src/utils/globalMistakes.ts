@@ -5,8 +5,10 @@
 
 import { QuizResult, QuizQuestion } from '../types/quiz';
 import { idbGet, idbSet } from './indexedDB';
+import { isAnswerCorrect } from '../question/answers';
+import { pickQuestionVisualFields, type QuestionVisualFields } from '../question/visualParse';
 
-export interface MistakeEntry {
+export interface MistakeEntry extends Partial<QuestionVisualFields> {
   id: string;
   question: string;
   options: string[];
@@ -90,8 +92,7 @@ export function addMistakesFromResult(result: QuizResult): GlobalMistakeStore {
   result.quizData.forEach((q, i) => {
     const ua = result.userAnswers[i];
     if (ua === null) return; // skipped, not a mistake
-    const isCorrect = ua === q.correctAnswer || (ua !== null && q.correctAnswers?.includes(ua));
-    if (isCorrect) return;
+    if (isAnswerCorrect(q, ua)) return;
 
     // Check if already exists
     if (existingQuestions.has(q.question)) {
@@ -117,6 +118,7 @@ export function addMistakesFromResult(result: QuizResult): GlobalMistakeStore {
       rationale: q.rationale,
       difficulty: q.difficulty,
       questionType: q.questionType,
+      ...pickQuestionVisualFields(q),
       quizTitle: result.quizTitle,
       subject: result.subject,
       quizTimestamp: result.timestamp,
@@ -146,7 +148,7 @@ export function updateMistakesAfterPractice(
     if (!entry) return;
 
     entry.practiceCount++;
-    const isCorrect = ua === q.correctAnswer || (ua !== null && q.correctAnswers?.includes(ua));
+    const isCorrect = ua !== null && isAnswerCorrect({ ...entry, difficulty: (entry.difficulty as QuizQuestion['difficulty']) || 'medium' }, ua);
     entry.lastCorrect = !!isCorrect;
     entry.userAnswer = ua || entry.userAnswer;
 
@@ -179,6 +181,7 @@ export function getAllMistakes(store?: GlobalMistakeStore): MistakeEntry[] {
 /** Convert mistake entries to quiz questions for practice */
 export function mistakesToQuizQuestions(mistakes: MistakeEntry[]): QuizQuestion[] {
   return mistakes.map(m => ({
+    ...pickQuestionVisualFields(m as Partial<QuizQuestion>),
     question: m.question,
     options: m.options,
     correctAnswer: m.correctAnswer,

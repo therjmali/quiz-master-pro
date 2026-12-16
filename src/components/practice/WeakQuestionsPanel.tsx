@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, Dumbbell, ChevronDown, ChevronUp } from 'lucide-react';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
 import { getWeakQuestions, WeakQuestion } from '../../utils/practiceUtils';
+import { pickQuestionVisualFields } from '../../question/visualParse';
 
 interface Props {
   history: QuizResult[];
@@ -64,10 +65,11 @@ export default function WeakQuestionsPanel({ history, onPractice }: Props) {
         if (found) return found;
       }
       return {
+        ...pickQuestionVisualFields(wq as Partial<QuizQuestion>),
         question: wq.question,
         correctAnswer: wq.correctAnswer,
         options: wq.options.length > 0 ? wq.options : [wq.correctAnswer],
-        difficulty: 'medium' as const,
+        difficulty: (wq.difficulty as QuizQuestion['difficulty']) || 'medium',
       };
     });
   };

@@ -73,10 +73,10 @@ const SECTIONS = [
     content: (
       <div className="grid grid-cols-2 gap-2">
         {[
-          { icon: '📄', ext: 'PDF', desc: 'Scanned or text PDFs' },
-          { icon: '🖼️', ext: 'Images', desc: 'JPG, PNG, WebP' },
-          { icon: '📝', ext: 'DOCX', desc: 'Word documents' },
-          { icon: '📃', ext: 'TXT / MD', desc: 'Plain text & Markdown' },
+          { icon: '🖼️', ext: 'Images & SVG', desc: 'PNG, JPG, WebP, GIF, SVG' },
+          { icon: '🌐', ext: 'HTML & Code', desc: 'HTML MCQs or sandboxed visuals' },
+          { icon: '📃', ext: 'TXT / MD / JSON', desc: 'Plain text, Markdown fences, JSON' },
+          { icon: '📄', ext: 'PDF / DOCX', desc: 'Scanned or text documents (AI)' },
         ].map(f => (
           <div key={f.ext} className="flex items-center gap-2 bg-foreground/[0.04] border border-border rounded-xl px-3 py-2.5">
             <span className="text-base">{f.icon}</span>

@@ -23,6 +23,7 @@ import { idbGet, idbSet } from '../../utils/indexedDB';
 import { wipeAllLocalStores } from '../../utils/dataReset';
 import { getHistorySync, getHistory, setHistory } from '../../utils/historyStore';
 import { getQuizDetailsFromIDB, storeQuizDetail } from '../../hooks/useHistorySync';
+import { AssetStorageService } from '../../storage/AssetStorageService';
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /*  Props                                                                     */
@@ -85,6 +86,7 @@ export default function BackupSection({ isLoggedIn, history }: Props) {
     preview: BackupPreview;
     fileName: string;
     fileSize: number;
+    visualAssets?: any[];
   } | null>(null);
   const [importProcessing, setImportProcessing] = useState(false);
   const [importProgress, setImportProgress] = useState(0);
@@ -223,11 +225,13 @@ export default function BackupSection({ isLoggedIn, history }: Props) {
       }
 
       const localData = await gatherAllLocalDataWithIDB(idbGet);
+      const visualAssets = await AssetStorageService.exportAssetsForBackup().catch(() => []);
       const backupData = buildBackupPayload({
         cloudRecords: localHistory,
         localData,
         userEmail: 'local',
         userName: 'local',
+        visualAssets,
       });
       backupData._meta.backupScope = 'local-only';
       backupData._meta.dataIntegrity.fullDataQuizzes = localHistory.length - statsOnly.length;
@@ -263,6 +267,7 @@ export default function BackupSection({ isLoggedIn, history }: Props) {
           preview: result.preview,
           fileName: file.name,
           fileSize: file.size,
+          visualAssets: result.visualAssets,
         });
       } catch { toast.error('❌ Could not process file.'); }
     };
@@ -371,7 +376,10 @@ export default function BackupSection({ isLoggedIn, history }: Props) {
       }
 
       setImportProgress(70);
-      setImportStatus('Applying settings…');
+      setImportStatus('Restoring visual assets & settings…');
+      if (pendingImport.visualAssets && pendingImport.visualAssets.length > 0) {
+        await AssetStorageService.importAssetsFromBackup(pendingImport.visualAssets).catch(() => 0);
+      }
 
       setImportProgress(95);
       setImportStatus('Finalizing…');

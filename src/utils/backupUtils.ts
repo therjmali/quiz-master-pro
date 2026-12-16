@@ -35,6 +35,7 @@ export interface ParsedBackup {
   historyItems: any[];
   settings: Record<string, string | null>;
   preview: BackupPreview;
+  visualAssets?: any[];
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -434,8 +435,9 @@ export function parseBackupFile(raw: string, fileSize: number): ParsedBackup | {
   const format = detectFormat(data);
   const historyItems = extractHistoryFromBackup(data);
   const settings = extractSettings(data);
+  const visualAssets = Array.isArray(data?.visualAssets) ? data.visualAssets : [];
 
-  if (historyItems.length === 0 && Object.keys(settings).length === 0) {
+  if (historyItems.length === 0 && Object.keys(settings).length === 0 && visualAssets.length === 0) {
     return { error: 'No valid quiz data or settings found in this file' };
   }
 
@@ -475,7 +477,7 @@ export function parseBackupFile(raw: string, fileSize: number): ParsedBackup | {
     rawSize: fileSize,
   };
 
-  return { historyItems, settings, preview };
+  return { historyItems, settings, preview, ...(visualAssets.length > 0 ? { visualAssets } : {}) };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -588,6 +590,7 @@ export function buildBackupPayload(opts: {
   localData: Record<string, string | undefined>;
   userEmail: string;
   userName: string;
+  visualAssets?: any[];
 }): any {
   const { cloudRecords, localData, userEmail, userName } = opts;
   const now = new Date().toISOString();
@@ -683,6 +686,9 @@ export function buildBackupPayload(opts: {
   backup.localHistory = tryParse(ld.localHistory);
   backup.globalMistakes = tryParse(ld.globalMistakes);
   backup.userSubjects = tryParse(ld.userSubjects);
+  if (Array.isArray(opts.visualAssets) && opts.visualAssets.length > 0) {
+    backup.visualAssets = opts.visualAssets;
+  }
 
   backup.summary = {
     totalQuizzes: active.length,

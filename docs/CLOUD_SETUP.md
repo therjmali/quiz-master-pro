@@ -28,6 +28,7 @@ What it creates, all protected by Row-Level Security (a signed-in user can only 
 | `quiz_devices` | The devices that have signed in |
 | `quiz_sync_pull / push / restore / wipe` | The only way clients read and write sync data (version-checked) |
 | `quiz_delete_my_data`, `quiz_delete_my_account` | Privacy controls shown in the app |
+| `mcq-assets` (Storage bucket, `public = false`) | Private per-user image, SVG & HTML visual MCQ media (`uid/asset_id.ext`) |
 
 Limits per user: 8 MB per section, 24 MB in total, 300 sections, 5 restore points. Quiz history is split per month,
 and large sections are gzip-compressed on the device before upload.

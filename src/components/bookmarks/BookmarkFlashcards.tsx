@@ -2,6 +2,9 @@ import { useState, useCallback } from 'react';
 import AiRationaleText from '../AiRationaleText';
 import { ArrowLeft, ChevronLeft, ChevronRight, Shuffle } from 'lucide-react';
 import { FileNode } from '../../utils/fileTree';
+import QuestionImage from '../QuestionImage';
+import VisualContent from '../visuals/VisualContent';
+import VisualOptionContent from '../visuals/VisualOptionContent';
 
 interface Props {
   bookmarks: FileNode[];
@@ -65,9 +68,12 @@ export default function BookmarkFlashcards({ bookmarks, subject, quizTitle, onBa
               <span className="text-[9px] font-bold text-foreground/30">{diffDot} {card.difficulty || 'Medium'}</span>
               {card.subject && <span className="text-[9px] font-bold text-primary/60 bg-primary/10 px-2 py-0.5 rounded border border-primary/15">{card.subject}</span>}
             </div>
-            <div className="flex-1 flex flex-col items-center justify-center text-center">
+            <div className="flex-1 flex flex-col items-center justify-center text-center overflow-y-auto">
               <span className="text-[9px] font-black text-foreground/20 uppercase tracking-widest mb-3">QUESTION</span>
-              <p className="text-base font-bold text-foreground leading-relaxed">{card.question}</p>
+              {card.imageUrl && <QuestionImage url={card.imageUrl} maxHeight="130px" className="!mb-2" />}
+              {card.promptBlocks?.some(b => b.type !== 'text')
+                ? <VisualContent blocks={card.promptBlocks} compact maxImageHeight={130} textClassName="text-base font-bold text-foreground leading-relaxed" />
+                : <p className="text-base font-bold text-foreground leading-relaxed">{card.question}</p>}
               <div className="mt-4 flex flex-wrap justify-center gap-1.5">
                 {card.options.map((opt, i) => (
                   <span key={i} className="text-[10px] text-foreground/40 bg-foreground/5 border border-border px-2.5 py-1.5 rounded-lg">
@@ -81,13 +87,25 @@ export default function BookmarkFlashcards({ bookmarks, subject, quizTitle, onBa
           {/* Back */}
           <div className="absolute inset-0 rounded-2xl bg-card border-2 border-emerald-500/25 p-5 flex flex-col"
             style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-            <div className="flex-1 flex flex-col items-center justify-center text-center">
+            <div className="flex-1 flex flex-col items-center justify-center text-center overflow-y-auto">
               <span className="text-[9px] font-black text-emerald-400/60 uppercase tracking-widest mb-3">✓ ANSWER</span>
-              <p className="text-lg font-black text-emerald-400 mb-4">{card.correctAnswer}</p>
-              {card.rationale && (
+              {(() => {
+                const caIdx = card.options.indexOf(card.correctAnswer);
+                return (
+                  <div className="mb-4">
+                    <VisualOptionContent
+                      text={card.correctAnswer}
+                      blocks={caIdx >= 0 ? card.optionBlocks?.[caIdx] : undefined}
+                      compact
+                      textClassName="text-lg font-black text-emerald-400"
+                    />
+                  </div>
+                );
+              })()}
+              {(card.rationale || card.rationaleBlocks?.length) && (
                 <div className="bg-amber-500/8 border border-amber-500/15 rounded-xl px-4 py-3 max-w-lg w-full text-left">
                   <p className="text-[9px] font-black text-amber-400/60 uppercase tracking-widest mb-1">📖 Rationale</p>
-                  <AiRationaleText text={card.rationale} className="text-xs text-foreground/50" />
+                  <AiRationaleText text={card.rationale} blocks={card.rationaleBlocks} className="text-xs text-foreground/50" />
                 </div>
               )}
             </div>

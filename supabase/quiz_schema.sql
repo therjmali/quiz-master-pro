@@ -339,3 +339,41 @@ revoke all on function public.quiz_delete_my_data()    from public, anon;
 revoke all on function public.quiz_delete_my_account() from public, anon;
 grant execute on function public.quiz_delete_my_data()    to authenticated;
 grant execute on function public.quiz_delete_my_account() to authenticated;
+
+-- ── Private storage bucket & per-user RLS policies for visual MCQ assets ───
+-- Guarded so plain-PostgreSQL CI databases without Supabase Storage schema pass cleanly.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'storage' and table_name = 'buckets'
+  ) and exists (
+    select 1 from information_schema.tables
+    where table_schema = 'storage' and table_name = 'objects'
+  ) then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values (
+      'mcq-assets',
+      'mcq-assets',
+      false,
+      10485760,
+      array['image/webp', 'image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'text/html']
+    )
+    on conflict (id) do update
+    set public = false,
+        file_size_limit = 10485760,
+        allowed_mime_types = array['image/webp', 'image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'text/html'];
+
+    execute 'drop policy if exists "mcq_assets_select_own" on storage.objects';
+    execute 'create policy "mcq_assets_select_own" on storage.objects for select to authenticated using (bucket_id = ''mcq-assets'' and (storage.foldername(name))[1] = (select auth.uid())::text)';
+
+    execute 'drop policy if exists "mcq_assets_insert_own" on storage.objects';
+    execute 'create policy "mcq_assets_insert_own" on storage.objects for insert to authenticated with check (bucket_id = ''mcq-assets'' and (storage.foldername(name))[1] = (select auth.uid())::text)';
+
+    execute 'drop policy if exists "mcq_assets_update_own" on storage.objects';
+    execute 'create policy "mcq_assets_update_own" on storage.objects for update to authenticated using (bucket_id = ''mcq-assets'' and (storage.foldername(name))[1] = (select auth.uid())::text) with check (bucket_id = ''mcq-assets'' and (storage.foldername(name))[1] = (select auth.uid())::text)';
+
+    execute 'drop policy if exists "mcq_assets_delete_own" on storage.objects';
+    execute 'create policy "mcq_assets_delete_own" on storage.objects for delete to authenticated using (bucket_id = ''mcq-assets'' and (storage.foldername(name))[1] = (select auth.uid())::text)';
+  end if;
+end $$;
