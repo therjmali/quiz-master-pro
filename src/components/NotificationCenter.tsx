@@ -396,12 +396,13 @@ export default function NotificationCenter({
                   </div>
 
                   {/* Priority Filter */}
-                  <div className="flex gap-1 overflow-x-auto pb-0.5">
+                  <div className="flex gap-1 overflow-x-auto no-scrollbar pb-0.5">
                     <button
                       onClick={() => setPriorityFilter('all')}
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                      className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-lg text-[10px] font-bold ${
                         priorityFilter === 'all' ? 'bg-primary/15 text-primary' : 'text-muted-foreground'
                       }`}
+                      style={{ minHeight: 0, minWidth: 0 }}
                     >
                       All
                     </button>
@@ -409,9 +410,10 @@ export default function NotificationCenter({
                       <button
                         key={p.value}
                         onClick={() => setPriorityFilter(p.value)}
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 ${
+                        className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 ${
                           priorityFilter === p.value ? 'bg-primary/15 text-primary' : 'text-muted-foreground'
                         }`}
+                        style={{ minHeight: 0, minWidth: 0 }}
                       >
                         <span>{p.emoji}</span>
                         <span>{p.label}</span>

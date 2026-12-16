@@ -212,19 +212,20 @@ export default function FormatGuideModal({ open, onClose, onInsertSample, initia
         </div>
 
         {/* Section tabs */}
-        <div className="flex gap-1 px-4 py-2.5 overflow-x-auto no-scrollbar border-b border-border/30 flex-shrink-0">
+        <div className="flex gap-1.5 px-4 py-2.5 overflow-x-auto no-scrollbar border-b border-border/30 flex-shrink-0">
           {SECTIONS.map(s => (
             <button
               key={s.id}
               onClick={() => setActiveSection(s.id)}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold whitespace-nowrap transition-all active:scale-95 ${
+              className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all active:scale-95 ${
                 activeSection === s.id
                   ? 'bg-primary/15 border border-primary/30 text-foreground'
-                  : 'text-foreground/40 hover:text-foreground/60 border border-transparent'
+                  : 'text-foreground/50 hover:text-foreground/75 border border-transparent'
               }`}
+              style={{ minHeight: 0, minWidth: 0 }}
             >
-              <span className="text-xs">{s.emoji}</span>
-              {s.title}
+              <span className="text-xs shrink-0">{s.emoji}</span>
+              <span>{s.title}</span>
             </button>
           ))}
         </div>

@@ -155,17 +155,23 @@ export default function QuestionBody({
 
   const chipEmoji = kind === 'negative' ? '⚠️' : kind === 'clinical' ? '🚨' : meta.emoji;
   const chipLabel = kind === 'negative' ? 'Negative Stem' : meta.label;
+  // Omit redundant self-evident structural badges ("Image Based", "Fill in the blank", etc.)
+  // while keeping helpful cues for Multiple Correct, Clinical Priority / Negative, and Review metadata.
+  const showKindChip =
+    kind === 'negative' ||
+    kind === 'clinical' ||
+    (size === 'review' && (kind === 'multiple' || kind === 'case' || kind === 'emq'));
 
   return (
     <div data-testid="question-body" data-kind={kind} className="space-y-3">
-      {(kind !== 'single' || q.passage || q.caseTitle) && (
+      {(showKindChip || kind === 'multiple' || (kind === 'emq' && q.options.length > 0)) && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {kind !== 'single' && (
+          {showKindChip && (
             <span data-testid="kind-chip" data-kind={kind} className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-black uppercase tracking-wide ${chipTone}`}>
               <span aria-hidden>{chipEmoji}</span>{chipLabel}
             </span>
           )}
-          {kind === 'multiple' && <span data-testid="multi-hint" className="text-[11px] font-bold text-foreground/50">Select all that apply</span>}
+          {kind === 'multiple' && <span data-testid="multi-hint" className="text-[11px] font-bold text-foreground/55">Select all that apply</span>}
           {kind === 'emq' && q.options.length > 0 && (
             <span className="text-[11px] font-bold text-foreground/50">Shared Option Pool (a)–({String.fromCharCode(96 + q.options.length)})</span>
           )}

@@ -269,7 +269,7 @@ async function templatesCreateSuite(label, w, h) {
   const st = await savedSettings(page);
   ok(`[${label}] Default = classic submit at end, total clock 1 min per question, +1 / -0.25, pass 50%`, st.mode === 'submit' && st.timerMode === 'total' && st.totalMinutesPerQuestion === 1 && st.marksPerQuestion === 1 && st.negativeMarking === true && st.negativeMarks === 0.25 && st.passMark === 50 && st.templateId === 'default', JSON.stringify({ m: st.mode, t: st.timerMode, tpq: st.totalMinutesPerQuestion, neg: st.negativeMarks, pass: st.passMark, id: st.templateId }));
   await page.screenshot({ path: `${SHOTS}/create_default_${label}.png` });
-  await page.getByRole('button', { name: /Generate & Start/ }).click();
+  await page.getByRole('button', { name: /Generate & Start|Start Quiz/ }).click();
   await page.getByRole('button', { name: 'Exit quiz' }).waitFor({ timeout: 25000 }); await page.waitForTimeout(1500);
   const body = (await page.locator('body').innerText());
   ok(`[${label}] Start: the quiz runs with 50 minutes on the clock (50 questions x 1 min)`, /\b(50:00|49:[3-5]\d)\b/.test(body), (body.match(/\b\d{1,2}:\d{2}(:\d{2})?\b/g) || []).slice(0, 4).join(' '));

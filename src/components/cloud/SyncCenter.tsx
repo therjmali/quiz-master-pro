@@ -464,9 +464,10 @@ export default function SyncCenter({ open, onClose, onTriggerAuth }: Props) {
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`relative flex items-center gap-1.5 px-3 h-8 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors ${
+                className={`shrink-0 relative flex items-center gap-1.5 px-3 h-8 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors ${
                   active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
                 }`}
+                style={{ minHeight: 0, minWidth: 0 }}
               >
                 <t.icon className="w-3.5 h-3.5" />
                 {t.label}

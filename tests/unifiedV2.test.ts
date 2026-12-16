@@ -22,6 +22,7 @@ import {
 import { looksLikeMCQ } from '../src/utils/quizParser';
 import { calculateScore, computeCaseBreakdown, computeTypeBreakdown } from '../src/utils/scoring';
 import { reviewStatus } from '../src/utils/reviewOptions';
+import { AssetStorageService } from '../src/storage/AssetStorageService';
 
 // Also verify arithmetic evaluator doesn't leak eval
 import { evaluateSafeArithmetic } from '../src/components/quiz/DirectQuestionResponder';
@@ -432,4 +433,33 @@ Rationale -
   assert.equal(evaluateSafeArithmetic('(100 + 50) * 1.5'), 225);
   assert.equal(evaluateSafeArithmetic('10 / 0'), null);
   assert.equal(evaluateSafeArithmetic('process.exit(1)'), null);
+});
+
+test('AssetStorageService getCachedUrlSync & recoverUrl keep local images alive across re-renders and resumes', async () => {
+  const pngBytes = new Uint8Array([
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0,
+    31, 21, 196, 137, 0, 0, 0, 11, 73, 68, 65, 84, 120, 156, 99, 96, 0, 2, 0, 0, 5, 0, 1, 13, 10, 45, 180,
+    0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+  ]);
+  const stored = await AssetStorageService.storeAsset({
+    blob: pngBytes,
+    mimeType: 'image/png',
+    filename: 'persist-check.png',
+    skipCloudSync: true,
+  });
+  assert.ok(stored.ref.startsWith('local://asset_'));
+  assert.ok(stored.bytesBuffer instanceof ArrayBuffer);
+
+  const acq = await AssetStorageService.acquireUrl(stored.ref);
+  assert.equal(acq.ok, true);
+  if (acq.ok) {
+    assert.equal(AssetStorageService.getCachedUrlSync(stored.ref), acq.url);
+    AssetStorageService.releaseUrl(stored.ref);
+    // Still cached synchronously inside grace window so parent timer ticks / scroll never flicker
+    assert.equal(AssetStorageService.getCachedUrlSync(stored.ref), acq.url);
+  }
+
+  const recovered = await AssetStorageService.recoverUrl(stored.ref);
+  assert.ok(recovered && recovered.startsWith('data:image/png'));
+  assert.equal(AssetStorageService.getCachedUrlSync(stored.ref), recovered);
 });

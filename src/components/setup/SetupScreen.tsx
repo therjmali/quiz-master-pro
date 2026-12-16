@@ -3,12 +3,12 @@ import QuizPreview from './QuizPreview';
 import ImageAttachPanel from './ImageAttachPanel';
 import { KIND_META, questionImageVersion, subscribeQuestionImages } from '../../question';
 import { scanBookImagePlaceholders } from '../../question/visualParse';
-import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle, Maximize2, Minimize2, FileCode } from 'lucide-react';
+import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle, Maximize2, Minimize2, FileCode, RotateCcw, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { hapticTap } from '../../utils/haptics';
 import { QuizQuestion, QuizSettings, UploadedFile, QuizResult, AIPrefs, RationalePrefs, AIMode } from '../../types/quiz';
-import { localOfflineParser, looksLikeMCQ, hasMcqMarkers, parseMcqText, MCQ_SAMPLE, COPY_PROMPT_TEXT } from '../../utils/quizParser';
+import { localOfflineParser, looksLikeMCQ, hasMcqMarkers, preprocessRawQuizInput, parseMcqText, MCQ_SAMPLE, COPY_PROMPT_TEXT } from '../../utils/quizParser';
 import { scanEditorVisualTargets, insertVisualIntoTarget, autoMatchUploadedAssetsToText } from '../../question/visualTarget';
 import TargetedVisualModal, { type VisualCandidate } from './TargetedVisualModal';
 import { getUserApiKeys } from '../../utils/apiKeys';
@@ -280,6 +280,7 @@ export default function SetupScreen({
   const [targetVisualOpen, setTargetVisualOpen] = useState(false);
   const [targetVisualMode, setTargetVisualMode] = useState<'image' | 'url' | 'visual_file'>('image');
   const [targetVisualCandidate, setTargetVisualCandidate] = useState<VisualCandidate | null>(null);
+  const [undoStack, setUndoStack] = useState<string[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [targetFolderId, setTargetFolderId] = useState<string | null>(null);
   // Track whether user manually selected subject/folder (never override manual)
@@ -649,23 +650,77 @@ export default function SetupScreen({
     imageRef.current?.click();
   };
 
-  const insertSnippet = (snippet: string) => {
+  const insertSnippet = (snippet: string, keepFocus = false) => {
     const clean = snippet.trim();
     if (!clean) return;
-    const el = textareaRef.current;
+    const el = (expandedEditor ? zenTextareaRef.current : textareaRef.current) ?? textareaRef.current;
+    setUndoStack(s => [...s.slice(-9), text]);
+    let nextCursorPos: number | null = null;
     setText(prev => {
-      if (!prev.trim()) return clean;
-      if (el && document.activeElement === el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+      if (!prev.trim()) {
+        nextCursorPos = clean.length;
+        return clean;
+      }
+      if (el && (document.activeElement === el || keepFocus) && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
         const start = el.selectionStart;
         const end = el.selectionEnd;
         const needLeading = start > 0 && prev[start - 1] !== '\n' ? '\n' : '';
         const needTrailing = end < prev.length && prev[end] !== '\n' ? '\n' : '';
-        return prev.slice(0, start) + needLeading + clean + needTrailing + prev.slice(end);
+        const inserted = needLeading + clean + needTrailing;
+        nextCursorPos = start + inserted.length;
+        return prev.slice(0, start) + inserted + prev.slice(end);
       }
-      return `${prev.trimEnd()}\n\n${clean}`;
+      const joined = `${prev.trimEnd()}\n\n${clean}`;
+      nextCursorPos = joined.length;
+      return joined;
     });
     setError('');
+    if (keepFocus && el) {
+      window.requestAnimationFrame(() => {
+        el.focus();
+        if (nextCursorPos !== null) {
+          try { el.setSelectionRange(nextCursorPos, nextCursorPos); } catch { /* noop */ }
+        }
+      });
+    }
   };
+
+  const handleUndo = () => {
+    setUndoStack(prev => {
+      if (!prev.length) return prev;
+      const last = prev[prev.length - 1];
+      setText(last);
+      toast('↩️ Undone');
+      return prev.slice(0, -1);
+    });
+  };
+
+  const hasWrapperCode = useMemo(
+    () => text.trim().length > 0 && preprocessRawQuizInput(text).trim() !== text.trim(),
+    [text],
+  );
+
+  const handleCleanWrapper = () => {
+    const cleaned = preprocessRawQuizInput(text).trim();
+    if (cleaned && cleaned !== text.trim()) {
+      setUndoStack(s => [...s.slice(-9), text]);
+      setText(cleaned);
+      toast.success('✨ Cleaned script wrapper & formatting');
+    }
+  };
+
+  useEffect(() => {
+    if (!expandedEditor) return;
+    const id = window.setTimeout(() => {
+      const el = zenTextareaRef.current;
+      if (!el) return;
+      el.focus();
+      const inlinePos = textareaRef.current?.selectionStart;
+      const pos = typeof inlinePos === 'number' && inlinePos <= el.value.length ? inlinePos : el.value.length;
+      try { el.setSelectionRange(pos, pos); } catch { /* noop */ }
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [expandedEditor]);
 
   const bookQueueItems: BookQueueItem[] = useMemo(() => {
     const liveMatches = scanBookImagePlaceholders(text);
@@ -1027,7 +1082,7 @@ export default function SetupScreen({
         onInsertAtCursor={(snippet) => insertSnippet(snippet)}
       />
 
-      {/* Expandable 85vh Zen Full-View Drawer */}
+      {/* Expandable 85vh Zen Full-View Drawer (focuses keyboard editor directly) */}
       <Overlay
         open={expandedEditor}
         onClose={() => setExpandedEditor(false)}
@@ -1035,12 +1090,13 @@ export default function SetupScreen({
         layer="sheet"
         className="max-w-3xl"
         label="Expanded Quiz Editor"
+        initialFocus={zenTextareaRef as unknown as React.RefObject<HTMLElement>}
         hideClose
       >
         <div className="flex h-[85vh] max-h-[88vh] flex-col">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-xs font-black text-foreground">Zen Quiz Editor</span>
+              <span className="text-xs font-black text-foreground">MCQ Editor</span>
               <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
                 {detection?.total ?? 0} Valid • {detection ? Object.keys(detection.kinds).length : 0} Types
               </span>
@@ -1055,21 +1111,35 @@ export default function SetupScreen({
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 className="flex items-center gap-1 rounded-xl border border-foreground/10 bg-foreground/5 px-2.5 py-1.5 text-[11px] font-bold text-foreground/75"
+                style={{ minHeight: 0, minWidth: 0 }}
               >
-                <Upload className="w-3.5 h-3.5" /> Upload Quiz
+                <Upload className="w-3.5 h-3.5" /> Upload
               </button>
               <button
                 type="button"
                 onClick={() => void handleSmartClipboardPasteButton()}
                 className="flex items-center gap-1 rounded-xl border border-foreground/10 bg-foreground/5 px-2.5 py-1.5 text-[11px] font-bold text-foreground/75"
+                style={{ minHeight: 0, minWidth: 0 }}
               >
                 <Clipboard className="w-3.5 h-3.5" /> Paste
               </button>
+              {undoStack.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  aria-label="Undo edit"
+                  className="flex items-center gap-1 rounded-xl border border-foreground/10 bg-foreground/5 px-2 py-1.5 text-[11px] font-bold text-foreground/75"
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
               {text && (
                 <button
                   type="button"
-                  onClick={() => { setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                  onClick={() => { setUndoStack(s => [...s.slice(-9), text]); setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
                   className="flex items-center gap-1 rounded-xl border border-red-500/20 bg-red-500/5 px-2 py-1.5 text-[11px] font-bold text-red-500"
+                  style={{ minHeight: 0, minWidth: 0 }}
                 >
                   <X className="w-3.5 h-3.5" /> Clear
                 </button>
@@ -1078,8 +1148,9 @@ export default function SetupScreen({
                 type="button"
                 onClick={() => setExpandedEditor(false)}
                 className="flex items-center gap-1 rounded-xl bg-primary px-2.5 py-1.5 text-[11px] font-black text-primary-foreground"
+                style={{ minHeight: 0, minWidth: 0 }}
               >
-                <Minimize2 className="w-3.5 h-3.5" /> Collapse
+                <Minimize2 className="w-3.5 h-3.5" /> Done
               </button>
             </div>
           </div>
@@ -1105,41 +1176,84 @@ export default function SetupScreen({
             </div>
           )}
 
-          <div className="flex-1 min-h-0 p-3 sm:p-4">
+          <div className="flex-1 min-h-0 p-3 sm:p-4 flex flex-col gap-2">
             <textarea
               ref={zenTextareaRef}
+              data-overlay-autofocus
               value={text}
               onChange={e => { setText(e.target.value); setError(''); }}
               onPaste={(e) => void handleTextareaPaste(e)}
               disabled={loading}
-              placeholder={`Paste your MCQs here — works offline too!\n\n${MCQ_SAMPLE}`}
-              className="h-full w-full resize-none rounded-2xl border border-foreground/[0.1] bg-foreground/[0.03] p-4 font-mono text-sm leading-relaxed text-foreground placeholder-foreground/25 focus:border-primary/50 focus:outline-none thin-scrollbar"
+              placeholder={`Type or paste your MCQs directly here…\n\n${MCQ_SAMPLE}`}
+              className="flex-1 w-full resize-none rounded-2xl border border-foreground/[0.1] bg-foreground/[0.03] p-4 font-mono text-sm leading-relaxed text-foreground placeholder-foreground/25 focus:border-primary/50 focus:outline-none thin-scrollbar"
               style={{ fontSize: '15px' }}
             />
+
+            {/* Direct keyboard quick-insert bar inside Zen Editor */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 shrink-0">
+              {hasWrapperCode && (
+                <button
+                  type="button"
+                  onClick={handleCleanWrapper}
+                  className="shrink-0 flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/12 px-2.5 py-1 text-[10.5px] font-black text-amber-700 dark:text-amber-300 whitespace-nowrap"
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  <Wand2 className="w-3 h-3" /> Clean Script Wrapper
+                </button>
+              )}
+              {[
+                { label: `+ Q${(detection?.total ?? 0) + 1}`, code: `Q${(detection?.total ?? 0) + 1}(M). ` },
+                { label: '+ (a)-(d)', code: '(a) \n(b) \n(c) \n(d) ' },
+                { label: '+ Answer', code: 'Answer - (a) ' },
+                { label: '+ Rationale', code: 'Rationale -\n📖 - ' },
+                { label: '+ Blank', code: '_____' },
+                { label: '+ Book Tag', code: '[IMG_NEEDED: #1 - Page 1, Figure]' },
+              ].map(chip => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => insertSnippet(chip.code, true)}
+                  className="shrink-0 rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1 text-[10.5px] font-bold text-foreground/75 hover:border-primary/40 active:scale-95 whitespace-nowrap"
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 px-4 py-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => openBottomVisualPicker('image')}
-              className="flex items-center gap-1.5 rounded-xl border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-bold text-foreground/80"
-            >
-              <ImageIcon className="w-3.5 h-3.5" /> Add Image
-            </button>
-            <button
-              type="button"
-              onClick={() => openBottomVisualPicker('url')}
-              className="flex items-center gap-1.5 rounded-xl border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-bold text-foreground/80"
-            >
-              <Link2 className="w-3.5 h-3.5" /> Add URL
-            </button>
-            <button
-              type="button"
-              onClick={() => openBottomVisualPicker('visual_file')}
-              className="flex items-center gap-1.5 rounded-xl border border-foreground/10 bg-foreground/5 px-3 py-2 text-xs font-bold text-foreground/80"
-            >
-              <FileCode className="w-3.5 h-3.5" /> Upload Visual / Code File
-            </button>
+          <div className="space-y-1.5 border-t border-border/60 px-3 sm:px-4 py-2.5 shrink-0">
+            <div className="flex items-center gap-1 rounded-2xl border border-foreground/10 bg-foreground/[0.03] p-1 w-full">
+              <button
+                type="button"
+                onClick={() => openBottomVisualPicker('image')}
+                className="flex flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-bold text-foreground/80 hover:bg-foreground/[0.05] active:scale-[0.98] transition-all whitespace-nowrap"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <ImageIcon className="w-3.5 h-3.5 shrink-0 text-primary" />
+                <span className="truncate">Add Image</span>
+              </button>
+              <div className="h-4 w-px bg-border/60 shrink-0" />
+              <button
+                type="button"
+                onClick={() => openBottomVisualPicker('url')}
+                className="flex flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-bold text-foreground/80 hover:bg-foreground/[0.05] active:scale-[0.98] transition-all whitespace-nowrap"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <Link2 className="w-3.5 h-3.5 shrink-0 text-primary" />
+                <span className="truncate">Add URL</span>
+              </button>
+              <div className="h-4 w-px bg-border/60 shrink-0" />
+              <button
+                type="button"
+                onClick={() => openBottomVisualPicker('visual_file')}
+                className="flex flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-bold text-foreground/80 hover:bg-foreground/[0.05] active:scale-[0.98] transition-all whitespace-nowrap"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <FileCode className="w-3.5 h-3.5 shrink-0 text-primary" />
+                <span className="truncate">Visual / Code</span>
+              </button>
+            </div>
             {showCropAction && (
               <button
                 type="button"
@@ -1147,7 +1261,8 @@ export default function SetupScreen({
                   if (bookQueueItems.length > 0) setShowCropper(true);
                   else openBottomVisualPicker('image');
                 }}
-                className="flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-black text-amber-700 dark:text-amber-300 ml-auto"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-black text-amber-700 dark:text-amber-300"
+                style={{ minHeight: 0, minWidth: 0 }}
               >
                 <Scissors className="w-3.5 h-3.5" /> Crop Book Images ({pendingCropTotal})
               </button>
@@ -1414,22 +1529,36 @@ export default function SetupScreen({
               onClick={() => fileRef.current?.click()}
               disabled={loading}
               className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+              style={{ minHeight: 0, minWidth: 0 }}
             >
-              <Upload className="w-3.5 h-3.5" /> <span>Upload Quiz File</span>
+              <Upload className="w-3.5 h-3.5" /> <span>Upload File</span>
             </button>
             <button
               type="button"
               onClick={() => void handleSmartClipboardPasteButton()}
               disabled={loading}
               className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 active:bg-foreground/10 disabled:opacity-40 cursor-pointer"
+              style={{ minHeight: 0, minWidth: 0 }}
             >
               <Clipboard className="w-3.5 h-3.5" /> <span>Paste</span>
             </button>
+            {undoStack.length > 0 && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                aria-label="Undo last edit"
+                className="flex items-center gap-1 bg-foreground/5 border border-foreground/10 text-foreground/65 text-xs font-bold py-2 px-2 rounded-xl transition-all active:scale-95"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
             {hasSavedDraft && (
               <button
                 type="button"
                 onClick={() => { const draft = localStorage.getItem('qmp_input') || ''; setText(draft); toast.success('📝 Draft loaded!'); }}
-                className="flex items-center gap-1.5 text-xs text-primary/70 hover:text-primary bg-primary/5 border border-primary/15 py-2 px-2.5 rounded-xl transition-all active:scale-95 font-bold"
+                className="flex items-center gap-1 text-xs text-primary/70 hover:text-primary bg-primary/5 border border-primary/15 py-2 px-2 rounded-xl transition-all active:scale-95 font-bold"
+                style={{ minHeight: 0, minWidth: 0 }}
               >
                 ↻ Draft
               </button>
@@ -1438,22 +1567,41 @@ export default function SetupScreen({
               {(text || files.length > 0) && (
                 <button
                   type="button"
-                  onClick={() => { setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                  onClick={() => { setUndoStack(s => [...s.slice(-9), text]); setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
                   className="flex items-center gap-1 text-xs text-foreground/35 hover:text-red-400 transition-colors font-bold py-2 px-2"
+                  style={{ minHeight: 0, minWidth: 0 }}
                 >
                   <X className="w-3.5 h-3.5" /> Clear
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setExpandedEditor(true)}
+                onClick={() => {
+                  setExpandedEditor(true);
+                  window.requestAnimationFrame(() => zenTextareaRef.current?.focus());
+                }}
                 className="flex items-center gap-1 rounded-xl border border-primary/25 bg-primary/[0.08] px-2.5 py-2 text-xs font-black text-primary transition-all active:scale-95"
-                title="Expand paste box to 85vh Zen editor"
+                title="Open focused keyboard editor"
+                style={{ minHeight: 0, minWidth: 0 }}
               >
-                <Maximize2 className="w-3.5 h-3.5" /> <span className="hidden xs:inline">Expand</span>
+                <Maximize2 className="w-3.5 h-3.5" /> <span className="hidden xs:inline">Editor</span>
               </button>
             </div>
           </div>
+
+          {hasWrapperCode && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/[0.08] px-3 py-2 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+              <span className="truncate">💡 Script/Markdown wrapper detected around MCQs</span>
+              <button
+                type="button"
+                onClick={handleCleanWrapper}
+                className="shrink-0 flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[10.5px] font-black text-white active:scale-95"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <Wand2 className="w-3 h-3" /> Clean Format
+              </button>
+            </div>
+          )}
 
           {/* Physical Textbook Batch Image Queue */}
           <BookImageQueueBar
@@ -1462,30 +1610,49 @@ export default function SetupScreen({
             onDetachItem={handleDetachBookAsset}
           />
 
-          {/* Smart paste detection — live question count */}
+          {/* Smart paste detection — live question count + ultra-premium intelligence strip */}
           {detection && (() => {
             const isMcq = detection.total > 0;
             const bad = detection.issues.length;
             const formatOnly = !isMcq && bad > 0; // tried the MCQ format, but no question is valid
+            const estMins = isMcq ? Math.max(1, Math.round(detection.total * 0.75)) : 0;
+            const dCounts = isMcq
+              ? detection.questions.reduce(
+                  (acc, qq) => {
+                    if (qq.difficulty === 'easy') acc.e++;
+                    else if (qq.difficulty === 'hard') acc.h++;
+                    else acc.m++;
+                    return acc;
+                  },
+                  { e: 0, m: 0, h: 0 },
+                )
+              : { e: 0, m: 0, h: 0 };
             return (
               <div className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold animate-fade-in space-y-1.5 ${
                 isMcq
-                  ? 'bg-emerald-500/8 border-emerald-500/20 text-emerald-400'
+                  ? 'bg-emerald-500/8 border-emerald-500/20 text-emerald-500 dark:text-emerald-400'
                   : formatOnly
-                    ? 'bg-amber-500/8 border-amber-500/25 text-amber-400'
+                    ? 'bg-amber-500/8 border-amber-500/25 text-amber-500 dark:text-amber-400'
                     : 'bg-primary/8 border-primary/20 text-primary/80'
               }`}>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm leading-none">{isMcq ? '⚡' : formatOnly ? '⚠️' : '🤖'}</span>
-                  {isMcq ? (
-                    <span className={detection.pending ? 'opacity-60' : ''}>
-                      <span className="text-base font-black tabular-nums">{detection.total}</span>{' '}
-                      question{detection.total !== 1 ? 's' : ''} detected — will load instantly (no AI needed)
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-sm leading-none shrink-0">{isMcq ? '⚡' : formatOnly ? '⚠️' : '🤖'}</span>
+                    {isMcq ? (
+                      <span className={detection.pending ? 'opacity-60' : ''}>
+                        <span className="text-base font-black tabular-nums">{detection.total}</span>{' '}
+                        ready · offline instant
+                      </span>
+                    ) : formatOnly ? (
+                      <span>No valid questions matched yet</span>
+                    ) : (
+                      <span>Notes · {detection.words.toLocaleString()} words (AI mode)</span>
+                    )}
+                  </div>
+                  {isMcq && (
+                    <span className="text-[10px] font-bold text-foreground/55 tabular-nums shrink-0">
+                      ~{estMins}m · 🟢{dCounts.e} 🟡{dCounts.m} 🔴{dCounts.h}
                     </span>
-                  ) : formatOnly ? (
-                    <span>No question matches the required format yet</span>
-                  ) : (
-                    <span>Notes detected · {detection.words.toLocaleString()} words — AI will generate questions from your text</span>
                   )}
                 </div>
                 {isMcq && Object.keys(detection.kinds).length > 0 && (Object.keys(detection.kinds).length > 1 || !detection.kinds.single) && (
@@ -1551,32 +1718,42 @@ export default function SetupScreen({
             />
           </div>
 
-          {/* Bottom Action Bar of Paste Box — targeted Question/Case/Option/Rationale attachment */}
-          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-            <button
-              type="button"
-              onClick={() => openBottomVisualPicker('image')}
-              disabled={loading}
-              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
-            >
-              <ImageIcon className="w-3.5 h-3.5" /> <span>Add Image</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openBottomVisualPicker('url')}
-              disabled={loading}
-              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
-            >
-              <Link2 className="w-3.5 h-3.5" /> <span>Add URL</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openBottomVisualPicker('visual_file')}
-              disabled={loading}
-              className="flex items-center gap-1.5 bg-foreground/5 border border-foreground/10 text-foreground/75 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
-            >
-              <FileCode className="w-3.5 h-3.5" /> <span>Upload Visual / Code File</span>
-            </button>
+          {/* Bottom Action Bar of Paste Box — sleek single-row segmented visual dock */}
+          <div className="space-y-1.5 pt-0.5">
+            <div className="flex items-center gap-1 rounded-2xl border border-foreground/10 bg-foreground/[0.03] p-1 w-full">
+              <button
+                type="button"
+                onClick={() => openBottomVisualPicker('image')}
+                disabled={loading}
+                className="flex flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-bold text-foreground/80 hover:bg-foreground/[0.05] active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <ImageIcon className="w-3.5 h-3.5 shrink-0 text-primary" />
+                <span className="truncate">Add Image</span>
+              </button>
+              <div className="h-4 w-px bg-border/60 shrink-0" />
+              <button
+                type="button"
+                onClick={() => openBottomVisualPicker('url')}
+                disabled={loading}
+                className="flex flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-bold text-foreground/80 hover:bg-foreground/[0.05] active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <Link2 className="w-3.5 h-3.5 shrink-0 text-primary" />
+                <span className="truncate">Add URL</span>
+              </button>
+              <div className="h-4 w-px bg-border/60 shrink-0" />
+              <button
+                type="button"
+                onClick={() => openBottomVisualPicker('visual_file')}
+                disabled={loading}
+                className="flex flex-1 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-bold text-foreground/80 hover:bg-foreground/[0.05] active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                style={{ minHeight: 0, minWidth: 0 }}
+              >
+                <FileCode className="w-3.5 h-3.5 shrink-0 text-primary" />
+                <span className="truncate">Visual / Code</span>
+              </button>
+            </div>
             {showCropAction && (
               <button
                 type="button"
@@ -1585,7 +1762,8 @@ export default function SetupScreen({
                   else openBottomVisualPicker('image');
                 }}
                 disabled={loading}
-                className="flex items-center gap-1.5 border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer ml-auto"
+                className="flex w-full items-center justify-center gap-1.5 border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-black py-1.5 px-3 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+                style={{ minHeight: 0, minWidth: 0 }}
               >
                 <Scissors className="w-3.5 h-3.5" /> <span>Crop Book Images ({pendingCropTotal})</span>
               </button>

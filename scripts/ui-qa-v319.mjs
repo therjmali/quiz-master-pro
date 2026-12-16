@@ -53,7 +53,7 @@ async function startQuiz(page, template = 'practice', n = 12) {
   await goCreate(page);
   await page.getByTestId(`template-${template}`).click();
   await page.locator('textarea').first().fill(quizText(n)); await page.waitForTimeout(1100);
-  await page.getByRole('button', { name: /Generate & Start/ }).click();
+  await page.getByRole('button', { name: /Generate & Start|Start Quiz/ }).click();
   await page.getByRole('button', { name: 'Exit quiz' }).waitFor({ timeout: 25000 }); await page.waitForTimeout(1400);
 }
 const overflowX = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

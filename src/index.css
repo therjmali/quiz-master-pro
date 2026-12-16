@@ -657,6 +657,7 @@
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   overscroll-behavior-x: none;
+  scroll-behavior: smooth;
   touch-action: pan-y;
   /* The footer is a normal flex row below this scroller, so only a small breathing gap is needed. */
   padding-bottom: 1.25rem;

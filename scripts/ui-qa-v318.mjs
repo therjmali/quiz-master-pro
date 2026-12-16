@@ -70,7 +70,7 @@ async function pasteAndStart(page, text, { attach = true, template = null } = {}
   if (template) await page.getByTestId(`template-${template}`).click();
   await page.locator('textarea').first().fill(text); await page.waitForTimeout(1100);
   if (attach && (await page.getByTestId('image-attach-input').count())) { await page.getByTestId('image-attach-input').setInputFiles(PICTURE); await page.waitForTimeout(1400); }
-  await page.getByRole('button', { name: /Generate & Start/ }).click();
+  await page.getByRole('button', { name: /Generate & Start|Start Quiz/ }).click();
   await page.getByRole('button', { name: 'Exit quiz' }).waitFor({ timeout: 25000 }); await page.waitForTimeout(1300);
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import type { VisualContentBlock } from '../../types/quiz';
 import ImageViewer from '../ImageViewer';
@@ -16,7 +16,7 @@ interface VisualContentProps {
   className?: string;
 }
 
-function ImageBlockCard({
+const ImageBlockCard = memo(function ImageBlockCard({
   src,
   alt,
   maxImageHeight,
@@ -28,6 +28,7 @@ function ImageBlockCard({
   compact?: boolean;
 }) {
   const [lightboxUrl, setLightboxUrl] = useState<string>(src);
+  const handleResolved = useCallback((u: string | null) => setLightboxUrl(u || src), [src]);
   return (
     <div className="w-full" onClick={(e) => e.stopPropagation()}>
       <ImageViewer url={lightboxUrl || src}>
@@ -36,12 +37,12 @@ function ImageBlockCard({
           alt={alt}
           compact={compact}
           maxHeight={maxImageHeight ?? (compact ? 140 : 300)}
-          onResolvedUrl={(u) => setLightboxUrl(u || src)}
+          onResolvedUrl={handleResolved}
         />
       </ImageViewer>
     </div>
   );
-}
+});
 
 export default function VisualContent({
   blocks,

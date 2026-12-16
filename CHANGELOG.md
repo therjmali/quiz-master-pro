@@ -13,6 +13,23 @@ All notable changes to this project are documented here. The format follows
 ### Known issue (not fixed yet)
 - The *Verify APK* step has never been able to fail the build: the script is piped into `tee` and GitHub's default shell has no `pipefail`, so its exit code was hidden. It now reports FAIL lines as a warning. After one release shows a clean report it should be made blocking.
 
+## [4.2.0] - 2026-12-16
+
+**Visual Reliability, Zero-Clutter Quiz UX, Straight-Line Dock & Direct Keyboard Editor.** Fixed the 1-second local-image spinner bug during active quizzes and resumes, eliminated overlapping horizontal tabs, removed distracting image expand buttons and redundant per-question type pills, unified the visual toolbar into a single straight line, and upgraded the paste window into a directly focused keyboard editor with live suggestions.
+
+### Fixed
+- **Local Image 1-Second Disappear / Infinite Spinner Bug ([AssetImage.tsx](src/components/visuals/AssetImage.tsx), [AssetStorageService.ts](src/storage/AssetStorageService.ts), [QuestionImage.tsx](src/components/QuestionImage.tsx), [VisualContent.tsx](src/components/visuals/VisualContent.tsx)):** Stored `onResolvedUrl` in a ref so parent re-renders (such as 1-second quiz clock ticks) no longer tear down `blob:` Object URLs or freeze `<Loader2 />`; added synchronous URL & aspect-ratio caches, `useLayoutEffect` decoded checks, IDB `bytesBuffer` persistence resilience across Android WebView reloads, 20-second `releaseUrl` grace window, and automatic `recoverUrl()` fallback to Data URI if a WebView reclaims a `blob:` URL after resume.
+- **Horizontal Tab Overlap Fixed ([FormatGuideModal.tsx](src/components/setup/FormatGuideModal.tsx), [NotificationCenter.tsx](src/components/NotificationCenter.tsx), [SyncCenter.tsx](src/components/cloud/SyncCenter.tsx)):** Added `shrink-0` and relaxed mobile minimum-width clipping on horizontal scrollable tab strips so tab labels never squeeze or overlap adjacent buttons.
+- **Toast Bottom Obstruction ([App.tsx](src/App.tsx)):** Moved `<Toaster />` consistently to compact top-center (`visibleToasts={1}`) so notifications like `"Quiz resumed!"` never stack over Option `(d)`.
+
+### Changed & Added
+- **Clean Frameless Images with Native Smooth Scroll & Zoom ([ImageViewer.tsx](src/components/ImageViewer.tsx), [QuizScreen.tsx](src/components/quiz/QuizScreen.tsx), [index.css](src/index.css)):** Removed the floating dark expand circle button on top of images; enabled scroll-safe tap (`touch-action: pan-y pinch-zoom`, movement threshold guard), inline 2-finger pinch-to-zoom trigger directly into the dark Lightbox, aspect-ratio reservation to eliminate scroll jump, and `scroll-behavior: smooth`.
+- **Clean Question Presentation Without Irritating Type Clutter ([QuestionBody.tsx](src/components/quiz/QuestionBody.tsx)):** Removed self-evident top pills (`IMAGE BASED`, `FILL IN THE BLANK`, `TRUE / FALSE`, `STATEMENT BASED`, `MATCH THE FOLLOWING`, `SEQUENCE`, `ASSERTION & REASON`, `MATRIX`, `NUMERICAL`, and duplicate `CASE BASED` on active quizzes) so questions stay clean and readable while retaining essential semantic highlights.
+- **Single-Line Compact Visual Dock & Direct Keyboard MCQ Editor ([SetupScreen.tsx](src/components/setup/SetupScreen.tsx)):** Placed `Add Image | Add URL | Visual / Code` on one compact segmented horizontal bar (both inline and in Editor sheet), auto-focused the Zen text editor on open for direct mobile keyboard editing, added 1-step Undo, `+ Q#` / `+ (a)-(d)` / `Answer` / `Rationale` quick-insert keyboard chips, live difficulty/duration summary, and 1-tap `Clean Format` smart script-wrapper cleanup.
+
+### Tests
+- Extended [tests/unifiedV2.test.ts](tests/unifiedV2.test.ts) with `AssetStorageService` IDB `bytesBuffer`, synchronous cache hit inside grace window, and `recoverUrl` verification.
+
 ## [4.1.0] - 2026-12-16
 
 **RJ QUIZ PRO — Unified v2 Engine (15-Format & Targeted Visual Engine).** Upgraded the question engine, Create Quiz editor, polymorphic quiz players, scoring/analytics breakdowns, and safe-area layout while maintaining 100% backward compatibility with classic plain-text MCQs and Multiple Analysis history.

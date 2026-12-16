@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { Minus, Plus, RotateCcw, X } from 'lucide-react';
 import Overlay from './ui/Overlay';
 import { sanitizeSvg } from '../visuals/sanitize';
 
@@ -20,6 +20,12 @@ export default function ImageViewer({ url, svg, children }: ImageViewerProps) {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
+  const inlineTouchRef = useRef<{ x: number; y: number; scrolled: boolean; pinchDist: number | null }>({
+    x: 0,
+    y: 0,
+    scrolled: false,
+    pinchDist: null,
+  });
   const lastTapRef = useRef<number>(0);
 
   const safeSvg = useMemo(() => {
@@ -36,9 +42,9 @@ export default function ImageViewer({ url, svg, children }: ImageViewerProps) {
 
   const bump = (d: number) => setClampedZoom(zoom + d);
 
-  const openViewer = (e: React.SyntheticEvent) => {
+  const openViewer = (e: React.SyntheticEvent, initialZoom = 1) => {
     e.stopPropagation();
-    setZoom(1);
+    setZoom(initialZoom);
     setPan({ x: 0, y: 0 });
     setOpen(true);
   };
@@ -84,20 +90,63 @@ export default function ImageViewer({ url, svg, children }: ImageViewerProps) {
 
   return (
     <>
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         data-testid="image-open"
-        aria-label="Open the picture full screen"
-        onClick={openViewer}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-        className="relative block w-full cursor-zoom-in text-left"
-        style={{ minHeight: 0, minWidth: 0 }}
+        aria-label="Open picture to zoom"
+        onTouchStart={(e) => {
+          if (e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            inlineTouchRef.current = { x: 0, y: 0, scrolled: true, pinchDist: Math.hypot(dx, dy) || 1 };
+            return;
+          }
+          if (e.touches.length === 1) {
+            inlineTouchRef.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+              scrolled: false,
+              pinchDist: null,
+            };
+          }
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length === 2 && inlineTouchRef.current.pinchDist) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy) || 1;
+            const ratio = dist / inlineTouchRef.current.pinchDist;
+            if (ratio > 1.15) {
+              inlineTouchRef.current.pinchDist = null;
+              openViewer(e, Math.min(3, Math.max(1.5, ratio * 1.4)));
+            }
+            return;
+          }
+          if (e.touches.length === 1 && !inlineTouchRef.current.scrolled) {
+            const dx = Math.abs(e.touches[0].clientX - inlineTouchRef.current.x);
+            const dy = Math.abs(e.touches[0].clientY - inlineTouchRef.current.y);
+            if (dx > 10 || dy > 10) inlineTouchRef.current.scrolled = true;
+          }
+        }}
+        onClick={(e) => {
+          if (inlineTouchRef.current.scrolled) {
+            inlineTouchRef.current.scrolled = false;
+            return;
+          }
+          openViewer(e, 1);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openViewer(e, 1);
+          }
+        }}
+        className="relative block w-full cursor-zoom-in text-left select-none"
+        style={{ minHeight: 0, minWidth: 0, touchAction: 'pan-y pinch-zoom' }}
       >
         {children}
-        <span className="pointer-events-none absolute bottom-2 right-2 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-white">
-          <Maximize2 className="h-3.5 w-3.5" />
-        </span>
-      </button>
+      </div>
 
       <Overlay open={open} onClose={() => setOpen(false)} kind="full" layer="panel" label="Picture" hideClose className="bg-black">
         <div

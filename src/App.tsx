@@ -908,7 +908,7 @@ function AppScreens({
       className={`qmp-app-root ${bgTheme} ${theme === 'dark' ? 'app-dark' : 'app-light'} transition-colors duration-300 overflow-x-hidden`}
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
     >
-      <Toaster position={screen === 'quiz' ? 'bottom-center' : 'top-center'} offset={screen === 'quiz' ? 96 : 56} mobileOffset={screen === 'quiz' ? 96 : 56} />
+      <Toaster position="top-center" visibleToasts={1} offset={screen === 'quiz' ? 66 : 56} mobileOffset={screen === 'quiz' ? 66 : 56} />
       <OfflineIndicator />
       <CloudGate onSignIn={openSignIn} />
       <SignInWindow />

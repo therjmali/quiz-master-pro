@@ -45,6 +45,7 @@ export interface McqAssetRecord {
   id: string;
   ref: string;
   blob: Blob;
+  bytesBuffer?: ArrayBuffer;
   mimeType: string;
   filename: string;
   size: number;
@@ -158,23 +159,51 @@ function openAssetDb(): Promise<IDBDatabase | null> {
           st.createIndex('syncStatus', 'syncStatus', { unique: false });
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => { dbPromise = null; };
+        db.onversionchange = () => { try { db.close(); } catch { /* noop */ } dbPromise = null; };
+        resolve(db);
+      };
+      req.onerror = () => { dbPromise = null; resolve(null); };
+      req.onblocked = () => { dbPromise = null; resolve(null); };
     } catch {
+      dbPromise = null;
       resolve(null);
     }
   });
   return dbPromise;
 }
 
+function reviveRecord(raw: McqAssetRecord | null | undefined): McqAssetRecord | null {
+  if (!raw) return null;
+  const mime = raw.mimeType || 'image/webp';
+  if (raw.blob instanceof Blob && raw.blob.size > 0) return raw;
+  if (raw.bytesBuffer instanceof ArrayBuffer && raw.bytesBuffer.byteLength > 0) {
+    return { ...raw, blob: new Blob([raw.bytesBuffer], { type: mime }) };
+  }
+  if (ArrayBuffer.isView(raw.bytesBuffer as unknown as ArrayBufferView)) {
+    const view = raw.bytesBuffer as unknown as ArrayBufferView;
+    const copy = new Uint8Array(view.byteLength);
+    copy.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+    return { ...raw, blob: new Blob([copy], { type: mime }) };
+  }
+  return raw.blob instanceof Blob ? raw : null;
+}
+
 async function dbGet(id: string): Promise<McqAssetRecord | null> {
+  const mem = reviveRecord(memoryAssets.get(id));
+  if (mem) return mem;
   const db = await openAssetDb();
-  if (!db) return memoryAssets.get(id) ?? null;
+  if (!db) return null;
   return new Promise(resolve => {
     try {
       const req = db.transaction(ASSET_STORE, 'readonly').objectStore(ASSET_STORE).get(id);
-      req.onsuccess = () => resolve((req.result as McqAssetRecord | undefined) ?? null);
+      req.onsuccess = () => {
+        const rec = reviveRecord(req.result as McqAssetRecord | undefined);
+        if (rec) memoryAssets.set(id, rec);
+        resolve(rec);
+      };
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);
@@ -183,21 +212,40 @@ async function dbGet(id: string): Promise<McqAssetRecord | null> {
 }
 
 async function dbPut(rec: McqAssetRecord): Promise<boolean> {
-  const db = await openAssetDb();
-  if (!db) {
-    memoryAssets.set(rec.id, rec);
-    return true;
-  }
-  return new Promise(resolve => {
+  let bytesBuffer = rec.bytesBuffer;
+  if (!bytesBuffer && rec.blob instanceof Blob) {
     try {
-      const tx = db.transaction(ASSET_STORE, 'readwrite');
-      tx.objectStore(ASSET_STORE).put(rec);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    } catch {
-      resolve(false);
-    }
+      bytesBuffer = await rec.blob.arrayBuffer();
+    } catch { /* ignore */ }
+  }
+  const normalized: McqAssetRecord = bytesBuffer ? { ...rec, bytesBuffer } : rec;
+  memoryAssets.set(rec.id, normalized);
+
+  const db = await openAssetDb();
+  if (!db) return true;
+  return new Promise(resolve => {
+    const attempt = (payload: McqAssetRecord, allowRetryWithoutBlob: boolean) => {
+      try {
+        const tx = db.transaction(ASSET_STORE, 'readwrite');
+        tx.objectStore(ASSET_STORE).put(payload);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => {
+          if (allowRetryWithoutBlob && payload.bytesBuffer) {
+            attempt({ ...payload, blob: undefined as unknown as Blob }, false);
+          } else {
+            resolve(true); // kept warm in memoryAssets even if IDB quota/clone rejects
+          }
+        };
+        tx.onabort = () => resolve(true);
+      } catch {
+        if (allowRetryWithoutBlob && payload.bytesBuffer) {
+          attempt({ ...payload, blob: undefined as unknown as Blob }, false);
+        } else {
+          resolve(true);
+        }
+      }
+    };
+    attempt(normalized, true);
   });
 }
 
@@ -207,20 +255,24 @@ async function dbGetAll(): Promise<McqAssetRecord[]> {
   return new Promise(resolve => {
     try {
       const req = db.transaction(ASSET_STORE, 'readonly').objectStore(ASSET_STORE).getAll();
-      req.onsuccess = () => resolve((req.result as McqAssetRecord[] | undefined) ?? []);
-      req.onerror = () => resolve([]);
+      req.onsuccess = () => {
+        const list = ((req.result as McqAssetRecord[] | undefined) ?? [])
+          .map(reviveRecord)
+          .filter((r): r is McqAssetRecord => r !== null);
+        for (const r of list) memoryAssets.set(r.id, r);
+        resolve(list);
+      };
+      req.onerror = () => resolve([...memoryAssets.values()]);
     } catch {
-      resolve([]);
+      resolve([...memoryAssets.values()]);
     }
   });
 }
 
 async function dbDelete(id: string): Promise<void> {
+  memoryAssets.delete(id);
   const db = await openAssetDb();
-  if (!db) {
-    memoryAssets.delete(id);
-    return;
-  }
+  if (!db) return;
   await new Promise<void>(resolve => {
     try {
       const tx = db.transaction(ASSET_STORE, 'readwrite');
@@ -379,8 +431,14 @@ export const AssetStorageService = {
 
     const sha256 = await computeSha256Hex(bytes);
     const id = input.id ? normalizeAssetId(input.id) : `asset_${sha256.slice(0, 12)}`;
+    const bytesBuffer = bytes.slice().buffer;
     const existing = await dbGet(id);
     if (existing && existing.sha256 === sha256) {
+      if (!(existing.bytesBuffer instanceof ArrayBuffer) || existing.bytesBuffer.byteLength === 0) {
+        const upgraded: McqAssetRecord = { ...existing, bytesBuffer };
+        await dbPut(upgraded);
+        return upgraded;
+      }
       return existing;
     }
 
@@ -388,6 +446,7 @@ export const AssetStorageService = {
       id,
       ref: assetRefForId(id),
       blob,
+      bytesBuffer,
       mimeType,
       filename: String(input.filename || `${id}.${extForMime(mimeType)}`).slice(0, 160),
       size: bytes.byteLength,
@@ -529,6 +588,50 @@ export const AssetStorageService = {
     await Promise.all(ids.map(id => this.ensureLocalAsset(id).catch(() => null)));
   },
 
+  /** Synchronously return a live cached Object/Data URL for a `local://asset_*` ref if already resolved. */
+  getCachedUrlSync(srcOrRef: string): string | null {
+    const raw = String(srcOrRef || '').trim();
+    if (!isLocalAssetRef(raw) && !raw.startsWith('asset_')) return null;
+    const id = normalizeAssetId(raw);
+    const entry = urlCache.get(id);
+    if (!entry) return null;
+    if (entry.revokeTimer) {
+      clearTimeout(entry.revokeTimer);
+      entry.revokeTimer = undefined;
+    }
+    return entry.url;
+  },
+
+  /**
+   * Recover a failed `blob:` Object URL by recreating a fresh Object URL or immutable Data URL
+   * straight from `mcq_assets_db` / memory / cloud. Used automatically when Android WebView reclaims blobs.
+   */
+  async recoverUrl(srcOrRef: string): Promise<string | null> {
+    const raw = String(srcOrRef || '').trim();
+    if (!isLocalAssetRef(raw) && !raw.startsWith('asset_')) return null;
+    const id = normalizeAssetId(raw);
+    const prev = urlCache.get(id);
+    if (prev) {
+      if (prev.revokeTimer) clearTimeout(prev.revokeTimer);
+      revokeObjUrl(prev.url);
+      urlCache.delete(id);
+    }
+    const rec = await this.ensureLocalAsset(id);
+    if (!rec || !rec.mimeType.startsWith('image/')) return null;
+    try {
+      const durl = await blobToDataUrl(rec.blob);
+      urlCache.set(id, { url: durl, refs: Math.max(1, prev?.refs ?? 1) });
+      return durl;
+    } catch {
+      const fresh = createObjUrl(rec.blob);
+      if (fresh) {
+        urlCache.set(id, { url: fresh, refs: Math.max(1, prev?.refs ?? 1) });
+        return fresh;
+      }
+      return null;
+    }
+  },
+
   /**
    * Acquire a ref-counted Object URL (for `local://...`) or validated external URL.
    * Call `releaseObjectUrl(idOrRef)` on component unmount!
@@ -570,6 +673,7 @@ export const AssetStorageService = {
     if (rec.mimeType.startsWith('image/')) {
       try {
         const durl = await blobToDataUrl(rec.blob);
+        urlCache.set(id, { url: durl, refs: 1 });
         return { ok: true, url: durl, isLocal: true, mimeType: rec.mimeType };
       } catch {
         return { ok: false, error: 'Could not read stored asset.' };
@@ -585,13 +689,14 @@ export const AssetStorageService = {
     if (!entry) return;
     entry.refs = Math.max(0, entry.refs - 1);
     if (entry.refs === 0) {
+      if (entry.revokeTimer) clearTimeout(entry.revokeTimer);
       entry.revokeTimer = setTimeout(() => {
         const cur = urlCache.get(id);
         if (cur && cur.refs === 0) {
-          revokeObjUrl(cur.url);
+          if (cur.url.startsWith('blob:')) revokeObjUrl(cur.url);
           urlCache.delete(id);
         }
-      }, 2500);
+      }, 20_000);
     }
   },
 
