@@ -28,17 +28,16 @@ import { initPlatform } from './platform/runtime';
 import { applyPerfMode, currentMode, subscribePerf, watchFrameRate } from './platform/perfMode';
 import { installDiagnostics, recordError } from './platform/diagnostics';
 import { initBackButton } from './platform/backButton';
-import { loadTheme, applyThemeToDocument } from './utils/theme';
-import { rotateSkinOnOpen } from './utils/quizSkinStore';
+import { applyThemeToDocument, rotateThemeOnOpen } from './utils/theme';
 import { initNativeInsets } from './platform/insets';
 import App from "./App";
 import { ErrorBoundary } from 'react-error-boundary';
 import { HammerIcon } from 'lucide-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// Paint the saved display mode and skin (auto-rotating if enabled) before React mounts
-applyThemeToDocument(loadTheme());
-rotateSkinOnOpen();
+// Paint the saved AntiGem theme & scenic wallpaper (auto-rotating if enabled) before React mounts
+rotateThemeOnOpen();
+applyThemeToDocument();
 
 const queryClient = new QueryClient();
 

@@ -717,10 +717,10 @@ export default function SettingsPanel({ settings, onChange, collapsible = false 
           </div>
       </CollapsibleSection>
 
-          {/* Quiz skin: the look of the quiz screen (one global choice, also in the quiz under ⋯) */}
-          <CollapsibleSection title="Quiz skin" icon={<Sparkles className="w-3.5 h-3.5 text-primary" />} badge={`${skinInfo.emoji} ${skinInfo.name}`} collapsible={collapsible}>
+          {/* App & Quiz Theme */}
+          <CollapsibleSection title="Theme & Wallpaper" icon={<Sparkles className="w-3.5 h-3.5 text-primary" />} badge={`${skinInfo.emoji} ${skinInfo.name}`} collapsible={collapsible}>
           <div className={collapsible ? '' : 'md:col-span-2 bg-foreground/[0.03] rounded-xl border border-foreground/[0.07] p-4'} data-testid="setup-skin">
-            <p className="mb-3 text-[11px] font-medium leading-snug text-foreground/45">The look of the quiz screen. Works in Light and Dark and can be changed during a quiz.</p>
+            <p className="mb-3 text-[11px] font-medium leading-snug text-foreground/45">Choose from 44+ themes &amp; 18 scenic wallpapers. Works across the app &amp; during quizzes.</p>
             <SkinPicker />
           </div>
           </CollapsibleSection>

@@ -1,11 +1,11 @@
 import { memo, useRef, useState } from 'react';
-import { Check, Minus, Plus, Palette, BookOpenCheck } from 'lucide-react';
+import { Minus, Plus, Palette, BookOpenCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProfileStore, DEFAULT_VISIBILITY } from '../../../hooks/useProfileStore';
 import type { AppTheme } from '../../../types/quiz';
 import ExamDatesManager from '../ExamDatesManager';
-import SkinPicker from '../../quiz/SkinPicker';
-import { setQuizSkin, setSkinAutoRotate } from '../../../utils/quizSkinStore';
+import ThemeGallery from '../../theme/ThemeGallery';
+import { resetAppearanceToDefault } from '../../../utils/theme';
 import FeatureVisibilitySettings from '../FeatureVisibilitySettings';
 import { SettingsSection, SettingRow, SubHeading, Toggle, Segmented } from './controls';
 import type { SectionId } from './settingsSearch';
@@ -21,44 +21,26 @@ function applyFontSize(size: string) {
 }
 const readLS = (k: string, d: string) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 
-const MODE_OPTIONS = [
-  { value: 'light', emoji: '☀️', label: 'Light' },
-  { value: 'dark', emoji: '🌙', label: 'Dark' },
-] as const;
-
-export const AppearanceSection = memo(function AppearanceSection({ open, onToggle, theme, onThemeChange }: SectionProps & { theme: AppTheme; onThemeChange: (t: AppTheme) => void }) {
+export const AppearanceSection = memo(function AppearanceSection({ open, onToggle }: SectionProps & { theme?: AppTheme; onThemeChange?: (t: AppTheme) => void }) {
   const [fontSize, setFontSize] = useState(() => readLS('qmp_font_size', 'medium'));
   const reset = () => {
-    onThemeChange('light');
-    setQuizSkin('classic');
-    setSkinAutoRotate(false);
+    resetAppearanceToDefault();
     setFontSize('medium'); applyFontSize('medium');
     toast.success('Appearance reset to defaults');
   };
 
   return (
     <SettingsSection id="appearance" icon={<Palette className="w-4 h-4" />} open={open} onToggle={onToggle} onReset={reset}>
-      <SubHeading>Display Mode</SubHeading>
-      <SettingRow id="theme" title="Display Mode" hint="Light or Dark. Styles the whole app, quiz and reports" inline={false}
-        control={
-          <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Display mode">
-            {MODE_OPTIONS.map(m => {
-              const active = theme === m.value;
-              return (
-                <button key={m.value} type="button" role="radio" aria-checked={active} data-testid={`theme-${m.value}`}
-                  onClick={() => { onThemeChange(m.value); toast.success(`${m.emoji} ${m.label} mode applied`); }}
-                  className={`relative flex flex-col items-center justify-center gap-1.5 min-h-[88px] rounded-3xl border-2 transition-all active:scale-[0.97] ${active ? 'border-primary bg-primary/10 shadow-sm' : 'border-border bg-card/60 hover:border-foreground/25'}`}>
-                  <span className="text-3xl leading-none">{m.emoji}</span>
-                  <span className="text-sm font-black text-foreground">{m.label}</span>
-                  {active && <Check className="absolute top-2.5 right-2.5 w-4 h-4 text-primary" />}
-                </button>
-              );
-            })}
-          </div>
-        } />
-      <SubHeading>Full-App &amp; Quiz Skins</SubHeading>
-      <SettingRow id="quizSkin" title="App &amp; Quiz skin" hint="Applies across the entire app and active quiz screens (adapts automatically to Light &amp; Dark mode)" inline={false}
-        control={<SkinPicker />} />
+      <SubHeading>Themes &amp; Wallpapers</SubHeading>
+      <SettingRow
+        id="theme"
+        title="Color Theme, Gallery & Wallpaper"
+        hint="Auto / Light / Dark mode, 44+ AntiGem themes, 18 scenic wallpapers, custom photo & JSON studio"
+        inline={false}
+        control={<ThemeGallery />}
+      />
+      <div id="setting-quizSkin" data-setting-id="quizSkin" />
+      <div id="setting-skinAutoRotate" data-setting-id="skinAutoRotate" />
       <SubHeading>Display</SubHeading>
       <SettingRow id="fontSize" title="Text size" hint="Make text smaller or larger across the app" inline={false}
         control={<Segmented label="Text size" value={fontSize as 'small' | 'medium' | 'large'}

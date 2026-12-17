@@ -102,7 +102,7 @@ const CATEGORIES: CategoryData[] = [
     icon: '⚙️',
     label: 'App Settings & Preferences',
     storageKeys: [
-      'qmp_theme', 'qmp_rationale_prefs', 'qmp_report_helper',
+      'qmp_theme', 'qmp_antigem_theme_v1', 'qmp_rationale_prefs', 'qmp_report_helper',
       'qmp_feature_visibility', 'qmp_quiz_skins', 'qmp_profile',
       'rjquiz:profile',
       ...getQmpKeys('qmp_setting'),

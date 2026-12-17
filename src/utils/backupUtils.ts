@@ -265,6 +265,7 @@ const V3_FIELD_MAP: Record<string, string> = {
   rjProfile: 'rjquiz:profile',
   // Theme & appearance
   theme: 'qmp_theme',
+  antigemTheme: 'qmp_antigem_theme_v1',
   accentHsl: 'qmp_accent_hsl',
   accentHex: 'qmp_accent_hex',
   fontSize: 'qmp_font_size',
@@ -334,6 +335,7 @@ const V5_APP_SETTINGS_MAP: Record<string, string> = {
   aiPreferences: 'qmp_ai_prefs',
   rationalePreferences: 'qmp_rationale_prefs',
   theme: 'qmp_theme',
+  antigemTheme: 'qmp_antigem_theme_v1',
   accentColor: 'qmp_accent_hsl',
   accentHex: 'qmp_accent_hex',
   fontSize: 'qmp_font_size',
@@ -487,7 +489,7 @@ export function parseBackupFile(raw: string, fileSize: number): ParsedBackup | {
 export const ALL_APP_KEYS = [
   'qmp_history', 'qmp_profile', 'qmp_pinned', 'qmp_api_keys',
   'qmp_library_tree', 'qmp_templates', 'qmp_settings', 'qmp_ai_prefs',
-  'qmp_rationale_prefs', 'qmp_notes_config', 'qmp_theme', 'qmp_accent_hsl',
+  'qmp_rationale_prefs', 'qmp_notes_config', 'qmp_theme', 'qmp_antigem_theme_v1', 'qmp_accent_hsl',
   'qmp_font_size', 'qmp_glass_intensity', 'qmp_spaced_rep', 'qmp_study_reminders',
   'qmp_auto_backup', 'qmp_chat_btn_pos', 'qmp_training_rationale',
   'qmp_file_tree', 'qmp_file_trash', 'qmp_bookmarks', 'qmp_bookmarks_v2',
@@ -517,7 +519,7 @@ export function gatherAllLocalData(): Record<string, string | undefined> {
     rationalePrefs: g('qmp_rationale_prefs'), libraryTree: g('qmp_library_tree'),
     templates: g('qmp_templates'), notes: g('qmp_notes_config'),
     spacedRepetition: g('qmp_spaced_rep'), studyReminders: g('qmp_study_reminders'),
-    pinnedQuizzes: g('qmp_pinned'), theme: g('qmp_theme'),
+    pinnedQuizzes: g('qmp_pinned'), theme: g('qmp_theme'), antigemTheme: g('qmp_antigem_theme_v1'),
     accentHsl: g('qmp_accent_hsl'), accentHex: g('qmp_accent_hex'),
     fontSize: g('qmp_font_size'), glassIntensity: g('qmp_glass_intensity'),
     autoBackup: g('qmp_auto_backup'), notesConfig: g('qmp_notes_config'),

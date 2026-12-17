@@ -15,7 +15,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { AppTheme } from '../types/quiz';
-import { ChoiceList, PopupShell } from './ui/ChoicePopup';
+import ThemeQuickPanel from './theme/ThemeQuickPanel';
+import { useAntiGemTheme } from '../utils/theme';
 import type { SessionMode } from './SessionSelector';
 import type { QuizResult } from '../types/quiz';
 import { triggerOpenSettings } from './cloud/CloudGate';
@@ -88,11 +89,6 @@ function SyncBadge({ status, pending = 0, onClick, deviceMode = false }: { statu
   );
 }
 
-const THEME_CONFIGS: Record<AppTheme, { label: string; nextLabel: string }> = {
-  light: { label: 'Light', nextLabel: 'Switch to Dark mode' },
-  dark: { label: 'Dark', nextLabel: 'Switch to Light mode' },
-};
-
 function NavbarInner({
   onHome,
   onOpenSettings,
@@ -100,20 +96,20 @@ function NavbarInner({
   updateAvailable,
   syncStatus = 'idle',
   theme,
-  onThemeChange,
+  onOpenAllThemes,
   profileAvatarEmoji,
   profileAvatarUrl,
   onOpenNotifications,
   unreadNotificationCount,
   onOpenSyncCenter,
   onOpenSearch,
-}: NavbarProps) {
+}: NavbarProps & { onOpenAllThemes?: () => void }) {
   const account = useAccount();
   const cloudAuth = useCloudAuth();
   const syncEngine = useSyncState();
   const isLoading = account.loading;
   const user = account.signedIn ? account : null;
-  const themeConf = THEME_CONFIGS[theme];
+  const agTheme = useAntiGemTheme();
   const [themeOpen, setThemeOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
 
@@ -245,13 +241,13 @@ function NavbarInner({
                 </button>
               )}
 
-              {/* Theme toggle */}
+              {/* Theme quick switcher */}
               <button
                 type="button"
                 onClick={() => setThemeOpen(true)}
-                title={`Display mode: ${themeConf.label}`}
+                title={`Theme: ${agTheme.activeTheme.name} (${agTheme.effectiveDark ? 'Dark' : 'Light'})`}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-border/70 bg-card/60 text-foreground/70 shadow-sm transition-all hover:border-foreground/20 hover:text-foreground active:scale-95 shrink-0"
-                aria-label="Display mode"
+                aria-label="Theme & Wallpaper"
                 aria-haspopup="dialog"
                 data-testid="theme-trigger"
               >
@@ -290,12 +286,12 @@ function NavbarInner({
         </div>
       </header>
 
-      <PopupShell open={themeOpen} onClose={() => setThemeOpen(false)} title="Display mode" subtitle="Light or Dark" icon={theme === 'light' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />} testId="popup-theme">
-        <ChoiceList label="Display mode" value={theme} onSelect={v => { onThemeChange(v); setThemeOpen(false); }} options={[
-          { value: 'light', label: 'Light', hint: 'Pure white BitChord Liquid Glass', icon: '☀️' },
-          { value: 'dark', label: 'Dark', hint: 'OLED pure black BitChord Glass', icon: '🌙' },
-        ]} />
-      </PopupShell>
+      <ThemeQuickPanel
+        open={themeOpen}
+        onClose={() => setThemeOpen(false)}
+        onOpenAllThemes={onOpenAllThemes ?? onOpenSettings}
+        testId="popup-theme"
+      />
     </>
   );
 }

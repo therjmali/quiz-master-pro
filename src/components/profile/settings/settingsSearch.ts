@@ -16,7 +16,7 @@ export type SectionId =
 
 export const SECTION_META: Record<SectionId, { title: string; desc: string }> = {
   updates:       { title: 'App updates',             desc: 'Download and install the latest version inside the app' },
-  appearance:    { title: 'Appearance & Skins',      desc: 'Light or Dark mode, 7 full-app skins, auto-rotate and text size' },
+  appearance:    { title: 'Themes & Wallpapers', desc: 'Auto / Light / Dark mode, 44+ themes, 18 scenic worlds, custom picture & JSON studio' },
   accessibility: { title: 'Accessibility',         desc: 'Zoom the whole app in or out' },
   reports:       { title: 'Reports & downloads',     desc: 'PDF layout, notifications and saved files' },
   quiz:          { title: 'Quiz & Study',            desc: 'Study targets, cards, exam dates and quiz features' },
@@ -48,9 +48,9 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'reportNotify', section: 'reports', title: 'Report saved notification', hint: 'Notify when a download finishes', keywords: ['notification', 'download', 'pdf', 'saved', 'alert'] },
   { id: 'reportWhere', section: 'reports', title: 'Where reports are saved', hint: 'Downloads / RJ QUIZ', keywords: ['downloads', 'folder', 'storage', 'location', 'pdf', 'file'] },
   // Appearance
-  { id: 'theme', section: 'appearance', title: 'Display Mode', hint: 'Light or Dark. Styles the whole app, quiz and reports', keywords: ['theme', 'dark mode', 'light mode', 'night', 'black', 'colour scheme', 'skin', 'appearance'] },
-  { id: 'quizSkin', section: 'appearance', title: 'App & Quiz skin', hint: 'Colors the entire app and active quiz screen (Light & Dark)', keywords: ['skin', 'look', 'theme', 'colour', 'color', 'style', 'aurora', 'royal', 'emerald', 'sunset', 'ocean', 'mono', 'classic', 'quiz screen', 'entire app', 'design', 'appearance'] },
-  { id: 'skinAutoRotate', section: 'appearance', title: 'Auto-change skin on open', hint: 'Automatically pick a fresh skin each time RJ QUIZ launches', keywords: ['auto', 'rotate', 'random', 'open', 'launch', 'automatic', 'skin'] },
+  { id: 'theme', section: 'appearance', title: 'Color Theme, Gallery & Wallpaper', hint: 'Auto (System), Light or Dark mode, 44+ themes, 18 scenic wallpapers & custom picture', keywords: ['theme', 'dark mode', 'light mode', 'auto', 'system', 'wallpaper', 'scenic', 'picture', 'photo', 'blur', 'fade', 'nord', 'dracula', 'porcelain', 'discord', 'starry night', 'nebula', 'custom theme', 'json', 'appearance'] },
+  { id: 'quizSkin', section: 'appearance', title: 'App & Quiz skin', hint: 'Colors the entire app and active quiz screen (Light & Dark)', keywords: ['skin', 'look', 'theme', 'colour', 'color', 'style', 'aurora', 'lavender', 'sakura', 'mint', 'ocean', 'mocha', 'midnight', 'quiz screen', 'entire app', 'design', 'appearance'] },
+  { id: 'skinAutoRotate', section: 'appearance', title: 'Auto-change theme on launch', hint: 'Automatically pick a fresh theme each time RJ QUIZ launches', keywords: ['auto', 'rotate', 'random', 'open', 'launch', 'automatic', 'skin', 'theme'] },
   { id: 'fontSize', section: 'appearance', title: 'Text size', hint: 'Make text smaller or larger across the app', keywords: ['font', 'readability', 'large text'] },
   // Accessibility
   { id: 'performance', section: 'accessibility', title: 'Smoothness', hint: 'Full glass or a lighter mode for slower phones', keywords: ['lag', 'slow', 'stutter', 'fps', 'performance', 'battery', 'blur', 'glass', 'fast', 'smooth', 'freeze', 'hang'] },

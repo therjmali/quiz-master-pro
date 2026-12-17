@@ -153,7 +153,8 @@ import { loadFileTree, saveFileTree, getAllFiles, updateNode as updateNodeInTree
 // Hooks
 import { useHistorySync } from './hooks/useHistorySync';
 import { initLocalStores } from './utils/localStores';
-import { loadTheme, persistTheme, applyThemeToDocument } from './utils/theme';
+import { applyThemeToDocument, resolveEffectiveDark, setColorMode, useAntiGemTheme } from './utils/theme';
+import WallpaperBackdrop from './components/theme/WallpaperBackdrop';
 import { useCloudSync } from './hooks/useCloudSync';
 import { SyncStatus } from './components/Navbar';
 import { useTodos } from './hooks/useTodos';
@@ -923,6 +924,7 @@ function AppScreens({
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
     >
       <Toaster position="top-center" closeButton swipeDirections={['left', 'right']} visibleToasts={1} offset={screen === 'quiz' ? 66 : 56} mobileOffset={screen === 'quiz' ? 66 : 56} />
+      <WallpaperBackdrop />
       <OfflineIndicator />
       <CloudGate onSignIn={openSignIn} />
       <SignInWindow />
@@ -942,7 +944,7 @@ function AppScreens({
       )}
 
       <div
-        className={`qmp-shell max-w-full overflow-x-clip ${screen === 'quiz' ? 'qmp-shell-quiz' : ''} ${showBottomNav ? 'qmp-has-nav' : ''}`}
+        className={`qmp-shell relative z-10 max-w-full overflow-x-clip ${screen === 'quiz' ? 'qmp-shell-quiz' : ''} ${showBottomNav ? 'qmp-has-nav' : ''}`}
         style={{ touchAction: 'pan-y' }}
       >
         {screen !== 'quiz' && screen !== 'report-preview' && (
@@ -1416,7 +1418,13 @@ function AppContent() {
   useEffect(() => { settingsRef.current = settings; }, [settings]);
 
   const [currentResult, setCurrentResult] = useState<QuizResult | null>(null);
-  const [theme, setTheme] = useState<AppTheme>(() => loadTheme());
+  const agTheme = useAntiGemTheme();
+  const theme: AppTheme = agTheme.effectiveDark ? 'dark' : 'light';
+  const setTheme: React.Dispatch<React.SetStateAction<AppTheme>> = useCallback((next) => {
+    const cur = resolveEffectiveDark() ? 'dark' : 'light';
+    const val = typeof next === 'function' ? next(cur) : next;
+    setColorMode(val);
+  }, []);
   const [aiPrefs, setAiPrefs] = useState<AIPrefs>(() => {
     try { return { ...DEFAULT_AI_PREFS, ...JSON.parse(localStorage.getItem('qmp_ai_prefs') || '{}') }; } catch { return DEFAULT_AI_PREFS; }
   });
@@ -1474,9 +1482,8 @@ function AppContent() {
   const cloudSync = useCloudSync(user, !!user && !isLoading);
 
   useEffect(() => {
-    persistTheme(theme);
-    applyThemeToDocument(theme);
-  }, [theme]);
+    applyThemeToDocument();
+  }, [agTheme.mode, agTheme.lightId, agTheme.darkId, agTheme.wallpaperMode, agTheme.customThemes]);
   useEffect(() => { try { localStorage.setItem('qmp_settings', JSON.stringify(settings)); } catch {} }, [settings]);
   useEffect(() => { try { localStorage.setItem('qmp_ai_prefs', JSON.stringify(aiPrefs)); } catch {} }, [aiPrefs]);
   useEffect(() => { try { localStorage.setItem('qmp_rationale_prefs', JSON.stringify(rationalePrefs)); } catch {} }, [rationalePrefs]);

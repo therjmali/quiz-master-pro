@@ -68,6 +68,7 @@ const LS_SECTIONS: SectionInfo[] = [
   { key: 'qmp_study_reminder', label: 'Daily reminder', group: 'preferences' },
   { key: 'qmp_study_reminders', label: 'Reminder settings', group: 'preferences' },
   { key: 'qmp_theme', label: 'Theme', group: 'preferences' },
+  { key: 'qmp_antigem_theme_v1', label: 'AntiGem Theme & Wallpaper settings', group: 'preferences' },
   { key: 'qmp_accent_hsl', label: 'Accent colour', group: 'preferences' },
   { key: 'qmp_accent_hex', label: 'Accent colour (hex)', group: 'preferences' },
   { key: 'qmp_font_size', label: 'Text size', group: 'preferences' },

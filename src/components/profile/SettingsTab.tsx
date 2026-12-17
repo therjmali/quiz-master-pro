@@ -52,13 +52,13 @@ const SHELF_GROUPS: { id: ShelfGroupId; label: string }[] = [
 
 const SHELVES: ShelfMeta[] = [
   { id: 'accountShelf', group: 'account', icon: '👤', title: 'Profile & Cloud Sync', subtitle: 'Display name, avatar, sign-in & multi-device sync', sections: ['account', 'cloud'] },
-  { id: 'appearanceShelf', group: 'app', icon: '🎨', title: 'Appearance, Skins & Speed', subtitle: 'Light/Dark mode, full-app Skins, auto-rotate, zoom & smoothness', sections: ['appearance', 'accessibility'] },
+  { id: 'appearanceShelf', group: 'app', icon: '🎨', title: 'Themes, Wallpapers & Speed', subtitle: 'Auto/Light/Dark, 44+ themes, 18 scenic worlds, custom photo, zoom & smoothness', sections: ['appearance', 'accessibility'] },
   { id: 'quizShelf', group: 'study', icon: '🎓', title: 'Quiz, Study Goals & Reports', subtitle: 'Study targets, card layout, exam dates, PDF layout & Downloads', sections: ['quiz', 'reports'] },
   { id: 'toolsShelf', group: 'app', icon: '🔔', title: 'Alerts, AI & Device Tools', subtitle: 'Reminders, haptics, AI keys & templates, widgets & app icon', sections: ['notifications', 'reminders', 'gestures', 'ai', 'integrations', 'device'] },
   { id: 'dataShelf', group: 'data', icon: '💾', title: 'Backups, Library & Updates', subtitle: 'Auto backups, restore, awards, AI notes, trash, updates & reset', sections: ['autobackup', 'library', 'data', 'updates', 'advanced'] },
 ];
 
-const QUICK_SEARCH_CHIPS = ['Skin', 'Auto skin', 'Dark mode', 'Smoothness', 'Zoom', 'Backup', 'Updates', 'Email'];
+const QUICK_SEARCH_CHIPS = ['Themes', 'Wallpaper', 'Auto mode', 'Custom theme', 'Smoothness', 'Zoom', 'Backup', 'Updates'];
 
 function loadOpen(): OpenMap {
   const base = Object.fromEntries(SECTION_ORDER.map(id => [id, id === 'appearance'])) as OpenMap;

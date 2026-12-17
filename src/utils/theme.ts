@@ -1,29 +1,95 @@
 /**
- * Display mode: exactly two, Light and Dark.
+ * AntiGem Unified Theme & Wallpaper Store for RJ QUIZ.
  *
- * Older versions stored other values in `qmp_theme` (amoled = Ink, ancient = Papyrus,
- * glass = Liquid Glass). They are mapped on read so synced / restored data keeps working.
- * Colours come from CSS variables (`.app-light` / `.app-dark` in index.css); Tailwind's
- * `dark:` variant works because `<html>` also gets the `dark` class in dark mode.
+ * Replaces the legacy 2-mode + 7-skin system with AntiGem's full interactive theme & wallpaper engine:
+ *   - 3-way Color Mode: 'system' (Auto), 'light', 'dark'
+ *   - Independent active Light theme (15 built-in) and Dark theme (29 built-in) + custom themes
+ *   - Wallpaper mode: 'theme' (18 scenic procedural worlds), 'none', or 'picture' (user photo)
+ *   - Readability-enforced fade & blur for custom pictures, interactive motion toggle, auto-rotate on launch
+ *   - Backward-compatible migration & sync with legacy `qmp_theme` and `qmp_quiz_skin_v2`
  */
+import { useSyncExternalStore } from 'react';
 import type { AppTheme } from '../types/quiz';
+import {
+  ANTIGEM_BUILT_IN_THEMES,
+  DARK_DEFAULT_ID,
+  LIGHT_DEFAULT_ID,
+  WALLPAPER_ART_PREFIX,
+  computeThemeCssVars,
+  findTheme,
+  getAllThemes,
+  getThemeScenicArtId,
+  importThemeJson,
+  themeHasWallpaper,
+  type AntiGemTheme,
+  type ScenicArtId,
+} from './antigemThemes';
+import { loadUserWallpaper } from './wallpaperStore';
 
 export const THEME_KEY = 'qmp_theme';
+export const ANTIGEM_THEME_KEY = 'qmp_antigem_theme_v1';
+export const ANTIGEM_EVENT = 'qmp-antigem-theme-changed';
 export const DEFAULT_THEME: AppTheme = 'light';
-/** The one fixed BitChord accent (Apple Music Crimson, AA >= 4.5:1 on light, OLED dark, and white). */
+/** Legacy constant kept for compatibility; overridden dynamically by the active AntiGem theme. */
 export const ACCENT_HSL = '351 81% 49%';
 
-function systemPrefersDark(): boolean {
-  try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; }
+export type ColorMode = 'system' | 'light' | 'dark';
+export type WallpaperMode = 'theme' | 'none' | 'picture';
+
+export interface AntiGemThemeState {
+  mode: ColorMode;
+  lightId: string;
+  darkId: string;
+  wallpaperMode: WallpaperMode;
+  wallpaperFade: number;
+  wallpaperSoften: boolean;
+  wallpaperMotion: boolean;
+  autoRotate: boolean;
+  customThemes: AntiGemTheme[];
 }
 
-/** Any stored value (current or legacy) -> 'light' | 'dark'. */
+export const DEFAULT_ANTIGEM_STATE: AntiGemThemeState = {
+  mode: 'system',
+  lightId: LIGHT_DEFAULT_ID,
+  darkId: DARK_DEFAULT_ID,
+  wallpaperMode: 'theme',
+  wallpaperFade: 0.55,
+  wallpaperSoften: true,
+  wallpaperMotion: true,
+  autoRotate: false,
+  customThemes: [],
+};
+
+const LEGACY_SKIN_MAP: Record<string, { light: string; dark: string }> = {
+  classic: { light: LIGHT_DEFAULT_ID, dark: DARK_DEFAULT_ID },
+  aurora: { light: 'mint', dark: 'aurora' },
+  royal: { light: 'lavender', dark: 'nebula' },
+  emerald: { light: 'green_meadow', dark: 'firefly_forest' },
+  sunset: { light: 'autumn_leaves', dark: 'sunset' },
+  ocean: { light: 'seaside', dark: 'deep_sea' },
+  mono: { light: 'paper', dark: 'graphite' },
+};
+
+const APPLIED_VAR_KEYS = new Set<string>();
+let systemListenerBound = false;
+let rotatedThisBoot = false;
+let cachedRawJson: string | null | undefined;
+let cachedStateObj: AntiGemThemeState = DEFAULT_ANTIGEM_STATE;
+
+export function systemPrefersDark(): boolean {
+  try {
+    return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  } catch {
+    return false;
+  }
+}
+
+/** Legacy helper: any stored value -> 'light' | 'dark'. */
 export function normalizeTheme(value: unknown): AppTheme {
   if (value === 'light' || value === 'dark') return value;
   if (value === 'amoled') return 'dark';
   if (value === 'ancient') return 'light';
   if (value === 'glass') {
-    // Liquid Glass followed the phone's setting unless a tone was forced
     let tone: string | null = null;
     try { tone = localStorage.getItem('qmp_glass_tone'); } catch { /* ignore */ }
     if (tone === 'dark') return 'dark';
@@ -33,21 +99,148 @@ export function normalizeTheme(value: unknown): AppTheme {
   return DEFAULT_THEME;
 }
 
-/** The saved mode; a brand-new install (nothing saved yet) follows the phone's light / dark setting once, then keeps its own choice. */
-export function loadTheme(): AppTheme {
-  try {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved) return normalizeTheme(saved);
-    return systemPrefersDark() ? 'dark' : DEFAULT_THEME;
-  } catch { return DEFAULT_THEME; }
-}
-
-/** Quiz-screen skin id that matches a theme mode. */
+/** Legacy helper kept for tests & callers. */
 export function skinIdForTheme(theme: AppTheme): string {
   return theme === 'dark' ? 'night-owl' : 'exam-hall';
 }
 
-/** Persist the theme and keep the legacy quiz-skin key in sync. */
+function sanitizeCustomThemes(raw: unknown): AntiGemTheme[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AntiGemTheme[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 40) : '';
+    const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+    if (!name || !id) continue;
+    const colors: Record<string, string> = {};
+    if (rec.colors && typeof rec.colors === 'object') {
+      for (const [k, v] of Object.entries(rec.colors as Record<string, unknown>)) {
+        if (typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v)) colors[k] = v.toUpperCase();
+      }
+    }
+    const wp = typeof rec.wallpaper === 'string' && (rec.wallpaper === 'image' || rec.wallpaper.startsWith(WALLPAPER_ART_PREFIX))
+      ? rec.wallpaper
+      : undefined;
+    const fadeNum = Number(rec.wallpaperFade);
+    out.push({
+      id,
+      name,
+      dark: Boolean(rec.dark),
+      about: typeof rec.about === 'string' ? rec.about.slice(0, 200) : '',
+      builtIn: false,
+      base: typeof rec.base === 'string' ? rec.base : undefined,
+      colors,
+      wallpaper: wp,
+      wallpaperFade: Number.isFinite(fadeNum) ? Math.max(0, Math.min(0.95, fadeNum)) : undefined,
+      hasArt: !!wp?.startsWith(WALLPAPER_ART_PREFIX),
+    });
+  }
+  return out;
+}
+
+function migrateFromLegacyStorage(): AntiGemThemeState {
+  let rawTheme: string | null = null;
+  let rawSkin: string | null = null;
+  let rawRotate: string | null = null;
+  try {
+    rawTheme = localStorage.getItem(THEME_KEY);
+    rawSkin = localStorage.getItem('qmp_quiz_skin_v2');
+    rawRotate = localStorage.getItem('qmp_skin_auto_rotate_v1');
+  } catch { /* ignore */ }
+
+  let mode: ColorMode = 'system';
+  if (rawTheme === 'light' || rawTheme === 'ancient') mode = 'light';
+  else if (rawTheme === 'dark' || rawTheme === 'amoled') mode = 'dark';
+  else if (rawTheme === 'glass') {
+    const resolved = normalizeTheme('glass');
+    mode = resolved === 'dark' ? 'dark' : 'light';
+  }
+
+  const pair = (rawSkin && LEGACY_SKIN_MAP[rawSkin]) || LEGACY_SKIN_MAP.classic;
+  const autoRotate = rawRotate === '1' || rawRotate === 'true';
+
+  return {
+    ...DEFAULT_ANTIGEM_STATE,
+    mode,
+    lightId: pair.light,
+    darkId: pair.dark,
+    autoRotate,
+  };
+}
+
+function normalizeState(raw: unknown): AntiGemThemeState {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_ANTIGEM_STATE };
+  const rec = raw as Record<string, unknown>;
+  const customThemes = sanitizeCustomThemes(rec.customThemes);
+  const mode: ColorMode = rec.mode === 'light' || rec.mode === 'dark' || rec.mode === 'system' ? rec.mode : 'system';
+  const wallpaperMode: WallpaperMode =
+    rec.wallpaperMode === 'none' || rec.wallpaperMode === 'picture' || rec.wallpaperMode === 'theme'
+      ? rec.wallpaperMode
+      : 'theme';
+
+  const lightCandidate = findTheme(typeof rec.lightId === 'string' ? rec.lightId : '', customThemes);
+  const darkCandidate = findTheme(typeof rec.darkId === 'string' ? rec.darkId : '', customThemes);
+
+  const fadeNum = Number(rec.wallpaperFade);
+  return {
+    mode,
+    lightId: lightCandidate && !lightCandidate.dark ? lightCandidate.id : LIGHT_DEFAULT_ID,
+    darkId: darkCandidate && darkCandidate.dark ? darkCandidate.id : DARK_DEFAULT_ID,
+    wallpaperMode,
+    wallpaperFade: Number.isFinite(fadeNum) ? Math.max(0, Math.min(0.95, fadeNum)) : 0.55,
+    wallpaperSoften: typeof rec.wallpaperSoften === 'boolean' ? rec.wallpaperSoften : true,
+    wallpaperMotion: typeof rec.wallpaperMotion === 'boolean' ? rec.wallpaperMotion : true,
+    autoRotate: Boolean(rec.autoRotate),
+    customThemes,
+  };
+}
+
+export function getAntiGemState(): AntiGemThemeState {
+  try {
+    const raw = localStorage.getItem(ANTIGEM_THEME_KEY);
+    if (raw && raw === cachedRawJson) return cachedStateObj;
+    if (!raw) {
+      const migrated = migrateFromLegacyStorage();
+      cachedRawJson = undefined;
+      cachedStateObj = migrated;
+      return migrated;
+    }
+    const parsed = normalizeState(JSON.parse(raw));
+    cachedRawJson = raw;
+    cachedStateObj = parsed;
+    return parsed;
+  } catch {
+    return cachedStateObj;
+  }
+}
+
+export function resolveEffectiveDark(state: AntiGemThemeState = getAntiGemState()): boolean {
+  if (state.mode === 'dark') return true;
+  if (state.mode === 'light') return false;
+  return systemPrefersDark();
+}
+
+export function getActiveTheme(state: AntiGemThemeState = getAntiGemState(), forcedDark?: boolean): AntiGemTheme {
+  const dark = forcedDark ?? resolveEffectiveDark(state);
+  const targetId = dark ? state.darkId : state.lightId;
+  const found = findTheme(targetId, state.customThemes);
+  if (found && found.dark === dark) return found;
+  return findTheme(dark ? DARK_DEFAULT_ID : LIGHT_DEFAULT_ID, state.customThemes) ?? ANTIGEM_BUILT_IN_THEMES[0];
+}
+
+export function loadTheme(): AppTheme {
+  try {
+    const hasAg = localStorage.getItem(ANTIGEM_THEME_KEY);
+    if (hasAg) return resolveEffectiveDark(getAntiGemState()) ? 'dark' : 'light';
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved) return normalizeTheme(saved);
+    return systemPrefersDark() ? 'dark' : DEFAULT_THEME;
+  } catch {
+    return DEFAULT_THEME;
+  }
+}
+
 export function persistTheme(theme: AppTheme): void {
   try {
     localStorage.setItem(THEME_KEY, theme);
@@ -55,22 +248,232 @@ export function persistTheme(theme: AppTheme): void {
   } catch { /* ignore */ }
 }
 
-export const THEME_COLORS: Record<AppTheme, string> = { light: '#FFFFFF', dark: '#000000' };
-
-/** Apply a mode to <html>: CSS hooks, Tailwind `dark`, native colour-scheme and the browser / status-bar colour. */
-export function applyThemeToDocument(theme: AppTheme): void {
-  const root = document.documentElement;
-  const dark = theme === 'dark';
-  root.classList.toggle('app-light', !dark);
-  root.classList.toggle('app-dark', dark);
-  root.classList.toggle('dark', dark);
-  root.setAttribute('data-theme', theme);
-  root.style.colorScheme = dark ? 'dark' : 'light';
-  // The accent is fixed now: this also overrides any custom accent an older version stored.
-  root.style.setProperty('--primary', ACCENT_HSL);
+function saveState(next: AntiGemThemeState): void {
+  const normalized = normalizeState(next);
+  const json = JSON.stringify(normalized);
+  cachedRawJson = json;
+  cachedStateObj = normalized;
   try {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme]);
-    const bridge = (window as unknown as { QmNative?: { setThemeBars?: (c: string, light: boolean) => void } }).QmNative;
-    bridge?.setThemeBars?.(THEME_COLORS[theme], !dark);
+    localStorage.setItem(ANTIGEM_THEME_KEY, json);
+    localStorage.setItem(THEME_KEY, resolveEffectiveDark(normalized) ? 'dark' : 'light');
   } catch { /* ignore */ }
+  applyThemeToDocument(undefined, normalized);
+  if (typeof window !== 'undefined') {
+    try { window.dispatchEvent(new Event(ANTIGEM_EVENT)); } catch { /* ignore */ }
+  }
+}
+
+function bindSystemListener() {
+  if (systemListenerBound || typeof window === 'undefined' || !window.matchMedia) return;
+  systemListenerBound = true;
+  try {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => {
+      const s = getAntiGemState();
+      if (s.mode === 'system') {
+        applyThemeToDocument(undefined, s);
+        window.dispatchEvent(new Event(ANTIGEM_EVENT));
+      }
+    };
+    mq.addEventListener?.('change', onChange);
+  } catch { /* ignore */ }
+}
+
+export function applyThemeToDocument(overrideTheme?: AppTheme, stateOverride?: AntiGemThemeState): void {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  bindSystemListener();
+
+  const state = stateOverride ?? getAntiGemState();
+  const dark = overrideTheme ? overrideTheme === 'dark' : resolveEffectiveDark(state);
+  const active = getActiveTheme(state, dark);
+  const { cssVars, bgHex } = computeThemeCssVars(active, state.customThemes);
+
+  const root = document.documentElement;
+  if (root.classList) {
+    root.classList.toggle('app-light', !dark);
+    root.classList.toggle('app-dark', dark);
+    root.classList.toggle('dark', dark);
+  }
+  root.setAttribute?.('data-theme', dark ? 'dark' : 'light');
+  root.setAttribute?.('data-ag-theme', active.id);
+  if (root.style) root.style.colorScheme = dark ? 'dark' : 'light';
+
+  const hasWp =
+    state.wallpaperMode === 'picture' ||
+    (state.wallpaperMode === 'theme' && themeHasWallpaper(active));
+  root.setAttribute?.('data-ag-wallpaper', hasWp ? 'on' : 'off');
+
+  for (const oldKey of APPLIED_VAR_KEYS) {
+    if (!(oldKey in cssVars)) root.style?.removeProperty?.(oldKey);
+  }
+  APPLIED_VAR_KEYS.clear();
+  for (const [k, v] of Object.entries(cssVars)) {
+    root.style?.setProperty?.(k, v);
+    APPLIED_VAR_KEYS.add(k);
+  }
+
+  try {
+    document.querySelector?.('meta[name="theme-color"]')?.setAttribute?.('content', bgHex);
+    const bridge = (window as unknown as { QmNative?: { setThemeBars?: (c: string, light: boolean) => void } }).QmNative;
+    bridge?.setThemeBars?.(bgHex, !dark);
+  } catch { /* ignore */ }
+
+  if (state.wallpaperMode === 'picture') {
+    void loadUserWallpaper();
+  }
+}
+
+/* ── Store Actions ── */
+
+export function setColorMode(mode: ColorMode): void {
+  const s = getAntiGemState();
+  saveState({ ...s, mode });
+}
+
+export function selectTheme(themeOrId: AntiGemTheme | string, opts?: { switchMode?: boolean }): { switchedMode?: ColorMode } {
+  const s = getAntiGemState();
+  const theme = typeof themeOrId === 'string' ? findTheme(themeOrId, s.customThemes) : themeOrId;
+  if (!theme) return {};
+  const next: AntiGemThemeState = {
+    ...s,
+    lightId: theme.dark ? s.lightId : theme.id,
+    darkId: theme.dark ? theme.id : s.darkId,
+  };
+  let switchedMode: ColorMode | undefined;
+  const switchMode = opts?.switchMode ?? true;
+  if (switchMode) {
+    const wantMode: ColorMode = theme.dark ? 'dark' : 'light';
+    if (s.mode !== 'system' && s.mode !== wantMode) {
+      next.mode = wantMode;
+      switchedMode = wantMode;
+    }
+  }
+  saveState(next);
+  return { switchedMode };
+}
+
+export function setWallpaperMode(wallpaperMode: WallpaperMode): void {
+  const s = getAntiGemState();
+  saveState({ ...s, wallpaperMode });
+}
+
+export function setWallpaperFade(fade: number): void {
+  const s = getAntiGemState();
+  saveState({ ...s, wallpaperFade: Math.max(0, Math.min(0.95, fade)) });
+}
+
+export function setWallpaperSoften(wallpaperSoften: boolean): void {
+  const s = getAntiGemState();
+  saveState({ ...s, wallpaperSoften });
+}
+
+export function setWallpaperMotion(wallpaperMotion: boolean): void {
+  const s = getAntiGemState();
+  saveState({ ...s, wallpaperMotion });
+}
+
+export function setThemeAutoRotate(autoRotate: boolean): void {
+  const s = getAntiGemState();
+  saveState({ ...s, autoRotate });
+}
+
+export function rotateThemeOnOpen(randomFn: () => number = Math.random, force = false): string {
+  const s = getAntiGemState();
+  if (!s.autoRotate || (!force && rotatedThisBoot)) {
+    applyThemeToDocument(undefined, s);
+    return getActiveTheme(s).id;
+  }
+  rotatedThisBoot = true;
+  const dark = resolveEffectiveDark(s);
+  const currentId = dark ? s.darkId : s.lightId;
+  const pool = getAllThemes(s.customThemes).filter(t => t.dark === dark && t.id !== currentId);
+  if (pool.length === 0) return currentId;
+  const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(randomFn() * pool.length)));
+  const picked = pool[idx];
+  saveState({
+    ...s,
+    lightId: dark ? s.lightId : picked.id,
+    darkId: dark ? picked.id : s.darkId,
+  });
+  return picked.id;
+}
+
+export function saveCustomTheme(theme: AntiGemTheme, apply = true): AntiGemTheme {
+  const s = getAntiGemState();
+  const cleanId = theme.id.trim() || `custom_${theme.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 20)}_${Math.random().toString(36).slice(2, 6)}`;
+  const saved: AntiGemTheme = {
+    ...theme,
+    id: cleanId,
+    builtIn: false,
+    hasArt: !!getThemeScenicArtId(theme),
+  };
+  const customThemes = [...s.customThemes.filter(t => t.id !== cleanId), saved];
+  const next: AntiGemThemeState = { ...s, customThemes };
+  if (apply) {
+    if (saved.dark) next.darkId = saved.id;
+    else next.lightId = saved.id;
+    if (s.mode !== 'system') next.mode = saved.dark ? 'dark' : 'light';
+  }
+  saveState(next);
+  return saved;
+}
+
+export function deleteCustomTheme(id: string): void {
+  const s = getAntiGemState();
+  const customThemes = s.customThemes.filter(t => t.id !== id);
+  const next: AntiGemThemeState = {
+    ...s,
+    customThemes,
+    lightId: s.lightId === id ? LIGHT_DEFAULT_ID : s.lightId,
+    darkId: s.darkId === id ? DARK_DEFAULT_ID : s.darkId,
+  };
+  saveState(next);
+}
+
+export function importCustomThemeFromJson(raw: string, apply = true): { theme?: AntiGemTheme; error?: string } {
+  const res = importThemeJson(raw);
+  if (!res.theme) return res;
+  const saved = saveCustomTheme(res.theme, apply);
+  return { theme: saved };
+}
+
+export function resetAppearanceToDefault(): void {
+  const s = getAntiGemState();
+  saveState({
+    ...DEFAULT_ANTIGEM_STATE,
+    customThemes: s.customThemes,
+  });
+}
+
+export const THEME_COLORS: Record<AppTheme, string> = { light: '#F9F9FB', dark: '#121214' };
+
+export function getActiveScenicArt(state: AntiGemThemeState = getAntiGemState()): ScenicArtId | null {
+  if (state.wallpaperMode !== 'theme') return null;
+  return getThemeScenicArtId(getActiveTheme(state));
+}
+
+/* ── React Subscription Hook ── */
+
+function subscribe(cb: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === ANTIGEM_THEME_KEY || e.key === THEME_KEY) {
+      cachedRawJson = undefined;
+      applyThemeToDocument();
+      cb();
+    }
+  };
+  window.addEventListener(ANTIGEM_EVENT, cb);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(ANTIGEM_EVENT, cb);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+export function useAntiGemTheme(): AntiGemThemeState & { effectiveDark: boolean; activeTheme: AntiGemTheme } {
+  const state = useSyncExternalStore(subscribe, getAntiGemState, () => DEFAULT_ANTIGEM_STATE);
+  const effectiveDark = resolveEffectiveDark(state);
+  const activeTheme = getActiveTheme(state, effectiveDark);
+  return { ...state, effectiveDark, activeTheme };
 }

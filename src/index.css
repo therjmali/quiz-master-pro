@@ -4008,3 +4008,91 @@ html.qmp-scrolling .stat-card {
   opacity: 0;
   pointer-events: none;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ANTIGEM UNIFIED THEME & SCENIC WALLPAPER ENGINE OVERRIDES
+   Applies across both Light and Dark AntiGem themes (44 built-in + custom).
+   ═══════════════════════════════════════════════════════════════════════════ */
+html[data-ag-theme] body,
+html[data-ag-theme] #root {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+html[data-ag-theme] .app-light .glass-card,
+html[data-ag-theme] .app-dark .glass-card {
+  background-color: hsl(var(--card));
+  background-image: none;
+  border-color: hsl(var(--border));
+}
+
+html[data-ag-theme] .app-light .glass-liquid,
+html[data-ag-theme] .app-dark .glass-liquid {
+  background: linear-gradient(165deg, hsl(var(--card)) 0%, hsl(var(--background) / 0.96) 100%);
+  border-color: hsl(var(--border));
+}
+
+html[data-ag-theme] .app-light .glass-header,
+html[data-ag-theme] .app-dark .glass-header {
+  background-color: hsl(var(--background) / 0.88);
+  border-color: hsl(var(--border));
+}
+
+html[data-ag-theme] .app-light .glass-nav,
+html[data-ag-theme] .app-dark .glass-nav,
+html[data-ag-theme] .qmp-dock-bar {
+  background-color: hsl(var(--card) / 0.92);
+  border-color: hsl(var(--border));
+}
+
+html[data-ag-theme] .app-light .quiz-screen-card,
+html[data-ag-theme] .app-dark .quiz-screen-card,
+html[data-ag-theme] .quiz-screen-card.glass-liquid {
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+
+html[data-ag-theme] .quiz-screen-card .premium-quiz-header,
+html[data-ag-theme] .quiz-screen-card .premium-quiz-footer {
+  background-color: hsl(var(--card) / 0.92);
+  border-color: hsl(var(--border));
+}
+
+html[data-ag-theme] .qmp-panel,
+html[data-ag-theme] [role="dialog"] {
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--border));
+}
+
+/* Transparent shell & frosted cards when scenic or photo wallpaper is visible */
+html[data-ag-theme][data-ag-wallpaper="on"] body,
+html[data-ag-theme][data-ag-wallpaper="on"] #root,
+html[data-ag-theme][data-ag-wallpaper="on"] .qmp-app-root {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html[data-ag-theme][data-ag-wallpaper="on"] .glass-card:not(.quiz-screen-card),
+html[data-ag-theme][data-ag-wallpaper="on"] .glass-liquid:not(.quiz-screen-card) {
+  background-color: hsl(var(--card) / 0.88) !important;
+  background-image: none !important;
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+}
+
+html[data-ag-theme][data-ag-wallpaper="on"] .quiz-screen-card {
+  background: hsl(var(--card) / 0.91) !important;
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+}
+
+html.qmp-perf-low[data-ag-wallpaper="on"] .glass-card,
+html.qmp-perf-low[data-ag-wallpaper="on"] .glass-liquid,
+html.qmp-scrolling[data-ag-wallpaper="on"] .glass-card,
+html.qmp-scrolling[data-ag-wallpaper="on"] .glass-liquid {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: hsl(var(--card) / 0.95) !important;
+}

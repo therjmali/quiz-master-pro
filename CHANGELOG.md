@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-17
+
+**AntiGem 44-Theme Interactive Suite, 18 Procedural Scenic Wallpapers, Custom Picture Backdrop & JSON Theme Studio.**
+
+### Added & Changed
+- **44 Built-In AntiGem Themes & 3-Way Color Mode (`antigemThemes.ts`, `theme.ts`):** Imported AntiGem's complete palette engine (15 Light + 29 Dark themes including Porcelain, Discord, Nord, Dracula, Midnight Aurora, Mountain Mist, Starry Night, Nebula, Ocean Dusk, Firefly Forest, Neon Skyline, Winter Night, and more), 3-mode **Auto (System) / Light / Dark** selector with separate active Light & Dark picks, auto WCAG 2.1 contrast enforcement (`on_background >= 7:1`, `primary >= 4.5:1`), Android status/navigation bar sync (`QmNative.setThemeBars`), and seamless migration of legacy `qmp_theme` / `qmp_quiz_skin_v2` settings.
+- **18 Interactive Scenic Wallpapers & Custom Photo Engine (`scenicArt.ts`, `wallpaperStore.ts`, `WallpaperBackdrop.tsx`):** Ported all 18 procedural Canvas 2D landscapes with smooth ambient motion & subtle pointer parallax that auto-pause in Smooth mode (`qmp-perf-low`), during scrolling (`qmp-scrolling`), or under `prefers-reduced-motion`, plus IndexedDB compressed `My picture` wallpapers with contrast-enforced Fade slider (`computeMinFade`) and Soften blur toggle.
+- **Searchable Gallery, Floating Quick Switcher & Custom JSON Studio (`ThemeGallery.tsx`, `ThemeCard.tsx`, `ThemeQuickPanel.tsx`, `Navbar.tsx`, `SkinPicker.tsx`):** Live miniature preview cards, theme search/filters (`All`, `Scenic`, `Custom`), floating `ThemeQuickPanel` from the top bar & live quiz sheet, auto-change on launch option, visual Custom Theme creator/remixer with real-time WCAG contrast check, and AntiGem JSON import/export.
+
 ### Changed (CI only)
 - `scripts/verify-apk.sh` now checks the launcher icons **by name in the resource table** (`aapt2 dump resources`). Android shortens file paths inside an APK (`res/-B.png`), so the old file-name check could never match. It also checks every icon style's resources.
 - The *Verify APK* step publishes its report as an annotation ("APK verify report") so it can be read without raw logs.

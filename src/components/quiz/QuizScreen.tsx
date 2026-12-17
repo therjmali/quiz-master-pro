@@ -12,7 +12,7 @@ import {
 import { QuizQuestion, QuizSettings } from '../../types/quiz';
 import { getMergedBadge } from '../../utils/difficultyBadge';
 import { getActiveSkin, getSkinById } from '../../utils/quizSkins';
-import { skinDef, skinVars, useQuizSkin } from '../../utils/quizSkinStore';
+import { skinDef, useQuizSkin } from '../../utils/quizSkinStore';
 import { quizStreak, isStreakMilestone } from '../../utils/quizStreak';
 import type { ClockPolicy } from '../../utils/quizReconfig';
 import QuizSettingsSheet from './QuizSettingsSheet';
@@ -1000,14 +1000,14 @@ export default function QuizScreen({
 
       {/* ── QUIZ CARD ── */}
       <div
-        className={`relative glass-card quiz-screen-card glass-liquid animate-fade-in ${activeSkin.bgClass} ${skinInfo.serif ? 'qs-serif' : ''}`}
-        data-qskin={skin === 'classic' ? undefined : skin}
+        className={`relative glass-card quiz-screen-card glass-liquid animate-fade-in ${activeSkin.bgClass}`}
+        data-ag-quiz-card="1"
         data-testid="quiz-card"
         tabIndex={0}
         onKeyDown={handleKey}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        style={{ outline: 'none', ...(skinVars(skin) as React.CSSProperties) }}
+        style={{ outline: 'none' }}
       >
         {/* ═══ PREMIUM HEADER ═══ */}
         <PremiumHeader
