@@ -48,7 +48,7 @@ export async function loadUserWallpaper(): Promise<StoredWallpaperPicture | null
     } finally {
       loadedOnce = true;
       loadPromise = null;
-      notify();
+      if (cachedUserPic) notify();
     }
     return cachedUserPic;
   })();

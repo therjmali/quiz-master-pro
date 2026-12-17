@@ -74,6 +74,7 @@ const APPLIED_VAR_KEYS = new Set<string>();
 let systemListenerBound = false;
 let rotatedThisBoot = false;
 let cachedRawJson: string | null | undefined;
+let cachedLegacySig: string | null = null;
 let cachedStateObj: AntiGemThemeState = DEFAULT_ANTIGEM_STATE;
 
 export function systemPrefersDark(): boolean {
@@ -199,17 +200,25 @@ function normalizeState(raw: unknown): AntiGemThemeState {
 export function getAntiGemState(): AntiGemThemeState {
   try {
     const raw = localStorage.getItem(ANTIGEM_THEME_KEY);
-    if (raw && raw === cachedRawJson) return cachedStateObj;
-    if (!raw) {
-      const migrated = migrateFromLegacyStorage();
-      cachedRawJson = undefined;
-      cachedStateObj = migrated;
-      return migrated;
+    if (raw) {
+      if (raw === cachedRawJson) return cachedStateObj;
+      const parsed = normalizeState(JSON.parse(raw));
+      cachedRawJson = raw;
+      cachedLegacySig = null;
+      cachedStateObj = parsed;
+      return parsed;
     }
-    const parsed = normalizeState(JSON.parse(raw));
-    cachedRawJson = raw;
-    cachedStateObj = parsed;
-    return parsed;
+    const sig = [
+      localStorage.getItem(THEME_KEY),
+      localStorage.getItem('qmp_quiz_skin_v2'),
+      localStorage.getItem('qmp_skin_auto_rotate_v1'),
+    ].join('\0');
+    if (cachedRawJson === null && cachedLegacySig === sig) return cachedStateObj;
+    const migrated = migrateFromLegacyStorage();
+    cachedRawJson = null;
+    cachedLegacySig = sig;
+    cachedStateObj = migrated;
+    return migrated;
   } catch {
     return cachedStateObj;
   }

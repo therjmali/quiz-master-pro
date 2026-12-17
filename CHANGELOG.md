@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.5.1] - 2026-12-17
+
+### Fixed
+- **Fresh-Launch Theme Store Stability (`theme.ts`, `wallpaperStore.ts`):** Stabilized `getAntiGemState()` snapshot caching when migrating from fresh/empty local storage so React `useSyncExternalStore` subscribers never re-render repeatedly on first launch, and added regression assertions in `antigemThemes.test.ts`.
+
 ## [4.5.0] - 2026-12-17
 
 **AntiGem 44-Theme Interactive Suite, 18 Procedural Scenic Wallpapers, Custom Picture Backdrop & JSON Theme Studio.**

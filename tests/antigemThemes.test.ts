@@ -137,7 +137,11 @@ test('JSON theme export/import round-trips and validates cleanly', () => {
 test('3-way mode, independent light/dark picks, DOM CSS vars & wallpaper safety floor work', () => {
   const dom = installRichDomStub();
 
+  // useSyncExternalStore referential identity invariant across repeated unpersisted reads
+  assert.strictEqual(getAntiGemState(), getAntiGemState());
+
   setColorMode('light');
+  assert.strictEqual(getAntiGemState(), getAntiGemState());
   selectTheme('sakura', { switchMode: false });
   assert.equal(getActiveTheme(undefined, false).id, 'sakura');
 
