@@ -31,7 +31,8 @@ export interface PushResult {
 }
 export interface RevisionRow { version: number; at: string; deviceId: string | null; keys: string[]; bytes: number }
 
-const TIMEOUT_MS = 30_000;
+/** Per attempt. A slow free-tier server (cold start) or a weak mobile connection needs more than 30 s now and then. */
+const TIMEOUT_MS = 45_000;
 /** Compress sections bigger than this many characters of JSON. */
 export const COMPRESS_THRESHOLD = 48 * 1024;
 
@@ -95,7 +96,23 @@ async function decodeData(data: Record<string, unknown> | undefined): Promise<Re
 
 /* ---- RPC plumbing -------------------------------------------------------------------------- */
 
+/** The calls the engine may repeat after a timeout (see `rpc`). */
+const RETRY_ON_TIMEOUT = new Set(['quiz_sync_pull', 'quiz_sync_push']);
+
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  try {
+    return await rpcOnce<T>(fn, args);
+  } catch (err) {
+    const e = toCloudError(err);
+    if (e.code !== 'timeout' || !RETRY_ON_TIMEOUT.has(fn)) throw e;
+    // A slow answer is usually a cold server or a weak connection: one more try before the engine gives up.
+    // Safe: a pull repeats harmlessly, and a push that did land answers the repeat with a version conflict,
+    // which the engine merges (nothing is applied twice).
+    return rpcOnce<T>(fn, args);
+  }
+}
+
+async function rpcOnce<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {

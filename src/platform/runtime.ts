@@ -1,6 +1,6 @@
 /**
  * Boots the platform features once, at app start:
- *   storage hook -> account (Supabase) -> cloud sync engine -> reload-on-remote-change,
+ *   storage hook -> account (Supabase) -> cloud sync engine -> soft refresh on remote change,
  *   automatic backups, trash retention, reminders, custom app icon, PWA update/install plumbing.
  * Every step is independent and failure-tolerant: a problem in one never stops the app or the others.
  */
@@ -17,38 +17,10 @@ import { retireLegacyShortcut, syncLauncherFromNative } from './launcherIcon';
 import { onLocalChange } from './cloud/changeBus';
 import { isNative } from './native';
 import { initPwa } from './pwa';
+import { requestSoftRefresh, type SoftRefreshDetail } from './softRefresh';
 import { toast } from 'sonner';
 
 let booted = false;
-const RELOAD_KEY = 'qm-cloud-reloads';
-
-let reloadTimer: ReturnType<typeof setTimeout> | null = null;
-
-/** The person is taking a quiz: never reload the page under them. */
-function isQuizInProgress(): boolean {
-  try { return document.documentElement.dataset.qmpScreen === 'quiz'; } catch { return false; }
-}
-
-/**
- * Applying remote data needs a reload so every screen re-reads storage. The reload never interrupts a quiz
- * (it waits until the person leaves it) and is never silently dropped: the old cap of 2 reloads per 30 s threw
- * the refresh away, so a second remote change left the screen stale until a manual restart. Now it waits out
- * the window and then reloads once (still capped, so it can never loop).
- */
-function reloadForRemoteData(): void {
-  if (reloadTimer) return;   // one is already scheduled; it will pick up everything applied so far
-  const attempt = () => {
-    reloadTimer = null;
-    if (isQuizInProgress()) { reloadTimer = setTimeout(attempt, 4_000); return; }
-    const now = Date.now();
-    let recent: number[] = [];
-    try { recent = (JSON.parse(sessionStorage.getItem(RELOAD_KEY) || '[]') as number[]).filter(t => now - t < 30_000); } catch { /* storage blocked: reload once anyway */ }
-    if (recent.length >= 2) { reloadTimer = setTimeout(attempt, Math.max(1_000, 30_000 - (now - recent[0]) + 500)); return; }
-    try { sessionStorage.setItem(RELOAD_KEY, JSON.stringify([...recent, now])); } catch { /* ignore */ }
-    window.location.reload();
-  };
-  reloadTimer = setTimeout(attempt, 900);   // lets the "synced from another device" toast show
-}
 
 export function initPlatform(): void {
   if (booted || typeof window === 'undefined') return;
@@ -69,7 +41,12 @@ export function initPlatform(): void {
       signedIn: () => refreshEngineForAccount(),
       signedOut: () => { void detachCloudAccount(); },
     });
-    window.addEventListener(DATA_APPLIED_EVENT, () => reloadForRemoteData());
+    // Remote data is shown in place (see softRefresh.ts): no reload, so a quiz, an AI chat or a half-typed
+    // question is never thrown away because another device synced.
+    window.addEventListener(DATA_APPLIED_EVENT, (event) => {
+      const detail = (event as CustomEvent<Partial<SoftRefreshDetail>>).detail;
+      requestSoftRefresh({ keys: detail?.keys ?? [], reason: detail?.reason ?? 'sync' });
+    });
     void initCloudAuth();
   }
 

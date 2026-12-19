@@ -122,6 +122,16 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   )
 $$;
 
+-- Sections metadata only (hash / updatedAt / deviceId): all a push needs to answer with. The full payload above also
+-- aggregates every section's value (megabytes) and sizes it, and a push threw all of that away (~0.2 s per push at 1.5 MB).
+create or replace function public._quiz_sync_sections_meta(p_uid uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(
+    jsonb_object_agg(key, jsonb_build_object('hash', hash, 'updatedAt', updated_at, 'deviceId', device_id)),
+    '{}'::jsonb)
+  from public.quiz_sync_sections where user_id = p_uid
+$$;
+
 create or replace function public._quiz_sync_add_revision(p_uid uuid, p_version integer, p_device text, p_keys text[])
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -235,7 +245,7 @@ begin
 
   if coalesce(array_length(applied, 1), 0) = 0 then
     return jsonb_build_object('version', d.version, 'updatedAt', d.updated_at,
-      'sections', (public._quiz_sync_payload(uid, d.version, d.updated_at, null) -> 'sections'),
+      'sections', public._quiz_sync_sections_meta(uid),
       'applied', '[]'::jsonb, 'rejected', rejected, 'unchanged', true);
   end if;
 
@@ -244,7 +254,7 @@ begin
   perform public._quiz_sync_add_revision(uid, d.version, p_device_id, array(select regexp_replace(a, '^-', '') from unnest(applied) a));
 
   return jsonb_build_object('version', d.version, 'updatedAt', d.updated_at,
-    'sections', (public._quiz_sync_payload(uid, d.version, d.updated_at, null) -> 'sections'),
+    'sections', public._quiz_sync_sections_meta(uid),
     'applied', to_jsonb(applied), 'rejected', rejected, 'unchanged', false);
 end $$;
 
@@ -323,6 +333,7 @@ end $$;
 -- ── Lock the functions down: signed-in users only ──────────────────────────
 revoke all on function public._quiz_sync_payload(uuid, integer, timestamptz, jsonb)  from public, anon, authenticated;
 revoke all on function public._quiz_sync_add_revision(uuid, integer, text, text[])   from public, anon, authenticated;
+revoke all on function public._quiz_sync_sections_meta(uuid)                     from public, anon, authenticated;
 
 revoke all on function public.quiz_sync_pull(jsonb)                       from public, anon;
 revoke all on function public.quiz_sync_push(integer, jsonb, text[], text) from public, anon;

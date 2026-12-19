@@ -62,6 +62,7 @@ const REQUIRED = [
   'src/utils/reports/pdf/layout.ts', 'src/utils/reports/pdf/fontSet.ts', 'src/utils/reports/pdf/pdfWriter.ts', 'src/platform/reportFiles.ts', 'scripts/ui-qa-reports.mjs', 'tests/reportEngine.test.ts', 'src/utils/drafts.ts', 'src/components/dashboard/DraftsRail.tsx', 'tests/drafts.test.ts', 'scripts/ui-qa-v29.mjs',
   ...['inter-latin-400', 'inter-latin-700', 'inter-latin-ext-400', 'inter-latin-ext-700', 'inter-greek-400', 'inter-greek-700', 'noto-devanagari-400', 'noto-devanagari-700'].map(f => `src/assets/report-fonts/${f}.ttf`),
   'src/platform/updater.ts', 'src/components/update/UpdatePanel.tsx', 'src/components/settings/SettingsScreen.tsx', 'src/components/profile/ProgressScreen.tsx', 'tests/updaterState.test.ts',
+  'src/platform/softRefresh.ts', 'tests/softRefresh.test.ts', 'scripts/ui-qa-v460.mjs',
   'tests/syncEngine.test.ts', 'tests/backup.test.ts', 'tests/notify.test.ts', 'tests/ai.test.ts', 'tests/platform.test.ts', 'tests/merge3.test.ts',
 ];
 for (const f of REQUIRED) check(`file exists: ${f}`, exists(f), 'missing');
@@ -256,7 +257,7 @@ if (exists('.github/workflows/ci.yml')) {
   check('Realtime watches only tables that exist (quiz_sync_docs) plus a broadcast ping, on separate channels', rtSrc.includes("table: 'quiz_sync_docs'") && rtSrc.includes("'sync-ping'") && !/quiz_attempts|'reports'|'notes'|'bookmarks'/.test(rtSrc), 'Realtime subscribes to tables that are not in the schema');
   check('quiz_schema.sql puts quiz_sync_docs in the realtime publication (idempotent)', read('supabase/quiz_schema.sql').includes('alter publication supabase_realtime add table public.quiz_sync_docs') && read('supabase/quiz_schema.sql').includes('duplicate_object'), 'publication block missing');
   check('a successful sync drains the outbox (by time, not by wrong ids) and pings the other devices', engSrc.includes('dequeueQueuedBefore(startedAtMs)') && !engSrc.includes('dequeueMultiple') && engSrc.includes('sendSyncPing('), 'outbox drain or ping missing');
-  check('one coalesced foreground sync; runtime.ts no longer starts its own syncs; reload never interrupts a quiz', engSrc.includes('requestForegroundSync') && !read('src/platform/runtime.ts').includes('syncFromCloud(') && read('src/platform/runtime.ts').includes('isQuizInProgress'), 'duplicate foreground syncs are back');
+  check('one coalesced foreground sync; runtime.ts starts no syncs of its own; remote data is applied in place (softRefresh), never by reloading the page', engSrc.includes('requestForegroundSync') && !read('src/platform/runtime.ts').includes('syncFromCloud(') && read('src/platform/runtime.ts').includes('requestSoftRefresh('), 'duplicate foreground syncs are back, or remote data reloads the page again');
   check('header cloud badge distinguishes synced / syncing / offline (N) / waiting / retry', read('src/components/Navbar.tsx').includes('syncBadgeCopy') && read('src/platform/cloud/syncBadge.ts').includes("'attention'") && !exists('src/components/cloud/SyncStatusIndicator.tsx'), 'the badge mapping changed');
   // v3.3 contracts
   const popupUi = read('src/components/ui/ChoicePopup.tsx');
@@ -555,6 +556,29 @@ if (checkDist) {
     const bytes = all.reduce((n, f) => n + statSync(d(f)).size, 0);
     pass(`dist size ${(bytes / 1024 / 1024).toFixed(1)} MiB across ${all.length} files`);
   }
+}
+
+// ---------------------------------------------------------------- v4.6 background sync (soft refresh, no reload loop, slow server)
+{
+  // comments are removed first: a contract must not be satisfied (or broken) by a sentence in a comment
+  const code = rel => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  const runtime = code('src/platform/runtime.ts');
+  const soft = code('src/platform/softRefresh.ts');
+  const app = code('src/App.tsx');
+  const theme = code('src/utils/theme.ts');
+  const remote = code('src/platform/cloud/remote.ts');
+  const engine = code('src/platform/cloud/syncEngine.ts');
+  const schema = read('supabase/quiz_schema.sql');
+  check('v4.6 remote data never reloads the page: runtime hands it to requestSoftRefresh', !/location\s*\.\s*reload|reloadForRemoteData/.test(runtime) && /DATA_APPLIED_EVENT[\s\S]{0,200}requestSoftRefresh\(/.test(runtime), 'runtime.ts still reloads on remote data');
+  check('v4.6 soft refresh: busy check covers screens, overlays and focused fields; live keys and screen changes are respected', /IDLE_SCREENS/.test(soft) && /overlayCount\(\)/.test(soft) && /TEXTAREA/.test(soft) && /LIVE_KEYS/.test(soft) && /export function noteScreenChanged/.test(soft), 'softRefresh.ts');
+  check('v4.6 App: screens are keyed by the data epoch, scroll is restored, App state re-reads on SOFT_REFRESH_EVENT', /key=\{`\$\{screen\}:\$\{dataEpoch\}`\}/.test(app) && /takeSavedScroll\(\)/.test(app) && /SOFT_REFRESH_EVENT/.test(app) && /noteScreenChanged\(\)/.test(app), 'App.tsx');
+  check('v4.6 App: a resume triggers one coalesced sync (no direct syncFromCloud per focus / visibility / appStateChange event)', !/syncFromCloud\(/.test(app) && /requestForegroundSync\('app-foreground-resume'\)/.test(app), 'App.tsx');
+  check('v4.6 history hook exposes reloadFromStore and clears the detail cache', /reloadFromStore/.test(read('src/hooks/useHistorySync.ts')) && /detailCacheRef\.current\.clear\(\)/.test(read('src/hooks/useHistorySync.ts')), 'useHistorySync.ts');
+  check('v4.6 theme: "change theme on every open" is shown, never stored (only a forced shuffle is saved)', /rotationOverride/.test(theme) && /if \(force\) \{\s*saveState\(next\)/.test(theme), 'theme.ts writes the rotation to the synced setting again');
+  check('v4.6 drafts: automatic saves are throttled and skipped when nothing changed', /draftSaveDue\(/.test(code('src/hooks/useQuizSession.ts')) && /DRAFT_THROTTLE_MS = 90_000/.test(code('src/utils/drafts.ts')), 'drafts');
+  check('v4.6 slow server: timeouts are classified, retried once per call, and the engine waits instead of showing an error', /e\.status === 504/.test(code('src/platform/cloud/http.ts')) && /RETRY_ON_TIMEOUT/.test(remote) && /isSlow \? 'pending'/.test(engine) && /scheduleSlowRetry\(\)/.test(engine), 'remote.ts / syncEngine.ts');
+  check('v4.6 server: a push answers with the sections metadata only (no full payload built and thrown away)', /function public\._quiz_sync_sections_meta/.test(schema) && !/_quiz_sync_payload\(uid, d\.version, d\.updated_at, null\) -> 'sections'/.test(schema) && /revoke all on function public\._quiz_sync_sections_meta/.test(schema), 'quiz_schema.sql');
+  check('v4.6 changelog and docs carry the entry', read('CHANGELOG.md').includes('## [4.6.0]') && /soft refresh/i.test(read('docs/CLOUD_SETUP.md')), 'CHANGELOG / docs');
 }
 
 // ---------------------------------------------------------------- report

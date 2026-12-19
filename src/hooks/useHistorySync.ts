@@ -370,6 +370,16 @@ export function useHistorySync(user: any, isLoading: boolean) {
   }, [flashSynced]);
   useEffect(() => { refreshRef.current = refreshHistory; }, [refreshHistory]);
 
+  /**
+   * Remote data was written to the history store (cloud sync -> soft refresh): show it without a page reload.
+   * The detail cache is dropped too, so a quiz edited on another device opens with its new questions.
+   */
+  const reloadFromStore = useCallback(async () => {
+    detailCacheRef.current.clear();
+    if (userRef.current) { await refreshRef.current?.(); return; }
+    try { setHistory(await getHistoryAsync()); } catch { /* keep the list that is on screen */ }
+  }, []);
+
   const saveResult = useCallback(async (result: QuizResult) => {
     // Create summary for the history list
     // Store as lightweight summary in history (no quizData/userAnswers in list)
@@ -540,7 +550,7 @@ export function useHistorySync(user: any, isLoading: boolean) {
   return {
     history, setHistory, syncStatus, setSyncStatus,
     historyRef, userRef, recentlyTrashedRef, totalRecords,
-    refreshHistory, saveResult, trashResult, undoLastTrash,
+    refreshHistory, reloadFromStore, saveResult, trashResult, undoLastTrash,
     flashSynced, isDirty, clearDirty, markDirty,
     loadingOlder,
     // New two-tier APIs

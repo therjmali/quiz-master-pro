@@ -549,3 +549,57 @@ test('resume: focus + visibility + app-state events inside one window become a s
     assert.equal(cloud.pulls, afterStop, 'a waiting resume sync is cancelled by stop');
   });
 });
+
+/* ───────────────────────── slow server / offline classification (v4.6.0) ───────────────────────── */
+
+test('a slow server is waiting, not an error: pending phase, no red error, an automatic retry is scheduled, the next success clears it', async () => {
+  const { startSyncEngine, stopSyncEngine, __slowRetriesForTests } = await import('../src/platform/cloud/syncEngine');
+  const a = new Phone('A');
+  a.dev.edit('qmp_settings', settings());
+  await on(a, async () => {
+    startSyncEngine();
+    await new Promise(r => setTimeout(r, 80));                      // boot sync
+    assert.equal(getSyncState().phase, 'synced');
+    a.dev.edit('qmp_settings', settings({ theme: 'light' }));
+    noteLocalChange('qmp_settings');
+    cloud.failNextPushWith = new CloudError('The server took too long to answer.', 'timeout');
+    const res = await syncNow('manual');
+    assert.equal(res.ok, false);
+    assert.equal(getSyncState().phase, 'pending', 'waiting for the server, not "needs attention"');
+    assert.equal(getSyncState().error, null, 'no red error for a slow answer');
+    assert.ok(getSyncState().pendingCount >= 1, 'the change is still counted as waiting');
+    assert.equal(__slowRetriesForTests(), 1, 'a retry (5 s) is scheduled by the engine itself');
+    assert.equal(getOutbox().length, 1, 'nothing was lost');
+
+    const ok = await syncNow('manual');
+    assert.equal(ok.ok, true);
+    assert.equal(getSyncState().phase, 'synced');
+    assert.equal(__slowRetriesForTests(), 0, 'the backoff starts over after a success');
+    assert.equal((cloud.data().qmp_settings as any).theme, 'light');
+    stopSyncEngine();
+    assert.equal(__slowRetriesForTests(), 0);
+  });
+});
+
+test('a real server error is still an error; an offline error is offline (and a later success marks the device online again)', async () => {
+  const a = new Phone('A');
+  a.dev.edit('qmp_settings', settings());
+  await on(a, async () => {
+    await syncNow('initial');
+    a.dev.edit('qmp_settings', settings({ theme: 'light' }));
+    noteLocalChange('qmp_settings');
+    cloud.failNextPushWith = new CloudError('boom', 'request_failed', 500);
+    await syncNow('manual');
+    assert.equal(getSyncState().phase, 'error');
+    assert.equal(getSyncState().error, 'boom');
+
+    cloud.failNextPushWith = new CloudError('You appear to be offline', 'offline', 0);
+    await syncNow('manual');
+    assert.equal(getSyncState().phase, 'offline');
+    assert.equal(getSyncState().online, false);
+
+    assert.equal((await syncNow('manual')).ok, true);
+    assert.equal(getSyncState().phase, 'synced');
+    assert.equal(getSyncState().online, true, 'online again after a sync that worked');
+  });
+});

@@ -32,7 +32,11 @@ export function toCloudError(err: unknown): CloudError {
     || /failed to fetch|networkerror|network request failed|load failed|fetch failed|retryable/i.test(`${e.name ?? ''} ${message}`)
     || e.status === 0;
   if (offline) return new CloudError(OFFLINE_MESSAGE, 'offline', 0);
-  if (/abort|timed? ?out/i.test(`${e.name ?? ''} ${message}`)) return new CloudError('The server took too long to answer.', 'timeout', 0);
+  // Our own time limit, a gateway giving up (502/503/504/546) and Postgres cancelling a slow statement (57014)
+  // are all "the server is slow right now": transient, retried by the engine, never a red error.
+  if (/abort|timed? ?out/i.test(`${e.name ?? ''} ${message}`) || e.code === '57014' || e.status === 502 || e.status === 503 || e.status === 504 || e.status === 546) {
+    return new CloudError('The server took too long to answer.', 'timeout', 0);
+  }
   if (e.status === 401 || e.status === 403 || e.code === '28000' || e.code === 'PGRST301' || /not_authenticated|jwt/i.test(message)) {
     return new CloudError('Your session expired. Please sign in again.', 'session_expired', 401);
   }

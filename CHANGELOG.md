@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-19
+
+**Background sync that never restarts the app, and a calm cloud.**
+
+### Fixed
+- **The app restarted from scratch after every cloud sync (`runtime.ts`).** Any data that arrived from another device ended in `location.reload()` (except during a quiz), so an open result, an AI chat, a half-typed quiz or the scroll position were lost. Remote data is now applied **in place** by the new `platform/softRefresh.ts`: App state (history, settings, AI and rationale preferences) re-reads storage, settings hooks get a `storage` event, the Library tree its own event, and the read-only screens (Home, Practice, Stats, Progress) are re-mounted in place with the scroll position kept and no fade-in replay. Anything the person is working in (a quiz, a popup or sheet, an AI chat, a focused text field, Create, Results, Library, Settings) is never re-mounted: it is refreshed when they leave or close it, and a screen change always mounts fresh. Restore / "Use the cloud copy" started by the person still restart the app once, on purpose.
+- **Endless sync ping-pong between two devices (`theme.ts`).** "Change theme on every open" wrote the random theme into the synced `qmp_antigem_theme_v1` on every start; the other device synced it, reloaded, rotated again and wrote it back (the live project showed a theme change every ~30 s and 430+ versions for one account). The pick is now only *shown* on this device and never stored; a forced "change now" or choosing a theme still stores (and syncs) it.
+- **A cloud version every ~45 s during a quiz (`useQuizSession.ts`, `drafts.ts`).** The draft was re-saved with a new time stamp even when nothing had changed (1,800+ versions on the live project, each with a ~1.3 MB restore snapshot). Automatic saves now happen at most every 90 s and only when answers, flags or position changed (`draftSaveDue`); leaving the quiz or backgrounding the app still always saves.
+- **Three syncs per resume (`App.tsx`).** The App started its own immediate sync on every focus / visibility / app-state event on top of the engine's. It now uses the engine's coalesced `requestForegroundSync`.
+- **"The server took too long to answer" shown as a red error (`syncEngine.ts`, `remote.ts`, `http.ts`).** Pull and push now get one automatic second attempt (45 s each); a timeout, gateway error (502 / 503 / 504 / 546) or cancelled slow statement (57014) shows the badge as *waiting* with no red error, and the engine retries on its own after 5, 10, 20, 40, then 60 s. Offline errors now get the *Offline* phase (the check looked for a code that is never produced) and a successful sync marks the device online again.
+
+### Changed
+- **Server (`supabase/quiz_schema.sql`, applied to the live project):** `quiz_sync_push` answers with the sections' metadata only (`_quiz_sync_sections_meta`) instead of building the full payload (every section's data, aggregated and sized) and discarding it. Measured on 1.5 MB of account data, server time per push went from 932 / 451 / 369 / 390 ms to 202 / 201 / 152 / 217 ms. The `sections` object is identical to before (checked), the function signature and grants are unchanged, so installed apps keep working. Re-run the file once in the SQL editor if you manage the project yourself (`create or replace`, safe to repeat).
+- Sections that screens already follow live (`qmp_drafts_v1`, the theme) never re-mount anything when they sync.
+
+### Tests
+- `tests/softRefresh.test.ts` (11): idle / busy rules (screens, popups, focused fields), re-mount vs wait vs live keys, scroll, storage events, theme rotation (fails on 4.5.1), draft rule, error classification; `tests/syncEngine.test.ts` +2 (slow server, offline); `scripts/ui-qa-v460.mjs` (real Chrome: no reload, Create text survives, theme not stored); `verify-repo` contract checks for all of the above.
+
+### Not changed on purpose
+- A new restore point is still stored for every accepted push (the cap-of-5 behaviour is covered by the SQL tests). With the churn above removed, pushes are far rarer; a time-based throttle of restore points can be added later if wanted.
+
 ## [4.5.1] - 2026-12-17
 
 ### Fixed

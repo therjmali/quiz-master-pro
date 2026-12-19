@@ -5,7 +5,7 @@ import { requestOpenSettingsSection } from './components/cloud/CloudGate';
 import { initReportNotificationTap, pruneMissingReports } from './platform/reportFiles';
 import { nextOpenIndex, prevOpenIndex, canEnterQuestion } from './utils/quizNav';
 import type { ClockPolicy } from './utils/quizReconfig';
-import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense, startTransition } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, lazy, Suspense, startTransition } from 'react';
 import { BrowserRouter, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from 'zitejs/auth';
 import { Toaster } from '@project/components/ui/sonner';
@@ -36,7 +36,8 @@ import ZoomShortcuts from './components/accessibility/ZoomShortcuts';
 import { scrollAndHighlightMatches } from './utils/domHighlight';
 import { openSignIn } from './platform/cloud/signInWindow';
 import { useAccount } from './platform/cloud/useAccount';
-import { syncFromCloud } from './platform/cloud/syncEngine';
+import { requestForegroundSync } from './platform/cloud/syncEngine';
+import { SOFT_REFRESH_EVENT, noteScreenChanged, takeSavedScroll, useDataEpoch, type SoftRefreshDetail } from './platform/softRefresh';
 import { DashboardSkeleton, LibrarySkeleton } from './components/ScreenSkeleton';
 import ReportPreviewPage from './components/reports/ReportPreviewPage';
 import type { ReportPreviewData } from './components/reports/ReportPreviewPage';
@@ -293,6 +294,17 @@ function AppScreens({
   const screenRef = useRef<Screen>('dashboard');
   // lets platform code (e.g. the reload after remote data) know when the person is in the middle of a quiz
   useEffect(() => { document.documentElement.dataset.qmpScreen = screen; }, [screen]);
+  // Soft refresh (platform/softRefresh.ts): fresh cloud data re-mounts the read-only screens in place. A screen
+  // change mounts the next screen fresh anyway, so it also cancels a refresh that was waiting for the person.
+  const dataEpoch = useDataEpoch();
+  useEffect(() => { noteScreenChanged(); }, [screen]);
+  const enterEpochRef = useRef({ screen, epoch: dataEpoch });
+  if (enterEpochRef.current.screen !== screen) enterEpochRef.current = { screen, epoch: dataEpoch };
+  const enterAnimation = enterEpochRef.current.epoch === dataEpoch;   // no fade-in when only the data refreshed
+  useLayoutEffect(() => {
+    const y = takeSavedScroll();
+    if (y && y > 0) window.scrollTo(0, y);
+  }, [dataEpoch]);
   useImmersiveApp(screen === 'quiz'); // distraction-free: status bar hidden on every screen (Settings -> Hide status bar)
 
   const [showOnboarding, setShowOnboarding] = useState(() => {
@@ -983,7 +995,7 @@ function AppScreens({
         )}
 
         <Suspense fallback={<DashboardSkeleton />}>
-        <div key={screen} className="animate-screen-enter">
+        <div key={`${screen}:${dataEpoch}`} className={enterAnimation ? 'animate-screen-enter' : undefined}>
 
 
         {/* Dashboard */}
@@ -1443,8 +1455,9 @@ function AppContent() {
 
   // ── Foreground Lifecycle Sync (App Resume) ──
   useEffect(() => {
+    // Coalesced with the engine's own resume handling: one sync per resume, not one per event.
     const triggerForegroundSync = () => {
-      void syncFromCloud('app-foreground-resume');
+      requestForegroundSync('app-foreground-resume');
     };
 
     const handleVisibility = () => {
@@ -1480,6 +1493,40 @@ function AppContent() {
   // ── History ──
   const historySync = useHistorySync(user, isLoading);
   const cloudSync = useCloudSync(user, !!user && !isLoading);
+
+  // ── Remote data arrived (soft refresh, no reload): re-read the App-level state that mirrors storage ──
+  // Without this a stale in-memory copy would later be written back over what the other device saved.
+  // Settings are held back while a quiz runs (the quiz keeps its own) and applied when it ends.
+  const pendingPrefsRef = useRef(false);
+  const rehydratePrefs = useCallback(() => {
+    pendingPrefsRef.current = false;
+    try {
+      const saved = localStorage.getItem('qmp_settings');
+      if (saved) setSettings(prev => { const next = { ...DEFAULT_SETTINGS, ...JSON.parse(saved) }; return JSON.stringify(next) === JSON.stringify(prev) ? prev : next; });
+    } catch { /* keep the current settings */ }
+    try {
+      const next = { ...DEFAULT_AI_PREFS, ...JSON.parse(localStorage.getItem('qmp_ai_prefs') || '{}') };
+      setAiPrefs(prev => JSON.stringify(next) === JSON.stringify(prev) ? prev : next);
+    } catch { /* keep */ }
+    try {
+      const next = { ...DEFAULT_RATIONALE_PREFS, ...JSON.parse(localStorage.getItem('qmp_rationale_prefs') || '{}') };
+      setRationalePrefs(prev => JSON.stringify(next) === JSON.stringify(prev) ? prev : next);
+    } catch { /* keep */ }
+  }, []);
+  const reloadHistoryFromStore = historySync.reloadFromStore;
+  useEffect(() => {
+    const onSoftRefresh = (event: Event) => {
+      const keys = (event as CustomEvent<SoftRefreshDetail>).detail?.keys ?? [];
+      if (keys.some(k => k === 'qmp_settings' || k === 'qmp_ai_prefs' || k === 'qmp_rationale_prefs')) {
+        if (document.documentElement.dataset.qmpScreen === 'quiz') pendingPrefsRef.current = true;
+        else rehydratePrefs();
+      }
+      if (keys.some(k => k.startsWith('hist:') || k.startsWith('qd:') || k === 'history_trash')) void reloadHistoryFromStore();
+    };
+    window.addEventListener(SOFT_REFRESH_EVENT, onSoftRefresh);
+    return () => window.removeEventListener(SOFT_REFRESH_EVENT, onSoftRefresh);
+  }, [rehydratePrefs, reloadHistoryFromStore]);
+  useEffect(() => { if (screen !== 'quiz' && pendingPrefsRef.current) rehydratePrefs(); }, [screen, rehydratePrefs]);
 
   useEffect(() => {
     applyThemeToDocument();

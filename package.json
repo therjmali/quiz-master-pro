@@ -1,7 +1,7 @@
 {
   "name": "quiz-master-pro",
   "private": true,
-  "version": "4.5.1",
+  "version": "4.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -34,7 +34,8 @@
     "test:ui:v319": "node scripts/ui-qa-v319.mjs",
     "test:ui:v329": "node scripts/ui-qa-v329.mjs",
     "test:ui:v330": "node scripts/ui-qa-v330.mjs",
-    "test:ui:v331": "node scripts/ui-qa-v331.mjs"
+    "test:ui:v331": "node scripts/ui-qa-v331.mjs",
+    "test:ui:v460": "node scripts/ui-qa-v460.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

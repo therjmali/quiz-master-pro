@@ -38,7 +38,7 @@ export default function CloudGate({ onSignIn }: { onSignIn: () => void }) {
     const onApplied = (event: Event) => {
       const detail = (event as CustomEvent<{ reason?: string }>).detail;
       if (detail?.reason === 'restore') return;
-      toast.success('Synced from another device', { description: 'Refreshing to show the latest data...', duration: 2500 });
+      toast.success('Synced from another device', { description: 'Your latest data is already on screen.', duration: 2500 });
     };
     window.addEventListener(DATA_APPLIED_EVENT, onApplied);
     return () => window.removeEventListener(DATA_APPLIED_EVENT, onApplied);

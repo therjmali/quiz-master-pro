@@ -128,6 +128,21 @@ function commit(raw: Record<string, string>): void {
   writeRaw(next);
 }
 
+/** Fewest milliseconds between two automatic draft saves while answering. */
+export const DRAFT_THROTTLE_MS = 90_000;
+
+/**
+ * Should the draft be written now? `force` (leaving the quiz, the app going to the background) always saves.
+ * While answering, a save is a cloud upload, so it waits DRAFT_THROTTLE_MS and happens only when the answers,
+ * flags or position changed (`sig` is a fingerprint of those): re-saving the same answers with a new time stamp
+ * kept the cloud at hundreds of versions a day.
+ */
+export function draftSaveDue(o: { force: boolean; now: number; lastAt: number; sig: string; lastSig: string }): boolean {
+  if (o.force) return true;
+  if (o.now - o.lastAt < DRAFT_THROTTLE_MS) return false;
+  return o.sig !== o.lastSig;
+}
+
 /** Creates or replaces the draft of this quiz. Returns it, or null when there is nothing worth keeping. */
 export function upsertDraft(session: SessionBlob, now = Date.now()): Draft | null {
   if (!session?.quizData?.length) return null;

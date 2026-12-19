@@ -73,6 +73,16 @@ const LEGACY_SKIN_MAP: Record<string, { light: string; dark: string }> = {
 const APPLIED_VAR_KEYS = new Set<string>();
 let systemListenerBound = false;
 let rotatedThisBoot = false;
+/**
+ * The theme picked by "change theme on every open" is only SHOWN, never written to the synced theme setting.
+ * Writing it made every app start look like a settings change: it synced to the other devices, they restarted
+ * (they used to reload on every remote change), rotated again and synced back - an endless ping-pong that
+ * kept the cloud at hundreds of versions a day. `forRaw` ties the pick to the stored setting it was made
+ * from: when that changes (the person picked a theme, or another device synced one) the pick is dropped.
+ */
+let rotationOverride: { forRaw: string | null; lightId?: string; darkId?: string } | null = null;
+let overlayBase: AntiGemThemeState | null = null;
+let overlayOut: AntiGemThemeState | null = null;
 let cachedRawJson: string | null | undefined;
 let cachedLegacySig: string | null = null;
 let cachedStateObj: AntiGemThemeState = DEFAULT_ANTIGEM_STATE;
@@ -197,7 +207,29 @@ function normalizeState(raw: unknown): AntiGemThemeState {
   };
 }
 
+function readStoredRaw(): string | null {
+  try { return localStorage.getItem(ANTIGEM_THEME_KEY); } catch { return null; }
+}
+
+function withRotation(base: AntiGemThemeState): AntiGemThemeState {
+  if (!rotationOverride) return base;
+  if (rotationOverride.forRaw !== readStoredRaw()) { rotationOverride = null; return base; }
+  if (overlayBase === base && overlayOut) return overlayOut;   // a stable object: useSyncExternalStore needs one
+  overlayBase = base;
+  overlayOut = {
+    ...base,
+    lightId: rotationOverride.lightId ?? base.lightId,
+    darkId: rotationOverride.darkId ?? base.darkId,
+  };
+  return overlayOut;
+}
+
+/** The theme settings as the screen shows them (the stored setting plus this start's rotation pick). */
 export function getAntiGemState(): AntiGemThemeState {
+  return withRotation(readStoredState());
+}
+
+function readStoredState(): AntiGemThemeState {
   try {
     const raw = localStorage.getItem(ANTIGEM_THEME_KEY);
     if (raw) {
@@ -258,6 +290,7 @@ export function persistTheme(theme: AppTheme): void {
 }
 
 function saveState(next: AntiGemThemeState): void {
+  rotationOverride = null;   // an explicit change (or a forced shuffle) is the new truth
   const normalized = normalizeState(next);
   const json = JSON.stringify(normalized);
   cachedRawJson = json;
@@ -399,11 +432,23 @@ export function rotateThemeOnOpen(randomFn: () => number = Math.random, force = 
   if (pool.length === 0) return currentId;
   const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(randomFn() * pool.length)));
   const picked = pool[idx];
-  saveState({
+  const next: AntiGemThemeState = {
     ...s,
     lightId: dark ? s.lightId : picked.id,
     darkId: dark ? picked.id : s.darkId,
-  });
+  };
+  if (force) {
+    saveState(next);   // an explicit "shuffle now": the person chose it, so it is stored and synced
+  } else {
+    // Opening the app: show the pick on this device only (see rotationOverride).
+    rotationOverride = { forRaw: readStoredRaw(), ...(dark ? { darkId: picked.id } : { lightId: picked.id }) };
+    overlayBase = null; overlayOut = null;
+    const shown = getAntiGemState();
+    applyThemeToDocument(undefined, shown);
+    if (typeof window !== 'undefined') {
+      try { window.dispatchEvent(new Event(ANTIGEM_EVENT)); } catch { /* ignore */ }
+    }
+  }
   return picked.id;
 }
 

@@ -281,6 +281,9 @@ let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let queueWorkerTimer: ReturnType<typeof setInterval> | null = null;
 let localTimer: ReturnType<typeof setTimeout> | null = null;
 let settleTimer: ReturnType<typeof setTimeout> | null = null;
+/** A slow server is not an error: the engine waits (5, 10, 20, 40, then 60 s) and tries again by itself. */
+let slowTimer: ReturnType<typeof setTimeout> | null = null;
+let slowRetries = 0;
 let unsubscribers: Array<() => void> = [];
 let running: Promise<SyncResult> | null = null;
 let queued = false;
@@ -415,10 +418,13 @@ export function stopSyncEngine(): void {
   if (queueWorkerTimer) clearInterval(queueWorkerTimer);
   if (localTimer) clearTimeout(localTimer);
   if (settleTimer) clearTimeout(settleTimer);
+  if (slowTimer) clearTimeout(slowTimer);
   pollTimer = null;
   queueWorkerTimer = null;
   localTimer = null;
   settleTimer = null;
+  slowTimer = null;
+  slowRetries = 0;
 
   unsubscribers.forEach((u) => u());
   unsubscribers = [];
@@ -474,22 +480,27 @@ export function syncNow(reason = 'manual'): Promise<SyncResult> {
 
   running = (async () => {
     try {
-      return await performSync(reason);
+      const res = await performSync(reason);
+      if (res.ok) slowRetries = 0;
+      return res;
     } catch (err) {
       const e = toCloudError(err);
       const notSetUp = e.code === 'not_set_up';
-      const isNetwork = e.code === 'network';
+      const isNetwork = e.code === 'network' || e.code === 'offline';
+      const isSlow = e.code === 'timeout';
 
       // Record failure for pending outbox items so exponential backoff engages
       const pendingItems = getEligibleItems();
       pendingItems.forEach((item) => recordFailure(item.id, e.message));
 
       setState({
-        phase: notSetUp ? 'not-set-up' : isNetwork ? 'offline' : 'error',
-        error: e.message,
+        phase: notSetUp ? 'not-set-up' : isNetwork ? 'offline' : isSlow ? 'pending' : 'error',
+        // A slow server is only "waiting": no red error, the engine retries by itself (see scheduleSlowRetry).
+        error: isSlow ? null : e.message,
         online: isNetwork ? false : state.online,
-        pendingCount: getPendingQueueCount(),
+        pendingCount: Math.max(getPendingQueueCount(), isSlow ? 1 : 0),
       });
+      if (isSlow) scheduleSlowRetry();
       saveMeta({ ...loadMeta(), lastError: e.message });
       return { ok: false, reason, error: e.message };
     } finally {
@@ -505,6 +516,16 @@ export function syncNow(reason = 'manual'): Promise<SyncResult> {
 
   return running;
 }
+
+function scheduleSlowRetry(): void {
+  if (!started || !state.autoSync || slowTimer) return;
+  const delay = Math.min(60_000, 5_000 * 2 ** Math.min(slowRetries, 4));
+  slowRetries++;
+  slowTimer = setTimeout(() => { slowTimer = null; void syncNow('slow-server-retry'); }, delay);
+}
+
+/** Exposed for the tests: how many automatic retries the slow-server backoff has made so far. */
+export function __slowRetriesForTests(): number { return slowRetries; }
 
 /* ---- Core Sync Execution ------------------------------------------------------------------- */
 
@@ -559,6 +580,7 @@ async function performSync(reason: string): Promise<SyncResult> {
     saveMeta(nextMeta);
     setState({
       phase: 'synced',
+      online: true,
       lastSyncAt: nextMeta.lastSyncAt,
       version: doc.version,
       error: null,
@@ -734,6 +756,7 @@ async function performSync(reason: string): Promise<SyncResult> {
 
   setState({
     phase: 'synced',
+    online: true,
     lastSyncAt: nextMeta.lastSyncAt,
     lastPushAt: pushed.length ? nextMeta.lastSyncAt : state.lastPushAt,
     version,
@@ -892,6 +915,7 @@ export function __resetEngineForTests(): void {
   started = false;
   running = null;
   queued = false;
+  slowRetries = 0;
   dirty = true;
   changeSeq = 0;
   pendingChoice = null;

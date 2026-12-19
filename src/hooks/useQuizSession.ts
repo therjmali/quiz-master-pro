@@ -7,7 +7,7 @@ import { calculateScore } from '../utils/scoring';
 import { saveConfidenceRecord } from '../utils/confidenceTracker';
 import { addWrongQuestionsToSR } from '../utils/spacedRepetition';
 import { toast } from 'sonner';
-import { getDraft, removeDraftForQuiz, upsertDraft, type SessionBlob } from '../utils/drafts';
+import { draftSaveDue, getDraft, removeDraftForQuiz, upsertDraft, type SessionBlob } from '../utils/drafts';
 import { generateUUID } from '../platform/cloud/uuid';
 
 const SESSION_KEY = 'qmp_active_session';
@@ -66,6 +66,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
   }, []);
 
   const lastDraftAtRef = useRef(0);
+  const lastDraftSigRef = useRef('');
   /**
    * True once the quiz was finished. The questions stay loaded for the results screen, so without this the
    * "save when the app goes to the background / page hides / every 15 s" handlers re-created the draft and the
@@ -80,11 +81,18 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     totalTimeLeft: totalTimeLeftRef.current, savedAt: Date.now(),
     targetFolderId: targetFolderIdRef.current,
   }), [settingsRef]);
-  /** Keeps the quiz in Drafts (max 5, one per quiz, synced). `force` skips the 45 s throttle used while answering. */
+  /**
+   * Keeps the quiz in Drafts (max 5, one per quiz, synced). `force` (leaving, background) always saves.
+   * While answering, a draft is saved at most every 90 s and only when the answers, flags or position changed:
+   * every save is a cloud upload, and re-saving the same answers with a new time stamp kept the cloud at
+   * hundreds of versions a day.
+   */
   const saveDraftNow = useCallback((force = false) => {
     if (finishedRef.current || !quizDataRef.current.length) return null;
-    if (!force && Date.now() - lastDraftAtRef.current < 45_000) return null;
+    const sig = JSON.stringify([currentIdxRef.current, userAnswersRef.current, flaggedRef.current]);
+    if (!draftSaveDue({ force, now: Date.now(), lastAt: lastDraftAtRef.current, sig, lastSig: lastDraftSigRef.current })) return null;
     lastDraftAtRef.current = Date.now();
+    lastDraftSigRef.current = sig;
     return upsertDraft(sessionBlob());
   }, [sessionBlob]);
 
