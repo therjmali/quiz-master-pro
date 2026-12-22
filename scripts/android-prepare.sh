@@ -76,6 +76,11 @@ if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
   sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET" />\n    <application#' "$MANIFEST"
 fi
 
+# Package visibility (Android 11+) for direct file share into official Claude / Gemini apps.
+if ! grep -q 'com.anthropic.claude' "$MANIFEST"; then
+  sed -i 's#<application#<queries>\n        <package android:name="com.anthropic.claude" />\n        <package android:name="com.google.android.apps.bard" />\n    </queries>\n    <application#' "$MANIFEST"
+fi
+
 # In-app updates: let the user confirm installing the downloaded update (Android still asks every time).
 if ! grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' "$MANIFEST"; then
   sed -i 's#<application#<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application#' "$MANIFEST"

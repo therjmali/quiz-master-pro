@@ -1,10 +1,12 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useMemo } from 'react';
 import {
   Download, Upload, Loader2, FileJson, AlertTriangle, Trash2,
   FolderTree, Bookmark, Settings2, Database, RotateCcw,
   FileText, BookOpen, Palette, Key, CalendarDays, Brain,
-  Clock, Layers, Sparkles, Shield,
+  Clock, Layers, Sparkles, Shield, Share2,
 } from 'lucide-react';
+import { saveBlobFile } from '../../platform/files';
+import ShareToAiSheet, { type ShareToAiPayload } from '../ai/ShareToAiSheet';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -75,9 +77,12 @@ function formatDate(iso: string | undefined): string {
 export default function BackupSection({ isLoggedIn, history }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Download state
+  // Download / Share state
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
+  const [sharingFile, setSharingFile] = useState(false);
+  const [shareAiOpen, setShareAiOpen] = useState(false);
+  const shareAiPayload: ShareToAiPayload = useMemo(() => ({ kind: 'backup', history }), [history]);
 
   // Import state
   const [pendingImport, setPendingImport] = useState<{
@@ -248,6 +253,38 @@ export default function BackupSection({ isLoggedIn, history }: Props) {
       setDownloadProgress(0);
     }
   }, [downloading]);
+
+  /* ─── Share raw restore backup file via OS share sheet (Android) / download ─── */
+  const handleShareBackupFile = useCallback(async () => {
+    if (sharingFile || downloading) return;
+    setSharingFile(true);
+    try {
+      let localHistory: any[] = [];
+      try { localHistory = await getHistory(); } catch { /* */ }
+      const { results: hydrated } = await import('../../utils/reports/loadFull').then(m => m.loadFullResults(localHistory.slice(0, 60))).catch(() => ({ results: localHistory }));
+      const byKey = new Map<string, any>(hydrated.map((r: any) => [r.id || String(r.timestamp), r] as const));
+      const merged = localHistory.map((r: any) => byKey.get(r.id || String(r.timestamp)) ?? r);
+      const localData = await gatherAllLocalDataWithIDB(idbGet);
+      const visualAssets = await AssetStorageService.exportAssetsForBackup().catch(() => []);
+      const backupData = buildBackupPayload({
+        cloudRecords: merged,
+        localData,
+        userEmail: 'local',
+        userName: 'local',
+        visualAssets,
+      });
+      backupData._meta.backupScope = 'local-only';
+      const jsonStr = JSON.stringify(backupData, null, 2);
+      const fname = `quiz-master-pro-backup-${new Date().toISOString().split('T')[0]}.json`;
+      await saveBlobFile(fname, new Blob([jsonStr], { type: 'application/json' }));
+      localStorage.setItem('qmp_last_local_backup', String(Date.now()));
+      toast.success(`Shared backup file (${merged.length} quizzes)`);
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not share backup file');
+    } finally {
+      setSharingFile(false);
+    }
+  }, [sharingFile, downloading]);
 
   /* ─── File import (parse with unified parser) ─── */
   const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -572,6 +609,28 @@ export default function BackupSection({ isLoggedIn, history }: Props) {
               <span className="text-xs font-bold text-foreground">Import Backup</span>
             </button>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
+            <button
+              type="button"
+              onClick={handleShareBackupFile}
+              disabled={sharingFile || downloading}
+              className="min-h-[42px] flex items-center justify-center gap-2 rounded-xl border border-border bg-card hover:bg-muted px-3 py-2.5 text-xs font-bold text-foreground transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+            >
+              {sharingFile ? <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" /> : <Share2 className="w-3.5 h-3.5 text-primary" />}
+              <span>{sharingFile ? 'Preparing…' : 'Share Backup File (.json)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShareAiOpen(true)}
+              className="min-h-[42px] flex items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/10 hover:bg-primary/16 px-3 py-2.5 text-xs font-extrabold text-primary transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Share Backup &amp; Progress to AI</span>
+            </button>
+          </div>
+
+          <ShareToAiSheet open={shareAiOpen} onClose={() => setShareAiOpen(false)} payload={shareAiPayload} />
 
           <p className="text-[10px] text-foreground/30 mt-3 flex items-center gap-1.5">
             <Shield className="w-3 h-3 flex-shrink-0" />

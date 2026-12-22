@@ -17,6 +17,7 @@ import { shareSavedReport } from '../../platform/reportFiles';
 import type { PreviewFonts } from '../../utils/reports/pdf/reportFonts';
 
 import { syncFromCloud } from '../../platform/cloud/syncEngine';
+import { computeScrollHideDecision } from '../../platform/scrollChrome';
 
 export type { ReportPreviewData } from './reportSession';
 
@@ -64,6 +65,9 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
   const [menu, setMenu] = useState(false);
   const [popup, setPopup] = useState<PopupName>(null);
   const [fullScreen, setFullScreen] = useState(false);
+  const [barsHidden, setBarsHidden] = useState(false);
+  const barsHiddenRef = useRef(false);
+  barsHiddenRef.current = barsHidden;
   const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(null);
   const aiCancel = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -207,6 +211,55 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
     el.addEventListener('touchmove', move, { passive: false });
     return () => { ro.disconnect(); el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); };
   }, []);
+
+  // ── Auto-hide top bar & bottom pill on downward scroll inside report viewer ──
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let lastY = el.scrollTop;
+    let ticking = false;
+    let lockedUntil = 0;
+
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = Math.max(0, el.scrollTop);
+        const now = performance.now ? performance.now() : Date.now();
+        if (fullScreen || popup || menu || el.scrollHeight - el.clientHeight <= 200) {
+          if (barsHiddenRef.current) setBarsHidden(false);
+          lastY = y;
+          return;
+        }
+        if (now < lockedUntil) {
+          lastY = y;
+          return;
+        }
+        const next = computeScrollHideDecision({
+          y,
+          prevY: lastY,
+          currentlyHidden: barsHiddenRef.current,
+          hideThreshold: 96,
+          downDelta: 14,
+          upDelta: 10,
+          topReveal: 48,
+        });
+        if (next !== barsHiddenRef.current) {
+          lockedUntil = now + 320;
+          setBarsHidden(next);
+        }
+        lastY = y;
+      });
+    };
+
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [fullScreen, popup, menu]);
+
+  useEffect(() => {
+    if (popup || menu || fullScreen) setBarsHidden(false);
+  }, [popup, menu, fullScreen, opts.kind]);
   const fitWidth = Math.min(Math.max(boxW - (fullScreen ? 12 : 24), 240), fullScreen ? 980 : 860);
   const pageWidth = Math.round(fitWidth * zoom);
   const onVisible = useCallback((i: number) => setPage(i + 1), []);
@@ -266,61 +319,83 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
 
   return (
     <OverlayLayer layer="panel">
-    <div ref={containerRef} className="fixed inset-0 flex flex-col bg-background text-foreground" style={{ paddingTop: fullScreen ? '0px' : 'var(--qmp-inset-top, 0px)', zIndex: 'var(--qmp-z-panel)' }} data-screen="report-preview" data-fullscreen={fullScreen ? 'true' : undefined}>
-      {/* top bar (hidden cleanly in distraction-free full screen) */}
+    <div ref={containerRef} className="fixed inset-0 flex flex-col bg-background text-foreground" style={{ paddingTop: fullScreen ? '0px' : 'var(--qmp-inset-top, 0px)', zIndex: 'var(--qmp-z-panel)' }} data-screen="report-preview" data-fullscreen={fullScreen ? 'true' : undefined} data-bars-hidden={barsHidden ? 'true' : undefined}>
+      {/* Collapsible top bar + tabs + options + missing AI (smoothly auto-hides while reading reports) */}
       {!fullScreen && (
-      <header className="flex items-center gap-2 border-b border-border bg-card/80 px-3 py-2.5 backdrop-blur-xl">
-        <button type="button" onClick={onBack} aria-label="Back" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95"><ArrowLeft className="h-4 w-4" /></button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[9px] font-black uppercase tracking-[0.14em] text-foreground/35">Report preview</p>
-          <h2 className="truncate text-[15px] font-black leading-tight">{activeTitle}</h2>
-        </div>
-        {built.status === 'ready' && <span className="hidden shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-black text-foreground/55 min-[380px]:inline">{page}/{total}</span>}
-        <button type="button" onClick={() => void doExport('pdf')} disabled={built.status !== 'ready' || !!busy} aria-label="Download PDF"
-          className="flex h-10 items-center gap-1.5 rounded-2xl bg-primary px-3.5 text-[12px] font-black text-primary-foreground shadow-lg shadow-primary/25 transition-transform active:scale-95 disabled:opacity-40">
-          <Download className="h-4 w-4" /> PDF
-        </button>
-        <button type="button" onClick={() => setMenu(true)} disabled={built.status !== 'ready' || !!busy} aria-label="More formats and share"
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95 disabled:opacity-40"><Share2 className="h-4 w-4" /></button>
-      </header>
-      )}
-
-      {/* report type tabs */}
-      {!fullScreen && session && (
-        <nav className="flex gap-1.5 overflow-x-auto border-b border-border bg-card/40 px-3 py-2 [scrollbar-width:none]" role="tablist" aria-label="Report type">
-          {TABS.map(t => (
-            <button key={t.key} type="button" role="tab" aria-selected={opts.kind === t.key} onClick={() => patch({ kind: t.key, answers: null })}
-              className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-2 text-[12px] font-black transition-all active:scale-95 ${opts.kind === t.key ? 'border-primary/40 bg-primary/15 text-primary' : 'border-transparent text-foreground/50'}`}>
-              <span className="mr-1">{t.icon}</span>{t.label}
+      <div className={`qmp-report-topbar ${barsHidden ? 'is-hidden' : ''}`}>
+        <div className="qmp-report-topbar-inner">
+          <header className="flex items-center gap-2 border-b border-border bg-card/80 px-3 py-2.5 backdrop-blur-xl">
+            <button type="button" onClick={onBack} aria-label="Back" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95"><ArrowLeft className="h-4 w-4" /></button>
+            <div className="min-w-0 flex-1">
+              <p className="text-[9px] font-black uppercase tracking-[0.14em] text-foreground/35">Report preview</p>
+              <h2 className="truncate text-[15px] font-black leading-tight">{activeTitle}</h2>
+            </div>
+            {built.status === 'ready' && <span className="hidden shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-black text-foreground/55 min-[380px]:inline">{page}/{total}</span>}
+            <button type="button" onClick={() => void doExport('pdf')} disabled={built.status !== 'ready' || !!busy} aria-label="Download PDF"
+              className="flex h-10 items-center gap-1.5 rounded-2xl bg-primary px-3.5 text-[12px] font-black text-primary-foreground shadow-lg shadow-primary/25 transition-transform active:scale-95 disabled:opacity-40">
+              <Download className="h-4 w-4" /> PDF
             </button>
-          ))}
-        </nav>
-      )}
+            <button type="button" onClick={() => setMenu(true)} disabled={built.status !== 'ready' || !!busy} aria-label="More formats and share"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95 disabled:opacity-40"><Share2 className="h-4 w-4" /></button>
+          </header>
 
-      {/* options: each one opens a small popup window listing every choice (nothing changes by a bare tap) */}
-      {!fullScreen && session && opts.kind !== 'revision' && (
-        <div className="flex gap-1.5 overflow-x-auto border-b border-border bg-background px-3 py-2 [scrollbar-width:none]" aria-label="Report options">
-          <PopupTrigger testId="opt-answers" icon={ANSWER_ICON[answerMode]} label="Answers" value={ANSWER_SHORT[answerMode]} active={answerMode !== 'none'} onClick={() => setPopup('answers')} />
-          <PopupTrigger testId="opt-include" icon="📖" label="Include" value={`${includeCount} on`} active={includeCount > 0} onClick={() => setPopup('include')} />
-          <PopupTrigger testId="opt-layout" icon="▥" label="Layout" value={`${prefs.columns} col · ${SIZE_LABEL[prefs.fontSize]}`} onClick={() => setPopup('layout')} />
-          <PopupTrigger testId="opt-questions" icon="🎚️" label="Questions" value={`${LEVEL_LABEL[opts.difficulty]} · ${opts.order === 'original' ? 'Book' : 'Attempt'}`} active={opts.difficulty !== 'all'} onClick={() => setPopup('questions')} />
-        </div>
-      )}
-      {!fullScreen && missingAi > 0 && (
-        <div className="flex items-center gap-2 border-b border-primary/20 bg-primary/5 px-3 py-2 text-[11px]">
-          <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-          {aiProgress ? (
-            <>
-              <span className="flex-1 font-bold">Writing AI explanations… {aiProgress.done}/{aiProgress.total}</span>
-              <button type="button" onClick={() => { aiCancel.current = true; }} className="rounded-full border border-border px-3 py-1 font-bold">Stop</button>
-            </>
-          ) : (
-            <>
-              <span className="flex-1 text-foreground/70">{missingAi} question{missingAi === 1 ? ' has' : 's have'} no AI explanation yet.</span>
-              <button type="button" onClick={() => void generateAi()} className="rounded-full bg-primary px-3 py-1.5 font-black text-primary-foreground active:scale-95">Generate</button>
-            </>
+          {/* report type tabs */}
+          {session && (
+            <nav className="flex gap-1.5 overflow-x-auto border-b border-border bg-card/40 px-3 py-2 [scrollbar-width:none]" role="tablist" aria-label="Report type">
+              {TABS.map(t => (
+                <button key={t.key} type="button" role="tab" aria-selected={opts.kind === t.key} onClick={() => patch({ kind: t.key, answers: null })}
+                  className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-2 text-[12px] font-black transition-all active:scale-95 ${opts.kind === t.key ? 'border-primary/40 bg-primary/15 text-primary' : 'border-transparent text-foreground/50'}`}>
+                  <span className="mr-1">{t.icon}</span>{t.label}
+                </button>
+              ))}
+            </nav>
+          )}
+
+          {/* options: each one opens a small popup window listing every choice (nothing changes by a bare tap) */}
+          {session && opts.kind !== 'revision' && (
+            <div className="flex gap-1.5 overflow-x-auto border-b border-border bg-background px-3 py-2 [scrollbar-width:none]" aria-label="Report options">
+              <PopupTrigger testId="opt-answers" icon={ANSWER_ICON[answerMode]} label="Answers" value={ANSWER_SHORT[answerMode]} active={answerMode !== 'none'} onClick={() => setPopup('answers')} />
+              <PopupTrigger testId="opt-include" icon="📖" label="Include" value={`${includeCount} on`} active={includeCount > 0} onClick={() => setPopup('include')} />
+              <PopupTrigger testId="opt-layout" icon="▥" label="Layout" value={`${prefs.columns} col · ${SIZE_LABEL[prefs.fontSize]}`} onClick={() => setPopup('layout')} />
+              <PopupTrigger testId="opt-questions" icon="🎚️" label="Questions" value={`${LEVEL_LABEL[opts.difficulty]} · ${opts.order === 'original' ? 'Book' : 'Attempt'}`} active={opts.difficulty !== 'all'} onClick={() => setPopup('questions')} />
+            </div>
+          )}
+          {missingAi > 0 && (
+            <div className="flex items-center gap-2 border-b border-primary/20 bg-primary/5 px-3 py-2 text-[11px]">
+              <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+              {aiProgress ? (
+                <>
+                  <span className="flex-1 font-bold">Writing AI explanations… {aiProgress.done}/{aiProgress.total}</span>
+                  <button type="button" onClick={() => { aiCancel.current = true; }} className="rounded-full border border-border px-3 py-1 font-bold">Stop</button>
+                </>
+              ) : (
+                <>
+                  <span className="flex-1 text-foreground/70">{missingAi} question{missingAi === 1 ? ' has' : 's have'} no AI explanation yet.</span>
+                  <button type="button" onClick={() => void generateAi()} className="rounded-full bg-primary px-3 py-1.5 font-black text-primary-foreground active:scale-95">Generate</button>
+                </>
+              )}
+            </div>
           )}
         </div>
+      </div>
+      )}
+
+      {/* Ultra-premium floating Reading Status Pill when report bars auto-hide */}
+      {!fullScreen && barsHidden && built.status === 'ready' && (
+        <button
+          type="button"
+          onClick={() => setBarsHidden(false)}
+          data-testid="report-status-pill"
+          aria-label="Show report header and page controls"
+          className="qmp-floating-status fixed left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-bold text-foreground transition-all active:scale-95 cursor-pointer"
+          style={{ top: 'calc(var(--qmp-inset-top, 0px) + 10px)' }}
+        >
+          <span className="max-w-[11rem] truncate font-black text-foreground/85">{activeTitle}</span>
+          <span className="h-3 w-px bg-border" />
+          <span className="tabular-nums text-primary font-black">{page}/{total}</span>
+          <span className="text-foreground/45 tabular-nums">{Math.round(zoom * 100)}%</span>
+          <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[10px] font-black text-primary">Controls</span>
+        </button>
       )}
 
       {/* Floating Exit Full Screen pill */}
@@ -419,8 +494,13 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
 
       {/* floating page / zoom / full screen controls */}
       {built.status === 'ready' && (
-        <div className="pointer-events-none absolute inset-x-0 flex justify-center px-2" style={{ bottom: 'calc(var(--qmp-inset-bottom, 0px) + 14px)' }}>
-          <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 rounded-full border border-border bg-card/90 p-1 shadow-2xl backdrop-blur-xl">
+        <div
+          className={`pointer-events-none absolute inset-x-0 flex justify-center px-2 transition-all duration-300 ${
+            barsHidden ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
+          }`}
+          style={{ bottom: 'calc(var(--qmp-inset-bottom, 0px) + 14px)' }}
+        >
+          <div className={`${barsHidden ? 'pointer-events-none' : 'pointer-events-auto'} flex items-center gap-0.5 sm:gap-1 rounded-full border border-border bg-card/90 p-1 shadow-2xl backdrop-blur-xl`}>
             <button type="button" aria-label="Previous page" onClick={() => goto(page - 1)} disabled={page <= 1} className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full active:scale-90 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
             <span className="min-w-[42px] sm:min-w-[50px] text-center text-[11px] sm:text-[12px] font-black tabular-nums" data-testid="page-indicator">{page} / {total}</span>
             <button type="button" aria-label="Next page" onClick={() => goto(page + 1)} disabled={page >= total} className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full active:scale-90 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>

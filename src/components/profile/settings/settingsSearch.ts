@@ -66,6 +66,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'features', section: 'quiz', title: 'Feature visibility', hint: 'Show or hide setup tools, dashboard widgets, quiz options and more', keywords: ['shuffle', 'flag', 'confidence', 'adaptive', 'widgets', 'dashboard', 'hide', 'show', 'rationale', 'pdf', 'reports', 'ocr', 'csv', 'highlighter'] },
   // AI & Content
   { id: 'apiKeys', section: 'ai', title: 'API keys', hint: 'Use your own Gemini/Claude/OpenAI keys for AI features', keywords: ['gemini', 'claude', 'openai', 'anthropic', 'key', 'token', 'ai source', 'model'] },
+  { id: 'aiContextTier', section: 'ai', title: 'Default AI context depth', hint: 'How much study history, mistakes, bookmarks and exams are shared with AI', keywords: ['ai tutor', 'context', 'share to ai', 'claude', 'gemini', 'study data', 'compact', 'smart', 'full'] },
   { id: 'templates', section: 'ai', title: 'Quiz templates', hint: 'Saved quiz configurations for one-tap setup', keywords: ['preset', 'mode', 'exam mode', 'practice', 'norcet', 'aao'] },
   // Library & Data
   { id: 'backup', section: 'library', title: 'Backup & restore', hint: 'Export, import and restore your quiz data', keywords: ['export', 'import', 'json', 'restore', 'save', 'file', 'drive'] },

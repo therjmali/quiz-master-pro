@@ -137,8 +137,8 @@ export default function ReviewSection({
         </div>
       )}
 
-      {/* View options: capsules, one line, swipe sideways (sticks cleanly below navbar) */}
-      <div className="sticky top-[60px] sm:top-[68px] z-30 -mx-1 mb-4 bg-background/95 px-1 py-1.5 backdrop-blur-md pointer-events-auto shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)]">
+      {/* View options: capsules, one line, swipe sideways (glides cleanly when navbar auto-hides) */}
+      <div className="sticky z-30 -mx-1 mb-4 bg-background/95 px-1 py-1.5 backdrop-blur-md pointer-events-auto shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] transition-[top] duration-200 ease-out" style={{ top: 'var(--qmp-sticky-top, 64px)' }}>
         <div className="qmp-capsules pointer-events-auto" data-testid="review-options">
           <button type="button" className="qmp-capsule pointer-events-auto cursor-pointer transition-all duration-200 active:scale-95" data-on={rationalePrefs.showBook || rationalePrefs.showAi} aria-haspopup="dialog" data-testid="review-opt-include" onClick={() => setReviewPopup('include')}>
             <span className="leading-none">📖</span> Rationale <span className="text-[9px] opacity-50">▾</span>

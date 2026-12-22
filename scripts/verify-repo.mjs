@@ -581,6 +581,31 @@ if (checkDist) {
   check('v4.6 changelog and docs carry the entry', read('CHANGELOG.md').includes('## [4.6.0]') && /soft refresh/i.test(read('docs/CLOUD_SETUP.md')), 'CHANGELOG / docs');
 }
 
+// ---------------------------------------------------------------- v4.7 unified AI Tutor, external sharing, immersive scroll chrome
+{
+  const code = rel => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  const redaction = code('src/platform/aiHub/redaction.ts');
+  const contextPack = code('src/platform/aiHub/contextPack.ts');
+  const handoff = code('src/platform/aiHub/handoff.ts');
+  const chatbot = code('src/components/AIChatbot.tsx');
+  const shareSheet = code('src/components/ai/ShareToAiSheet.tsx');
+  const previewSheet = code('src/components/ai/ContextPreviewSheet.tsx');
+  const reportPage = code('src/components/reports/ReportPreviewPage.tsx');
+  const resultsScreen = code('src/components/results/ResultsScreen.tsx');
+  const mainAct = read('android-res/java/MainActivity.java');
+  const prepSh = read('scripts/android-prepare.sh');
+
+  const importsSecrets = src => /from\s+['"][^'"]*(?:apiKeys|authStore)['"]/.test(src);
+  check('v4.7 aiHub: redaction and contextPack never import API key or cloud auth stores', !importsSecrets(redaction) && !importsSecrets(contextPack), 'secret store imported');
+  check('v4.7 aiHub: handoff uses platform/clipboard.ts (never raw navigator.clipboard)', !/navigator\s*\.\s*clipboard/.test(handoff) && /platform\/clipboard|from '\.\.\/clipboard'/.test(handoff), 'handoff clipboard');
+  check('v4.7 AI Tutor & Share sheets use the unified Overlay primitive', /OverlayLayer|Overlay/.test(chatbot) && /<Overlay\b/.test(shareSheet) && /<Overlay\b/.test(previewSheet), 'Overlay usage');
+  check('v4.7 AI Tutor: uses dynamic active provider subtitle & StudyContextPack (no hardcoded Gemini badge)', !/Powered by Gemini/.test(chatbot) && /buildStudyContextPack/.test(chatbot) && /student_data/.test(code('src/platform/ai/localEndpoints.ts')), 'AIChatbot / localEndpoints');
+  check('v4.7 Android: native FileProvider share bridge & <queries> visibility for Claude/Gemini', /aiPortalShareToApp/.test(mainAct) && /FileProvider\.getUriForFile/.test(mainAct) && /com\.anthropic\.claude/.test(prepSh) && /com\.google\.android\.apps\.bard/.test(prepSh), 'MainActivity / android-prepare.sh');
+  check('v4.7 Android status bar: native immersive applied from onCreate/onResume/onWindowFocusChanged', /applyNativeStatusBarIfAlways/.test(mainAct) && /onWindowFocusChanged/.test(mainAct) && /setStatusBarMode/.test(mainAct), 'MainActivity status bar');
+  check('v4.7 scroll chrome: synced header/footer auto-hide + floating status pills on Reports & Results', /useGlobalScrollChrome/.test(code('src/components/BottomNav.tsx')) && /qmp-navbar/.test(code('src/components/Navbar.tsx')) && /computeScrollHideDecision/.test(reportPage) && /report-status-pill/.test(reportPage) && /results-status-pill/.test(resultsScreen), 'scrollChrome integration');
+  check('v4.7 changelog and AI Hub doc exist', read('CHANGELOG.md').includes('## [4.7.0]') && exists('docs/AI_HUB.md'), 'CHANGELOG / docs/AI_HUB.md');
+}
+
 // ---------------------------------------------------------------- report
 const width = Math.max(...results.map(r => r.name.length));
 for (const r of results) {

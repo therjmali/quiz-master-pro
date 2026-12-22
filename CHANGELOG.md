@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-12-20
+
+**Unified full-context AI Tutor, 1-tap external AI sharing across progress/backups/custom quizzes, auto-hiding scroll chrome, and distraction-free status bar.**
+
+### Added
+- **Unified Full-Context AI Tutor (`AIChatbot.tsx`, `platform/aiHub/*`, `platform/ai/*`):**
+  - Replaced hardcoded Gemini labels and guest upsells with a single personalized study coach calibrated to your active provider key (Gemini, Claude, OpenAI, or Cohere), ephemeral prompt caching (`contextBlock`), and an inline **Add an AI key** manager.
+  - Compiles a redacted, byte-budgeted **Study Context Pack** (`Compact` / `Smart` / `Full`) spanning subjects, weak topics, active mistakes, exam countdowns, bookmarks, recent question-level review, saved quizzes, and notes wrapped inside `<student_data>` injection fences, with an interactive **My study data** preview sheet and context toggle.
+  - Asking AI about a reviewed question (`openQuestionInAiChat`) copies the full question, corrected options/answer, and rationale to clipboard while prefilling the composer with the question and options only.
+- **1-Tap Share to External AI Apps (`ShareToAiSheet.tsx`, `MainActivity.java`, `scripts/android-prepare.sh`):**
+  - Share `.md` digests, structured JSON, redacted progress/backup snapshots, custom quiz drafts/notes (`QuizPreview`), library exports (`QuizExportImportModal`), or completed quiz dashboards (`ScoreHero` / `ResultsScreen` / `ProgressScreen` / `BackupSection`) directly into Claude (`com.anthropic.claude`), Gemini (`com.google.android.apps.bard`), or the OS share sheet via Android `FileProvider`.
+  - Redaction pipeline strips API keys, JWTs, auth headers, emails, and oversized base64 images before context enters prompts or leaves the device.
+- **Auto-Hiding Header & Footer on Scroll + Status Pills (`scrollChrome.ts`, `Navbar.tsx`, `BottomNav.tsx`, `ReportPreviewPage.tsx`, `ResultsScreen.tsx`):**
+  - Smooth compositor-driven auto-hide for global header and dock footer while scrolling downward, revealing cleanly on upward scroll, top of page, focus, or overlays, with `--qmp-sticky-top` keeping review filter bars aligned.
+  - Internal scroll auto-hide for the Report Preview top bar/tabs/options and floating page/zoom footer with a translucent **Reading Status Pill**, plus a floating **Quiz Status Pill** with score badges, quick Share to AI, and back-to-top on the Results Dashboard.
+- **Native Immersive Status Bar (`MainActivity.java`, `immersive.ts`):** Hides the Android system status bar from `onCreate`, `onResume`, and `onWindowFocusChanged` when mode is `always` with transient swipe-to-peek (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`).
+
+### Tests
+- `tests/aiHub.test.ts`: covers context tier budgets at 20,000-question scale, secret & `<student_data>` fence redaction, custom quiz packs, question composer vs clipboard separation, scroll hysteresis, Anthropic `cache_control` injection, and Android status-bar/share bridge contracts; extended `scripts/verify-repo.mjs` for `v4.7`.
+
 ## [4.6.0] - 2026-12-19
 
 **Background sync that never restarts the app, and a calm cloud.**

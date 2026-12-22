@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { useAuth } from 'zitejs/auth';
 import { sendWeeklyReport } from 'zitejs/api';
 import {
@@ -31,6 +31,10 @@ import { SettingsSection, SettingRow, SubHeading, Toggle, LinkRow, Segmented } f
 import { AiProvidersPanel } from './sectionsPlatform';
 import { Pill } from './platformUi';
 import { hasBackend } from '../../../platform/ai/caller';
+import { useAiContextSettings } from '../../../platform/aiHub';
+import ContextPreviewSheet from '../../ai/ContextPreviewSheet';
+import ShareToAiSheet from '../../ai/ShareToAiSheet';
+import type { QuestionContext } from '../../AIChatbot';
 import type { SectionProps } from './sectionsA';
 
 export type ProfileTabLink = 'apikeys' | 'templates' | 'trash' | 'awards' | 'notes' | 'widgets';
@@ -38,15 +42,56 @@ type Dirty = () => void;
 
 /* ═════════ AI & Content ═════════ */
 export const AISection = memo(function AISection({ open, onToggle, onOpenTab }: SectionProps & { onOpenTab?: (t: ProfileTabLink) => void }) {
+  const { settings: ctxSettings, updateSettings: updateCtxSettings } = useAiContextSettings();
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const sharePayload = useMemo(() => ({ kind: 'study' as const }), []);
   return (
     <SettingsSection id="ai" icon={<Sparkles className="w-4 h-4" />} open={open} onToggle={onToggle}>
       <SubHeading>AI on this device</SubHeading>
       <AiProvidersPanel />
       <SubHeading>AI source</SubHeading>
       <LinkRow id="apiKeys" icon={<KeyRound className="w-4 h-4" />} title="API keys" hint="Use your own Gemini/Claude/OpenAI keys for AI features" onClick={() => onOpenTab?.('apikeys')} />
+      <SubHeading>AI Tutor Context &amp; External Sharing</SubHeading>
+      <SettingRow
+        id="aiContextTier"
+        title="Default AI context depth"
+        hint="How much quiz history, mistakes, bookmarks and exams are attached to AI Tutor"
+        inline={false}
+        control={
+          <Segmented
+            label="Default AI context depth"
+            value={ctxSettings.tier}
+            onChange={(tier) => updateCtxSettings({ tier })}
+            options={[
+              { value: 'compact', label: 'Compact (~15 KB)' },
+              { value: 'smart', label: 'Smart (~60 KB)' },
+              { value: 'full', label: 'Full' },
+            ]}
+          />
+        }
+      />
+      <div className="flex flex-wrap gap-2 py-2">
+        <button
+          type="button"
+          onClick={() => setPreviewOpen(true)}
+          className="min-h-[40px] flex-1 rounded-xl border border-border bg-card hover:border-primary/35 px-3 py-2 text-xs font-bold text-foreground transition-colors cursor-pointer"
+        >
+          Preview My Study Data
+        </button>
+        <button
+          type="button"
+          onClick={() => setShareOpen(true)}
+          className="min-h-[40px] flex-1 rounded-xl bg-primary/12 border border-primary/25 hover:bg-primary/18 px-3 py-2 text-xs font-extrabold text-primary transition-colors cursor-pointer"
+        >
+          Share Context to Claude / Gemini
+        </button>
+      </div>
       <SubHeading>Content</SubHeading>
       <LinkRow id="templates" icon={<LayoutTemplate className="w-4 h-4" />} title="Quiz templates" hint="Saved quiz configurations for one-tap setup" onClick={() => onOpenTab?.('templates')} />
-      <p className="text-[11px] text-foreground/40 pt-2 leading-snug">Turn individual AI features on or off under Quiz & Study → Feature visibility. Rationale style is chosen on the quiz setup screen.</p>
+      <p className="text-[11px] text-foreground/40 pt-2 leading-snug">Turn individual AI features on or off under Quiz &amp; Study → Feature visibility. Rationale style is chosen on the quiz setup screen.</p>
+      <ContextPreviewSheet open={previewOpen} onClose={() => setPreviewOpen(false)} onOpenShareSheet={() => setShareOpen(true)} />
+      <ShareToAiSheet open={shareOpen} onClose={() => setShareOpen(false)} payload={sharePayload as { kind: 'study'; questionContext?: QuestionContext }} />
     </SettingsSection>
   );
 });

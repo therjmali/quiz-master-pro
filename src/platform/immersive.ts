@@ -30,6 +30,10 @@ export function setStatusBarMode(mode: StatusBarMode): void {
     localStorage.setItem(STATUS_BAR_MODE_KEY, mode);
     localStorage.setItem(IMMERSIVE_KEY, mode === 'off' ? 'off' : 'on');
   } catch { /* storage full */ }
+  try {
+    const w = window as unknown as { QmNative?: { setStatusBarMode?: (m: string) => void } };
+    w.QmNative?.setStatusBarMode?.(mode);
+  } catch { /* ignore */ }
   window.dispatchEvent(new Event('qmp-status-bar-mode'));
 }
 
@@ -58,5 +62,10 @@ export async function showSystemBars(): Promise<void> {
 
 /** Apply the mode for the current screen. */
 export async function applyStatusBar(inQuiz: boolean): Promise<void> {
-  if (shouldHideStatusBar(getStatusBarMode(), inQuiz)) await hideSystemBars(); else await showSystemBars();
+  const mode = getStatusBarMode();
+  try {
+    const w = window as unknown as { QmNative?: { setStatusBarMode?: (m: string) => void } };
+    w.QmNative?.setStatusBarMode?.(mode);
+  } catch { /* ignore */ }
+  if (shouldHideStatusBar(mode, inQuiz)) await hideSystemBars(); else await showSystemBars();
 }

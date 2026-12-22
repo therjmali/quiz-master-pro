@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { Eye, EyeOff, ChevronDown, Check, AlertTriangle, FileText, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Eye, EyeOff, ChevronDown, Check, AlertTriangle, FileText, Sparkles, Share2 } from 'lucide-react';
 import type { QuizQuestion } from '../../types/quiz';
 import VisualContent from '../visuals/VisualContent';
 import VisualOptionContent from '../visuals/VisualOptionContent';
 import QuestionImage from '../QuestionImage';
+import ShareToAiSheet, { type ShareToAiPayload } from '../ai/ShareToAiSheet';
 
 interface Props {
   questions: QuizQuestion[];
@@ -13,20 +14,36 @@ interface Props {
   text: string;
   fileNames: string[];
   pending?: boolean;
+  quizTitle?: string;
+  subject?: string;
 }
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 const COLLAPSED = 3;
 
 /** Live preview of what will be created: parsed MCQs (with answers marked), or a notes summary for AI. */
-export default function QuizPreview({ questions, issues, duplicates, words, text, fileNames, pending }: Props) {
+export default function QuizPreview({ questions, issues, duplicates, words, text, fileNames, pending, quizTitle, subject }: Props) {
   const [showAll, setShowAll] = useState(false);
   // Answers stay hidden until the eye button is tapped (so the preview never gives them away)
   const [showAnswers, setShowAnswers] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const hasText = text.trim().length > 20;
   const hasQs = questions.length > 0;
   const withAnswer = questions.filter(q => q.correctAnswer).length;
   const shown = showAll ? questions : questions.slice(0, COLLAPSED);
+
+  const sharePayload: ShareToAiPayload | null = useMemo(() => {
+    if (!hasQs && !hasText) return null;
+    return {
+      kind: 'custom_quiz',
+      title: quizTitle?.trim() || fileNames[0]?.replace(/\.[^.]+$/, '') || 'Custom Quiz Draft',
+      subject: subject?.trim() || undefined,
+      questions,
+      notes: !hasQs && hasText ? text.trim() : undefined,
+      defaultIncludeAnswers: showAnswers && withAnswer > 0,
+      sourceLabel: 'Custom Quiz Builder',
+    };
+  }, [hasQs, hasText, quizTitle, fileNames, subject, questions, text, showAnswers, withAnswer]);
 
   return (
     <section className="cq-card" aria-live="polite">
@@ -42,6 +59,16 @@ export default function QuizPreview({ questions, issues, duplicates, words, text
             {pending ? ' · updating…' : ''}
           </p>
         </div>
+        {(hasQs || hasText) && (
+          <button type="button" onClick={() => setShareOpen(true)}
+            aria-label="Share custom quiz to AI apps" title="Share to Claude, Gemini, or any AI app"
+            data-testid="preview-share-ai"
+            style={{ minHeight: 0, minWidth: 0 }}
+            className="flex-shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-2xl border border-primary/25 bg-primary/10 hover:bg-primary/16 text-primary text-xs font-extrabold transition-all active:scale-95 cursor-pointer">
+            <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="hidden xs:inline">Share to AI</span>
+          </button>
+        )}
         {hasQs && (
           <button type="button" onClick={() => setShowAnswers(v => !v)} aria-pressed={showAnswers} data-testid="preview-toggle-answers"
             aria-label={showAnswers ? 'Hide correct answers' : 'Show correct answers'} title={showAnswers ? 'Hide correct answers' : 'Show correct answers'}
@@ -119,6 +146,7 @@ export default function QuizPreview({ questions, issues, duplicates, words, text
           </div>
         )}
       </div>
+      <ShareToAiSheet open={shareOpen} onClose={() => setShareOpen(false)} payload={sharePayload} />
     </section>
   );
 }

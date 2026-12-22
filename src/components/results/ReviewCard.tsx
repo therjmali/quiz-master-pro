@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, memo } from 'react';
 import React from 'react';
 import { Loader2, Sparkles, BookOpen, BrainCircuit, Bookmark, Shield } from 'lucide-react';
 import { hapticTap } from '../../utils/haptics';
+import { openQuestionInAiChat } from '../../platform/aiHub';
 import { QuizQuestion, QuizResult, type VisualContentBlock } from '../../types/quiz';
 import { getMergedBadge } from '../../utils/difficultyBadge';
 import AiRationaleText from '../AiRationaleText';
@@ -280,7 +281,7 @@ function ReviewCardInner({
           <span className="text-sm leading-none">💾</span><span>{bookmarked ? 'Saved' : 'Save'}</span>
         </button>
         <button type="button" aria-label="Ask AI about this question" disabled={!onAskAI}
-          onClick={(e) => { e.stopPropagation(); hapticTap(); onAskAI?.({ question: q.question, options: q.options, correctAnswer: q.correctAnswer, userAnswer, rationale: q.rationale, difficulty: q.difficulty, questionType: q.questionType }); }}
+          onClick={(e) => { e.stopPropagation(); hapticTap(); void openQuestionInAiChat(q, { userAnswer }, onAskAI); }}
           className={`${act} border-border bg-background/60 text-foreground/65 disabled:opacity-40`}>
           <span className="text-sm leading-none">🤖</span><span>AI</span>
         </button>

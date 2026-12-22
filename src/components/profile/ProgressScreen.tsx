@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { Trophy, Target, Clock, Zap, Flame, BarChart2, Loader2, Filter, Calculator, Cloud, CloudOff, Crosshair, Settings, X, ChevronRight, ListChecks } from 'lucide-react';
+import { Trophy, Target, Clock, Zap, Flame, BarChart2, Loader2, Filter, Calculator, Cloud, CloudOff, Crosshair, Settings, X, ChevronRight, ListChecks, Share2 } from 'lucide-react';
+import ShareToAiSheet, { type ShareToAiPayload } from '../ai/ShareToAiSheet';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { loadFileTree, ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
 import { buildFolderIndex, buildFolderMembership } from '../../utils/quizFolders';
@@ -162,6 +163,8 @@ export default function ProgressScreen({
   const [sessionMode, setSessionMode] = usePersistedState<SessionMode>('profile_session', 'main');
   const [showFilters, setShowFilters] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
+  const [shareAiOpen, setShareAiOpen] = useState(false);
+  const shareAiPayload: ShareToAiPayload = useMemo(() => ({ kind: 'backup', history }), [history]);
   // a widget tap asks for a clean view of one subject: main quizzes, every difficulty
   useEffect(() => {
     const reset = () => { setSessionMode('main'); setProfileDiffFilter('all'); };
@@ -355,9 +358,21 @@ export default function ProgressScreen({
               <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full border ${cloudChip.cls}`}>{cloudChip.icon}{cloudChip.text}</span>
             </div>
           </div>
-          <button type="button" onClick={() => onOpenSettings()} aria-label="Settings" className="shrink-0 grid place-items-center w-10 h-10 rounded-2xl border border-border bg-card/60 text-foreground/55 active:scale-95 transition-transform hover:text-foreground">
-            <Settings className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShareAiOpen(true)}
+              aria-label="Share backup and progress to AI"
+              data-testid="progress-share-ai"
+              className="inline-flex items-center gap-1.5 h-10 rounded-2xl border border-primary/25 bg-primary/10 hover:bg-primary/15 px-3 text-[11px] font-extrabold text-primary active:scale-95 transition-all cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span className="hidden xs:inline">Share to AI</span>
+            </button>
+            <button type="button" onClick={() => onOpenSettings()} aria-label="Settings" className="shrink-0 grid place-items-center w-10 h-10 rounded-2xl border border-border bg-card/60 text-foreground/55 active:scale-95 transition-transform hover:text-foreground">
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Next-rank meter */}
@@ -582,6 +597,8 @@ export default function ProgressScreen({
           rationalePrefs={rationalePrefs} reportHelper={reportHelper}
           bookmarkedSet={bookmarkedSet} onToggleBookmark={toggleBookmark} />
       </div>
+
+      <ShareToAiSheet open={shareAiOpen} onClose={() => setShareAiOpen(false)} payload={shareAiPayload} />
     </div>
   );
 }

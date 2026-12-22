@@ -19,6 +19,7 @@ import { readClipboardText, writeClipboardText } from '../platform/clipboard';
 import { AssetStorageService } from '../storage/AssetStorageService';
 import { parseJsonQuizImport } from '../visuals/importers';
 import VisualContent from './visuals/VisualContent';
+import ShareToAiSheet, { type ShareToAiPayload } from './ai/ShareToAiSheet';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -157,12 +158,13 @@ function extractResultsFromBackup(data: any): QuizResult[] {
 
 // ─── Export Panel ─────────────────────────────────────────────────────────────
 
-function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLoggedIn }: {
+function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLoggedIn, onOpenShareAi }: {
   history: QuizResult[];
   selectedQuiz?: QuizResult;
   onClose: () => void;
   fetchFullDetail?: (id: string) => Promise<QuizResult | null>;
   isLoggedIn?: boolean;
+  onOpenShareAi: (payload: ShareToAiPayload) => void;
 }) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => {
     if (selectedQuiz) {
@@ -214,6 +216,42 @@ function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLogged
   const subjects = useMemo(() => [...new Set(selectedQuizzes.map(r => r.subject).filter(Boolean))], [selectedQuizzes]);
   const avgScore = selectedQuizzes.length > 0
     ? Math.round(selectedQuizzes.reduce((a, r) => a + (r.percentage || 0), 0) / selectedQuizzes.length) : 0;
+
+  const handleShareSelectedToAi = async () => {
+    if (!selectedQuizzes.length) { toast.error('Select at least one quiz'); return; }
+    setExporting(true);
+    setExportProgress('Preparing for AI…');
+    try {
+      const { results: locallyHydrated } = await loadFullResults(selectedQuizzes);
+      const questions = locallyHydrated.flatMap(r => {
+        const qs = r.quizData || [];
+        return includeRationale ? qs : qs.map(q => ({ ...q, rationale: undefined }));
+      });
+      if (questions.length === 0) {
+        toast.error('Selected quizzes have no question data on this device.');
+        return;
+      }
+      const first = hydratedOrFirst(locallyHydrated);
+      onOpenShareAi({
+        kind: 'custom_quiz',
+        title: locallyHydrated.length === 1
+          ? first?.quizTitle || 'Saved Custom Quiz'
+          : `${locallyHydrated.length} Custom Quizzes (${questions.length} Qs)`,
+        subject: locallyHydrated.length === 1 ? first?.subject : undefined,
+        questions,
+        userAnswers: locallyHydrated.length === 1 ? first?.userAnswers : undefined,
+        scoreResult: locallyHydrated.length === 1 ? first : undefined,
+        notes: locallyHydrated.length === 1 ? first?.notes : undefined,
+        defaultIncludeAnswers: true,
+        sourceLabel: 'Library Custom Quiz',
+      });
+    } finally {
+      setExporting(false);
+      setExportProgress('');
+    }
+  };
+
+  const hydratedOrFirst = (arr: QuizResult[]) => arr[0];
 
   const handleExport = async () => {
     if (!selectedQuizzes.length) { toast.error('Select at least one quiz'); return; }
@@ -490,6 +528,12 @@ function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLogged
         ) : (
           <><Download className="w-4 h-4" /> Export {selectedIds.size} Quiz{selectedIds.size !== 1 ? 'zes' : ''}</>
         )}
+      </button>
+
+      {/* Share selected custom quiz directly to Claude / Gemini / Any AI App */}
+      <button type="button" onClick={handleShareSelectedToAi} disabled={selectedIds.size === 0 || exporting}
+        className="w-full flex items-center justify-center gap-2 border border-primary/25 bg-primary/10 hover:bg-primary/16 text-primary font-extrabold py-3 rounded-xl text-xs transition-all disabled:opacity-30 disabled:cursor-not-allowed active:scale-[0.98] cursor-pointer">
+        <Share2 className="w-4 h-4" /> Share to AI Apps (Claude / Gemini)
       </button>
     </div>
   );
@@ -963,12 +1007,14 @@ export default function QuizExportImportModal({
   fetchFullDetail, isLoggedIn: isLoggedInProp, onImportToHistory,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [shareAiPayload, setShareAiPayload] = useState<ShareToAiPayload | null>(null);
   const { user } = useAuth();
   const isLoggedIn = isLoggedInProp ?? !!user;
   const resolvedFetchDetail = fetchFullDetail ?? fallbackFetchDetail;
 
   return (
-    <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
+    <>
+    <Dialog open={open && !shareAiPayload} onOpenChange={v => { if (!v) onClose(); }}>
       <DialogContent className="bg-card border-border text-foreground rounded-2xl max-w-md mx-4 max-h-[85vh] overflow-y-auto thin-scrollbar">
         <DialogHeader>
           <DialogTitle className="text-foreground font-bold flex items-center gap-2">
@@ -996,6 +1042,7 @@ export default function QuizExportImportModal({
             onClose={onClose}
             fetchFullDetail={resolvedFetchDetail}
             isLoggedIn={isLoggedIn}
+            onOpenShareAi={setShareAiPayload}
           />
         ) : (
           <ImportPanel
@@ -1007,5 +1054,7 @@ export default function QuizExportImportModal({
         )}
       </DialogContent>
     </Dialog>
+    <ShareToAiSheet open={!!shareAiPayload} onClose={() => setShareAiPayload(null)} payload={shareAiPayload} />
+    </>
   );
 }

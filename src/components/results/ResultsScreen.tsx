@@ -2,7 +2,9 @@ import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import ResultNavigator from './ResultNavigator';
 import { normalizeFacets, readLegacyFacets, toggleFacet, type FacetKey, type StatusFilter } from '../../utils/attemptStats';
 import { usePersistedState } from '../../hooks/usePersistedState';
-import { Flag, ArrowLeft, Pencil, Check, X, FolderPlus, FileDown, Loader2, ChevronRight, Dumbbell } from 'lucide-react';
+import { Flag, ArrowLeft, Pencil, Check, X, FolderPlus, FileDown, Loader2, ChevronRight, Dumbbell, Bot, ChevronUp } from 'lucide-react';
+import ShareToAiSheet, { type ShareToAiPayload } from '../ai/ShareToAiSheet';
+import { setGlobalChromeHidden, useGlobalChromeHidden } from '../../platform/scrollChrome';
 import { toast } from 'sonner';
 import { QuizResult, QuizSettings, ReportOrder, RationalePrefs, AIMode } from '../../types/quiz';
 import { getUserSubjects } from '../../utils/subjects';
@@ -94,6 +96,28 @@ export default function ResultsScreen({
   const [pdfLoading, setPdfLoading] = useState(false);
   const [showRevisionSheet, setShowRevisionSheet] = useState(false);
   const [revisionLoading, setRevisionLoading] = useState(false);
+  const [shareAiOpen, setShareAiOpen] = useState(false);
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  const chromeHidden = useGlobalChromeHidden();
+
+  const shareAiPayload: ShareToAiPayload = useMemo(() => ({
+    kind: 'custom_quiz',
+    title: result.quizTitle || 'Completed Quiz',
+    subject: result.subject,
+    questions: result.quizData,
+    userAnswers: result.userAnswers,
+    scoreResult: result,
+    notes: result.notes,
+    defaultIncludeAnswers: true,
+    sourceLabel: 'Quiz Complete Dashboard',
+  }), [result]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolledPastHero(window.scrollY > 320);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Swipe navigation between results — with velocity & diagonal rejection
   const swipeStartX = useRef<number | null>(null);
@@ -620,6 +644,7 @@ export default function ResultsScreen({
         onFilterReview={handleFilterReview}
         onMoreLikeThis={onMoreLikeThis}
         moreLikeThisLoading={moreLikeThisLoading}
+        onShareAi={() => setShareAiOpen(true)}
         quizData={result.quizData}
         userAnswers={result.userAnswers}
         showDecimalPct={profile.showDecimalPct}
@@ -767,6 +792,56 @@ export default function ResultsScreen({
         />
       </div>
 
+      {/* Ultra-premium floating Quiz Status Pill while scrolling deep & nav/footer auto-hidden */}
+      {chromeHidden && scrolledPastHero && !shareAiOpen && (
+        <div
+          className="fixed left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] animate-fade-in"
+          style={{ bottom: 'calc(var(--qmp-inset-bottom, 0px) + 14px)' }}
+          data-testid="results-status-pill"
+        >
+          <div className="qmp-floating-status flex items-center gap-2 rounded-full pl-3.5 pr-1.5 py-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setGlobalChromeHidden(false)}
+              className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
+              title="Tap to show header & bottom navigation"
+            >
+              <span className="max-w-[9rem] truncate font-black text-foreground">
+                {result.quizTitle || result.subject || 'Quiz Complete'}
+              </span>
+              <span className={`font-black tabular-nums ${
+                result.percentage >= (result.passMark ?? settings.passMark ?? 50)
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }`}>
+                {result.percentage}%
+              </span>
+              <span className="hidden xs:inline text-[11px] font-bold text-foreground/50 tabular-nums">
+                {result.correct}✓ {result.wrong}✗
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShareAiOpen(true)}
+              aria-label="Share this quiz to AI apps"
+              className="h-8 inline-flex items-center gap-1 rounded-full bg-primary/14 border border-primary/25 px-2.5 text-[11px] font-extrabold text-primary hover:bg-primary/20 active:scale-95 transition-all cursor-pointer"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              <span>AI</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setGlobalChromeHidden(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              aria-label="Back to top"
+              className="w-8 h-8 grid place-items-center rounded-full bg-foreground/8 hover:bg-foreground/14 text-foreground/75 active:scale-95 transition-all cursor-pointer"
+            >
+              <ChevronUp className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ShareToAiSheet open={shareAiOpen} onClose={() => setShareAiOpen(false)} payload={shareAiPayload} />
     </div>
   );
 }

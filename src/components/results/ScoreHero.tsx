@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Share2, RotateCcw, Sparkles, Calculator, CheckCircle2, XCircle } from 'lucide-react';
+import { Share2, RotateCcw, Sparkles, Calculator, CheckCircle2, XCircle, Bot } from 'lucide-react';
 import ResultStatsPanel from './ResultStatsPanel';
 import { toast } from 'sonner';
 import { formatTime, derivePercentage, precisePct as calcPrecisePct } from '../../utils/scoring';
@@ -26,6 +26,7 @@ interface Props {
   onFilterReview: (f: StatusFilter) => void;
   onMoreLikeThis?: () => void;
   moreLikeThisLoading?: boolean;
+  onShareAi?: () => void;
   quizData?: QuizQuestion[];
   userAnswers?: (string | null)[];
   onApplyMarking?: (marksPerQ: number, negMarks: number, simResult: import('../../types/quiz').ScoreResult) => void;
@@ -73,7 +74,7 @@ function Confetti({ show }: { show: boolean }) {
 export default function ScoreHero({
   result, settings, selected = [], startAnimation = true,
   onHome, onRetry, onNewQuiz, onPracticeMistakes, onRetryAll, onFilterReview,
-  onMoreLikeThis, moreLikeThisLoading,
+  onMoreLikeThis, moreLikeThisLoading, onShareAi,
   quizData, userAnswers, onApplyMarking, onRemoveMarking, showDecimalPct = false,
 }: Props) {
   const { netScore, maxScore, gain, penalty, correct, wrong, skipped, accuracy, timeTaken, totalQuestions } = result;
@@ -225,9 +226,12 @@ export default function ScoreHero({
       </div>
 
       {/* Action buttons — compact tiles: one row in landscape, a 2-row grid in portrait */}
-      <div className="res-actions" style={{ ['--n' as string]: 4 + (wrong + skipped > 0 ? 1 : 0) + (wrong > 0 ? 1 : 0) + (onMoreLikeThis ? 1 : 0) }}>
+      <div className="res-actions" style={{ ['--n' as string]: 4 + (wrong + skipped > 0 ? 1 : 0) + (wrong > 0 ? 1 : 0) + (onMoreLikeThis ? 1 : 0) + (onShareAi ? 1 : 0) }}>
         <ActionBtn onClick={onHome} cls="speedo-btn-default" icon={<span aria-hidden="true">🏠</span>} label="Home" />
         <ActionBtn onClick={() => setShowShare(true)} cls="speedo-btn-subtle" icon={<Share2 className="w-[18px] h-[18px]" />} label="Share" />
+        {onShareAi && (
+          <ActionBtn onClick={onShareAi} cls="speedo-btn-purple" icon={<Bot className="w-[18px] h-[18px]" />} label="Share to AI" />
+        )}
         <ActionBtn onClick={onRetry} cls="speedo-btn-purple" icon={<span aria-hidden="true">🔄</span>} label="Retry" />
         {(wrong > 0 || skipped > 0) && (
           <ActionBtn onClick={onRetryAll} cls="speedo-btn-amber" icon={<span aria-hidden="true">🔁</span>} label={`Retry (${wrong + skipped})`} />

@@ -103,6 +103,8 @@ export interface CallOptions {
   key: string;
   prompt: string;
   system?: string;
+  /** Optional stable context block (cached ephemerally on Anthropic when non-empty). */
+  contextBlock?: string;
   messages?: ChatTurn[];
   files?: InlineFile[];
   model?: string;
@@ -139,12 +141,14 @@ export async function callProvider(opts: CallOptions): Promise<string> {
     key,
     prompt,
     system,
+    contextBlock,
     messages = [],
     files = [],
     temperature = 0.4,
     maxTokens = 4096,
     timeoutMs = 60_000,
   } = opts;
+  const fullSystem = [system, contextBlock].filter(Boolean).join('\n\n');
   const doFetch = opts.fetchImpl ?? fetch;
   const rawModel = opts.model || modelFor(provider);
   const model = LEGACY_MODEL_ALIASES[rawModel] || rawModel;
@@ -171,7 +175,7 @@ export async function callProvider(opts: CallOptions): Promise<string> {
       url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key };
       body = {
-        ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+        ...(fullSystem ? { systemInstruction: { parts: [{ text: fullSystem }] } } : {}),
         contents: [
           ...historyTurns.map(m => ({
             role: m.role === 'assistant' ? 'model' : 'user',
@@ -200,11 +204,17 @@ export async function callProvider(opts: CallOptions): Promise<string> {
             { type: 'text', text: prompt },
           ]
         : prompt;
+      const anthropicSystem = contextBlock
+        ? [
+            ...(system ? [{ type: 'text', text: system }] : []),
+            { type: 'text', text: contextBlock, cache_control: { type: 'ephemeral' } },
+          ]
+        : system;
       body = {
         model,
         max_tokens: maxTokens,
         temperature,
-        ...(system ? { system } : {}),
+        ...(anthropicSystem ? { system: anthropicSystem } : {}),
         messages: [
           ...historyTurns.map(m => ({ role: m.role, content: m.content })),
           { role: 'user', content: userContent },
@@ -229,7 +239,7 @@ export async function callProvider(opts: CallOptions): Promise<string> {
         temperature,
         max_tokens: maxTokens,
         messages: [
-          ...(system ? [{ role: 'system', content: system }] : []),
+          ...(fullSystem ? [{ role: 'system', content: fullSystem }] : []),
           ...historyTurns.map(m => ({ role: m.role, content: m.content })),
           { role: 'user', content: userContent },
         ],
@@ -243,7 +253,7 @@ export async function callProvider(opts: CallOptions): Promise<string> {
         model,
         temperature,
         messages: [
-          ...(system ? [{ role: 'system', content: system }] : []),
+          ...(fullSystem ? [{ role: 'system', content: fullSystem }] : []),
           ...historyTurns.map(m => ({ role: m.role, content: m.content })),
           { role: 'user', content: prompt },
         ],

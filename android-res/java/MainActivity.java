@@ -1,25 +1,44 @@
 package com.rjmali.quizmaster;
 
 import android.appwidget.AppWidgetManager;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
+import org.json.JSONObject;
 
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+
+    private static final String PKG_CLAUDE = "com.anthropic.claude";
+    private static final String PKG_GEMINI = "com.google.android.apps.bard";
+    private static final String AI_CACHE_SUBDIR = "ai_portal";
+    private static final int MAX_SHARE_CONTEXT_BYTES = 5 * 1024 * 1024;
+    private static final String PREF_STATUS_MODE = "qmp_immersive_native";
+    private static final String KEY_STATUS_MODE = "mode";
 
     /** Overlap of the system bars with the WebView, in dp: {top, right, bottom, left}. */
     private volatile int[] insetsDp = new int[] {0, 0, 0, 0};
@@ -40,15 +59,55 @@ public class MainActivity extends BridgeActivity {
     /** Icon colours of the system bars (the bars themselves stay transparent / edge-to-edge). */
     private void applyThemeBars(boolean lightTheme) {
         try {
-            androidx.core.view.WindowInsetsControllerCompat c =
-                androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            WindowInsetsControllerCompat c =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
             if (c == null) return;
             c.setAppearanceLightStatusBars(lightTheme);
             c.setAppearanceLightNavigationBars(lightTheme);
             // When the status bar is hidden (Settings -> Hide status bar) a swipe from the top edge only peeks at it
             // and it goes away again by itself, instead of staying on screen.
-            c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            applyNativeStatusBarIfAlways();
         } catch (Throwable ignored) { }
+    }
+
+    private void applyNativeStatusBarIfAlways() {
+        try {
+            String mode = getSharedPreferences(PREF_STATUS_MODE, Context.MODE_PRIVATE).getString(KEY_STATUS_MODE, "always");
+            if (!"always".equals(mode)) return;
+            WindowInsetsControllerCompat c =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (c == null) return;
+            c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            c.hide(WindowInsetsCompat.Type.statusBars());
+        } catch (Throwable ignored) { }
+    }
+
+    private static String safeShareFileName(String name, String mime) {
+        String fallback = "application/json".equalsIgnoreCase(mime) ? "RJ-QUIZ-Context.json" : "RJ-QUIZ-Context.md";
+        if (name == null) return fallback;
+        String s = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        while (s.startsWith(".")) s = s.substring(1);
+        if (s.isEmpty()) return fallback;
+        if (!s.endsWith(".md") && !s.endsWith(".json") && !s.endsWith(".txt")) {
+            s = s + ("application/json".equalsIgnoreCase(mime) ? ".json" : ".md");
+        }
+        return s.length() > 120 ? s.substring(0, 120) : s;
+    }
+
+    private static void cleanupAiShareCache(Context ctx) {
+        try {
+            File dir = new File(ctx.getCacheDir(), AI_CACHE_SUBDIR);
+            if (!dir.exists()) return;
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile()) {
+                        try { f.delete(); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     /**
@@ -300,6 +359,135 @@ public class MainActivity extends BridgeActivity {
                 return "{\"ramMb\":0,\"availMb\":0,\"lowRam\":false,\"lowMemory\":false,\"cores\":0,\"crashFallback\":" + recoveredRendererThisLaunch + ",\"sdk\":" + android.os.Build.VERSION.SDK_INT + "}";
             }
         }
+
+        @JavascriptInterface
+        public void setStatusBarMode(final String mode) {
+            final String clean = ("quiz".equals(mode) || "off".equals(mode)) ? mode : "always";
+            try {
+                getSharedPreferences(PREF_STATUS_MODE, Context.MODE_PRIVATE).edit().putString(KEY_STATUS_MODE, clean).apply();
+            } catch (Throwable ignored) {}
+            if ("always".equals(clean)) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { applyNativeStatusBarIfAlways(); }
+                });
+            }
+        }
+
+        /* ── Direct File-Share to Claude, Gemini, or any external AI app ── */
+
+        private String aiOfficialPackage(String provider) {
+            if ("claude".equals(provider)) return PKG_CLAUDE;
+            if ("gemini".equals(provider)) return PKG_GEMINI;
+            return null;
+        }
+
+        private boolean isAiPackageInstalled(String pkg) {
+            if (pkg == null || pkg.isEmpty()) return false;
+            try {
+                getPackageManager().getPackageInfo(pkg, 0);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean aiPortalIsAppInstalled(String provider) {
+            return isAiPackageInstalled(aiOfficialPackage(provider));
+        }
+
+        @JavascriptInterface
+        public boolean aiPortalOpenOfficialApp(String provider) {
+            String pkg = aiOfficialPackage(provider);
+            if (pkg == null) return false;
+            try {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (launch == null) return false;
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String aiPortalShareToApp(String provider, String fileName, String mime, String content, String starterPrompt) {
+            try {
+                if (content == null) return "{\"ok\":false,\"error\":\"Empty study data.\"}";
+                byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+                if (bytes.length > MAX_SHARE_CONTEXT_BYTES) return "{\"ok\":false,\"error\":\"Study data file exceeds 5 MB limit.\"}";
+
+                File dir = new File(getCacheDir(), AI_CACHE_SUBDIR);
+                if (!dir.exists() && !dir.mkdirs()) return "{\"ok\":false,\"error\":\"Could not create share directory.\"}";
+                File[] prev = dir.listFiles();
+                if (prev != null) {
+                    for (File old : prev) {
+                        if (old.isFile()) {
+                            try { old.delete(); } catch (Throwable ignored) {}
+                        }
+                    }
+                }
+                String safe = safeShareFileName(fileName, mime);
+                File out = new File(dir, safe);
+                if (!out.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)) {
+                    return "{\"ok\":false,\"error\":\"Invalid file path.\"}";
+                }
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out);
+                String pkg = aiOfficialPackage(provider);
+                PackageManager pm = getPackageManager();
+                String[] mimes = "application/json".equalsIgnoreCase(mime)
+                    ? new String[]{"application/json", "text/plain"}
+                    : "text/plain".equalsIgnoreCase(mime)
+                        ? new String[]{"text/plain", "text/markdown"}
+                        : new String[]{"text/markdown", "text/plain"};
+
+                if (pkg != null && isAiPackageInstalled(pkg)) {
+                    for (String tryMime : mimes) {
+                        Intent direct = new Intent(Intent.ACTION_SEND);
+                        direct.setType(tryMime);
+                        direct.setPackage(pkg);
+                        direct.putExtra(Intent.EXTRA_STREAM, uri);
+                        if (starterPrompt != null && !starterPrompt.isEmpty()) {
+                            direct.putExtra(Intent.EXTRA_TEXT, starterPrompt);
+                        }
+                        direct.setClipData(ClipData.newRawUri("RJ QUIZ Study Data", uri));
+                        direct.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        List<ResolveInfo> resolved = pm.queryIntentActivities(direct, 0);
+                        if (resolved != null && !resolved.isEmpty()) {
+                            startActivity(direct);
+                            return "{\"ok\":true,\"target\":\"app\"}";
+                        }
+                    }
+                }
+
+                Intent generic = new Intent(Intent.ACTION_SEND);
+                generic.setType(mimes[0]);
+                generic.putExtra(Intent.EXTRA_STREAM, uri);
+                if (starterPrompt != null && !starterPrompt.isEmpty()) {
+                    generic.putExtra(Intent.EXTRA_TEXT, starterPrompt);
+                }
+                generic.setClipData(ClipData.newRawUri("RJ QUIZ Study Data", uri));
+                generic.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(generic, "Share study data to AI");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(chooser);
+                return "{\"ok\":true,\"target\":\"chooser\"}";
+            } catch (Throwable t) {
+                String msg = t.getMessage() == null ? "Could not share file." : t.getMessage();
+                return "{\"ok\":false,\"error\":" + JSONObject.quote(msg) + "}";
+            }
+        }
+
+        @JavascriptInterface
+        public void aiPortalCleanupCache() {
+            cleanupAiShareCache(getApplicationContext());
+        }
     }
 
     private boolean recoveredRendererThisLaunch = false;
@@ -308,7 +496,9 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(QmNativePlugin.class);
         super.onCreate(savedInstanceState);
+        cleanupAiShareCache(getApplicationContext());
         ApkUpdater.cleanupStale(getApplicationContext());
+        applyNativeStatusBarIfAlways();
 
         android.content.SharedPreferences perfPrefs = getSharedPreferences("qmp_perf", Context.MODE_PRIVATE);
         if (perfPrefs.getBoolean("perf_safe_fallback", false)) {
@@ -360,7 +550,16 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        applyNativeStatusBarIfAlways();
         measureInsets();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyNativeStatusBarIfAlways();
+        }
     }
 
     @Override

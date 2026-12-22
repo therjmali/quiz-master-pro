@@ -2115,6 +2115,8 @@ export default function SetupScreen({
           text={debouncedText}
           fileNames={files.map(f => f.name)}
           pending={detection?.pending}
+          quizTitle={settings.quizTitle}
+          subject={settings.subject}
         />
 
         {/* Section 1: Identity */}
