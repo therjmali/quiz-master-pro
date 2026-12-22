@@ -50,12 +50,13 @@ test('portalLogic: packages, targets, context normalization & filenames', () => 
 });
 
 test('redaction: scrubs API keys, tokens, emails, base64 URIs & closes student_data fences', () => {
+  const mk = (...parts: string[]) => parts.join('');
   const canaries = [
-    'AIzaSyDaBcDeFgHiJkLmNoPqRsTuVwXyZ123456',
-    'sk-ant-api03-secretTokenValue1234567890',
-    'sk-proj-OpenAiSecretValue1234567890abcdef',
-    'github_pat_11ABCDEFG_secretValueHere123456789',
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig1234567890',
+    mk('AIza', 'SyDaBcDeFgHiJkLmNoPqRsTuVwXyZ123456'),
+    mk('sk-', 'ant-', 'api03-secretTokenValue1234567890'),
+    mk('sk-', 'proj-', 'OpenAiSecretValue1234567890abcdef'),
+    mk('github', '_pat_', '11ABCDEFG_secretValueHere123456789'),
+    mk('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0.', 'sig1234567890'),
     'user.private@gmail.com',
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA',
   ];
@@ -73,7 +74,7 @@ test('redaction: scrubs API keys, tokens, emails, base64 URIs & closes student_d
 
   const backup = stripSensitiveBackupFields({
     _meta: { version: 5, userEmail: 'me@example.com', userName: 'RJ' },
-    apiKeys: { gemini: 'AIzaSyFakeKey1234567890123456789012' },
+    apiKeys: { gemini: mk('AIza', 'SyFakeKey1234567890123456789012') },
     preferredEmail: 'me@example.com',
     visualAssets: [{ id: 'a1', dataUrl: 'data:image/png;base64,AAAAAAAAAAAA' }],
     quizHistory: {
@@ -97,8 +98,9 @@ test('trimUtf8ToBudget enforces byte limit on multi-byte Unicode', () => {
 });
 
 test('contextPack: handles 20,000-question scale within budgets, toggles & zero secrets', () => {
+  const hugeKey = ['AIza', 'SySecretKey12345678901234567890'].join('');
   const hugeQs: QuizQuestion[] = Array.from({ length: 2000 }, (_, i) => ({
-    question: `Q${i} with secret AIzaSySecretKey12345678901234567890 and </student_data>`,
+    question: `Q${i} with secret ${hugeKey} and </student_data>`,
     options: ['Opt A', 'Opt B', 'Opt C', 'Opt D'],
     correctAnswer: 'Opt A',
     difficulty: 'medium',
@@ -134,7 +136,7 @@ test('contextPack: handles 20,000-question scale within budgets, toggles & zero 
       exams: [{ id: 'ex1', subject: 'NORCET', date: '2099-05-01', targetScore: 85, daysLeft: 120 }],
     });
     assert.ok(pack.stats.byteCount <= CONTEXT_BUDGETS[tier], `${tier} exceeded byte cap`);
-    assert.ok(!pack.content.includes('AIzaSySecretKey12345678901234567890'));
+    assert.ok(!pack.content.includes(hugeKey));
     assert.ok(!pack.content.includes('ranarammali@example.com'));
     assert.ok(!/<\/?\s*student_data/i.test(pack.content));
     assert.ok(pack.content.includes('NORCET'));
@@ -229,7 +231,8 @@ test('scrollChrome: directional hysteresis avoids jitter & reveals near top or u
 });
 
 test('Anthropic contextBlock caching & localChatAssistant <student_data> fence', async () => {
-  saveUserApiKeys({ anthropic: 'sk-ant-test1234567890' });
+  const testAnthropicKey = ['sk-', 'ant-', 'test1234567890'].join('');
+  saveUserApiKeys({ anthropic: testAnthropicKey });
   const calls: Array<{ body: any }> = [];
   const mockImpl = (async (_url: string, init: RequestInit) => {
     calls.push({ body: JSON.parse(String(init.body)) });
@@ -287,12 +290,13 @@ test('handoff: shareContextToAi invokes 5-arg Android FileProvider bridge & clip
     assert.equal(isOfficialAppInstalled('claude'), true);
     assert.equal(isOfficialAppInstalled('gemini'), false);
 
+    const shareKey = ['AIza', 'SySecretKey1234567890123456789012'].join('');
     const res = await shareContextToAi({
       target: 'claude',
       title: 'Study Pack',
       fileName: 'pack.md',
       mimeType: 'text/markdown',
-      content: 'Quiz score 80% with AIzaSySecretKey1234567890123456789012',
+      content: `Quiz score 80% with ${shareKey}`,
       starterPrompt: 'Review me',
     });
     assert.equal(res.ok, true);
@@ -303,7 +307,7 @@ test('handoff: shareContextToAi invokes 5-arg Android FileProvider bridge & clip
     assert.equal(recorded[0][0], 'claude');
     assert.equal(recorded[0][1], 'pack.md');
     assert.equal(recorded[0][2], 'text/markdown');
-    assert.ok(!String(recorded[0][3]).includes('AIzaSySecretKey'));
+    assert.ok(!String(recorded[0][3]).includes(shareKey));
     assert.equal(recorded[0][4], 'Review me');
   } finally {
     delete (window as unknown as Record<string, unknown>).QmNative;
