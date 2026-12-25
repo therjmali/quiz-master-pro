@@ -198,6 +198,8 @@ public class QmNativePlugin extends Plugin {
                 return;
             }
             enableOnlyIcon(key);
+            PhotoWidgetProvider.saveIconState(getContext(), false, key, "", null);
+            PhotoWidgetProvider.updateAllAsync(getContext());
             JSObject result = new JSObject();
             result.put("current", key);
             call.resolve(result);

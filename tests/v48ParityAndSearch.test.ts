@@ -228,5 +228,22 @@ test('Android single notification icon, splash resources, and native bridge cont
   const mainJava = readFileSync(resolve(root, 'android-res/java/MainActivity.java'), 'utf8');
   assert.ok(mainJava.includes('public void setSplashStyle'));
   assert.ok(mainJava.includes('public void setCustomIconMeta'));
+  assert.ok(mainJava.includes('public int getPhotoWidgetCount'));
+  assert.ok(mainJava.includes('public boolean requestPinPhotoWidget'));
+  assert.ok(mainJava.includes('PhotoWidgetProvider.saveIconState'));
   assert.ok(!/pinShortcut|requestPinShortcut|ShortcutInfo\.Builder/.test(mainJava));
+
+  const photoWidgetJava = readFileSync(resolve(root, 'android-res/java/PhotoWidgetProvider.java'), 'utf8');
+  assert.ok(photoWidgetJava.includes('shapeSquircleBitmap'));
+  assert.ok(photoWidgetJava.includes('requestPinAppWidget'));
+  assert.ok(!/pinShortcut|requestPinShortcut|ShortcutInfo\.Builder/.test(photoWidgetJava));
+
+  const photoLayout = readFileSync(resolve(root, 'android-res/layout/rj_widget_photo_icon.xml'), 'utf8');
+  assert.ok(photoLayout.includes('@+id/rjw_photo_img'));
+  assert.ok(readFileSync(resolve(root, 'android-res/xml/rj_photo_widget_info.xml'), 'utf8').includes('rj_widget_photo_icon'));
+  assert.ok(readFileSync(resolve(root, 'scripts/android-prepare.sh'), 'utf8').includes('PhotoWidgetProvider'));
+
+  const appIconTs = readFileSync(resolve(root, 'src/platform/appIcon.ts'), 'utf8');
+  assert.ok(appIconTs.includes('requestPinPhotoWidget'));
+  assert.ok(appIconTs.includes('getPhotoWidgetCount'));
 });

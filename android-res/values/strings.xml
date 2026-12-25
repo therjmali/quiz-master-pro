@@ -12,4 +12,6 @@
     <string name="rj_widget_subject_desc">One-tap jump into Medical-Surgical, Community Health, OBG or your active subject quiz.</string>
     <string name="rj_widget_exam_name">Quiz Master - Exam Countdown &amp; Pace</string>
     <string name="rj_widget_exam_desc">Real-time NORCET &amp; Nursing exam countdown and daily question pace.</string>
+    <string name="rj_widget_photo_name">Quiz Master - Custom Photo App Icon</string>
+    <string name="rj_widget_photo_desc">Badge-free 1x1 home-screen app icon mirroring your uploaded gallery photo or icon style live.</string>
 </resources>

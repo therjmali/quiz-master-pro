@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   DatabaseBackup, Download, Upload, ShieldCheck, Trash2, RotateCcw, BellRing, Smartphone, HardDrive, ImagePlus,
-  Sparkles, Eye, EyeOff, CheckCircle2, ArchiveRestore, Loader2,
+  Sparkles, Eye, EyeOff, CheckCircle2, ArchiveRestore, Loader2, Pin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { countSections, listBackups, verifyBackup } from '../../../platform/autoBackup';
@@ -23,6 +23,7 @@ import { usePwaState, promptInstall } from '../../../platform/pwa';
 import {
   useAppIcon, useAppIconArt, useIconStyle, useSavedCustomPhoto, saveAppIcon, applySavedCustomPhoto,
   clearSavedCustomPhoto, loadBitmap, renderIcon, renderIconWithBg, closeLoadedImage,
+  getPhotoWidgetCount, canPinPhotoWidget, requestPinPhotoWidget,
   IconError, type CropState, type LoadedImage,
 } from '../../../platform/appIcon';
 import { ICON_STYLES, DEFAULT_ICON_STYLE, iconStyleArt, iconStyleLabel } from '../../../platform/iconStyles';
@@ -280,11 +281,15 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
   const canvas = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const native = isNative();
+  const canPinWidget = native && canPinPhotoWidget();
+  const [photoWidgetCount, setPhotoWidgetCount] = useState<number>(() => getPhotoWidgetCount());
 
   useEffect(() => {
     let live = true;
     void getLauncherState().then(st => { if (live) setLauncher(st); });
-    return () => { live = false; };
+    const refreshCount = () => setPhotoWidgetCount(getPhotoWidgetCount());
+    window.addEventListener('focus', refreshCount);
+    return () => { live = false; window.removeEventListener('focus', refreshCount); };
   }, []);
 
   useEffect(() => {
@@ -309,13 +314,31 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
     } catch (e) { toast.error(e instanceof IconError ? e.message : 'Could not read that image'); }
     if (file.current) file.current.value = '';
   };
+  const notifyHomePhotoFlow = (wasAlreadyPlaced: boolean) => {
+    if (!native) {
+      toast.success('Your picture is now the app icon inside the app');
+      return;
+    }
+    if (wasAlreadyPlaced) {
+      toast.success('Gallery photo updated live on your 1×1 Home Screen icon!');
+      return;
+    }
+    if (canPinWidget && requestPinPhotoWidget()) {
+      toast.success('Confirm on your phone to add the 1×1 Photo Icon to Home screen');
+      return;
+    }
+    toast.success('Gallery photo applied as your app icon');
+  };
+
   const save = () => {
     if (!bmp) return;
+    const placed = getPhotoWidgetCount() > 0;
     const { dataUrl, bg } = renderIconWithBg(bmp, crop, 512);
     saveAppIcon(dataUrl, bg);
     closeLoadedImage(bmp);
     setBmp(null);
-    toast.success('Your picture is now the app icon inside the app');
+    setPhotoWidgetCount(getPhotoWidgetCount());
+    notifyHomePhotoFlow(placed);
   };
 
   // The phone is the truth for the real launcher icon; on the web the remembered style is.
@@ -399,7 +422,13 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
               <div className="flex items-center gap-1 rounded-2xl border p-1.5 pr-2 transition-colors border-border bg-card">
                 <button
                   type="button"
-                  onClick={() => { if (applySavedCustomPhoto()) toast.success('Switched to your saved photo'); }}
+                  onClick={() => {
+                    const placed = getPhotoWidgetCount() > 0;
+                    if (applySavedCustomPhoto()) {
+                      setPhotoWidgetCount(getPhotoWidgetCount());
+                      notifyHomePhotoFlow(placed);
+                    }
+                  }}
                   className={`relative flex items-center gap-2 rounded-xl pr-1 text-left ${icon ? 'text-primary' : 'text-foreground/75'}`}
                 >
                   <img src={savedPhoto.dataUrl} alt="Saved custom photo" className={`w-10 h-10 rounded-xl object-cover border ${icon ? 'border-primary ring-2 ring-primary/40' : 'border-border'}`} />
@@ -418,6 +447,17 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
             <Btn icon={<ImagePlus className="w-3.5 h-3.5" />} onClick={() => file.current?.click()}>
               {savedPhoto ? '+ Gallery' : 'Choose from Gallery'}
             </Btn>
+            {canPinWidget && icon && (
+              <Btn
+                icon={<Pin className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  if (requestPinPhotoWidget()) toast.success('Confirm on your phone to add the 1×1 Photo Icon to Home screen');
+                  else toast.error('Use your launcher widget picker ("Quiz Master - Custom Photo App Icon") if auto-pin is blocked.');
+                }}
+              >
+                {photoWidgetCount > 0 ? 'Add another 1×1 Photo Icon' : 'Add 1×1 Photo Icon to Home'}
+              </Btn>
+            )}
             {canReset && <Btn tone="danger" onClick={() => void reset()}>Reset</Btn>}
           </div>
           <p className="text-[11px] text-foreground/40 leading-snug">
@@ -440,7 +480,11 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
           <div className="flex gap-2 mt-3"><Btn tone="primary" onClick={save}>Use this icon</Btn><Btn onClick={() => { closeLoadedImage(bmp); setBmp(null); }}>Cancel</Btn></div>
         </Card>
       )}
-      {launcher && <p data-testid="icon-picture-note" className="text-[11px] text-foreground/40 leading-snug">Your picture stays inside the app (header, browser tab, web app). Android only allows the styles above as the home-screen icon.</p>}
+      {launcher && (
+        <p data-testid="icon-picture-note" className="text-[11px] text-foreground/40 leading-snug">
+          Your picture stays inside the app (header, browser tab, web app). Android only allows the styles above as the home-screen icon — when you save a gallery photo, the badge-free 1×1 Photo App Icon widget places on your Home screen and updates automatically on future uploads (long-press the old default icon once and tap Remove if you only want the photo icon).
+        </p>
+      )}
     </SettingsSection>
   );
 });

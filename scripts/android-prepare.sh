@@ -123,6 +123,10 @@ for c in StudyWidgetProvider FocusWidgetProvider SubjectWidgetProvider ExamWidge
 done
 grep -q "@@RJ_WIDGET_RECEIVERS@@" "$MANIFEST" && { echo "::error::widget receiver marker was not replaced" >&2; exit 1; }
 
+if ! grep -q "PhotoWidgetProvider" "$MANIFEST"; then
+  sed -i 's#</application>#    <receiver android:name=".PhotoWidgetProvider" android:label="@string/rj_widget_photo_name" android:exported="true">\n        <intent-filter>\n            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n            <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n        </intent-filter>\n        <meta-data android:name="android.appwidget.provider" android:resource="@xml/rj_photo_widget_info" />\n    </receiver>\n    </application>#' "$MANIFEST"
+fi
+
 # ONE launcher icon the user can switch between built-in styles (activity-alias set, only one enabled).
 # MainActivity stops being a launcher entry itself, otherwise the home screen would show two icons.
 python3 scripts/android-icon-aliases.py "$MANIFEST" "$RES"

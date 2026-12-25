@@ -531,9 +531,13 @@ public class MainActivity extends BridgeActivity {
                         }
                     }
                     if (iconBmp != null) {
+                        PhotoWidgetProvider.saveIconState(MainActivity.this, true, styleKey, bgHex, iconBmp);
+                        PhotoWidgetProvider.updateAllAsync(MainActivity.this);
                         setTaskDescription(new ActivityManager.TaskDescription("RJ QUIZ", iconBmp, color));
                         return;
                     }
+                    PhotoWidgetProvider.saveIconState(MainActivity.this, false, styleKey, bgHex, null);
+                    PhotoWidgetProvider.updateAllAsync(MainActivity.this);
                     String key = (styleKey == null || styleKey.isEmpty() || "classic".equals(styleKey) || "default".equals(styleKey))
                             ? "ic_launcher" : "ic_launcher_" + styleKey;
                     int resId = getResources().getIdentifier(key, "mipmap", getPackageName());
@@ -545,6 +549,16 @@ public class MainActivity extends BridgeActivity {
                     }
                 } catch (Throwable ignored) {}
             });
+        }
+
+        @JavascriptInterface
+        public int getPhotoWidgetCount() {
+            return PhotoWidgetProvider.countPlaced(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public boolean requestPinPhotoWidget() {
+            return PhotoWidgetProvider.requestPin(MainActivity.this);
         }
     }
 

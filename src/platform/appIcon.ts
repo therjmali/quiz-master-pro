@@ -312,6 +312,34 @@ export function activeNotificationColor(): string {
   return styleBackgroundHex(style || DEFAULT_ICON_STYLE);
 }
 
+interface PhotoWidgetBridge {
+  getPhotoWidgetCount?: () => number;
+  requestPinPhotoWidget?: () => boolean;
+}
+
+const photoWidgetBridge = (): PhotoWidgetBridge | undefined =>
+  typeof window !== 'undefined' ? (window as unknown as { QmNative?: PhotoWidgetBridge }).QmNative : undefined;
+
+export function getPhotoWidgetCount(): number {
+  try {
+    return Math.max(0, Number(photoWidgetBridge()?.getPhotoWidgetCount?.() ?? 0));
+  } catch {
+    return 0;
+  }
+}
+
+export function canPinPhotoWidget(): boolean {
+  return typeof photoWidgetBridge()?.requestPinPhotoWidget === 'function';
+}
+
+export function requestPinPhotoWidget(): boolean {
+  try {
+    return Boolean(photoWidgetBridge()?.requestPinPhotoWidget?.());
+  } catch {
+    return false;
+  }
+}
+
 /** Update favicon, touch icon, splash style, recent-apps task icon and web-app manifest to match the current icon. */
 export function applyAppIcon(): void {
   const picture = getAppIcon();

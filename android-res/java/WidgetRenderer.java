@@ -152,6 +152,7 @@ final class WidgetRenderer {
     SubjectWidgetProvider.updateAll(ctx);
     FocusWidgetProvider.updateAll(ctx);
     ExamWidgetProvider.updateAll(ctx);
+    PhotoWidgetProvider.updateAll(ctx);
   }
 
   /** Re-draws every widget when the calendar day, clock or time zone changes (today's numbers and exam days move). */

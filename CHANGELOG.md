@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [8.0.0] - 2026-12-25
+
+**Badge-free 1×1 Home-Screen Photo App Icon Widget with automatic gallery photo sync.**
+
+### Added
+- **Live 1×1 Home-Screen Photo App Icon (`PhotoWidgetProvider.java`, `rj_widget_photo_icon.xml`, `rj_photo_widget_info.xml`, `MainActivity.java`, `QmNativePlugin.java`, `appIcon.ts`, `sectionsPlatform.tsx`):**
+  - Saving or activating a custom gallery photo in **Settings → App Icon & Device** now persists the cropped bitmap natively (`qm_custom_icon.png`) and automatically prompts Android's **Add to Home screen** sheet (`requestPinAppWidget`) with a rounded-squircle preview of your uploaded photo.
+  - Any subsequent gallery photo upload or built-in icon style change automatically updates every placed 1×1 Home-Screen Photo App Icon live in place with zero corner shortcut badge.
+- **Tests:** extended `tests/v48ParityAndSearch.test.ts` validating `PhotoWidgetProvider.java`, `rj_widget_photo_icon.xml` RemoteViews safety, manifest declaration, `MainActivity` native bridge hooks, and `v3.31` shortcut-free compliance.
+
 ## [4.8.0] - 2026-12-25
 
 **Strict Bookmarks separation, faceted Subject/Folder/Quiz search, smooth OverflowText title marquee & swipe, custom gallery app icon & splash sync, single monochrome notifications, and toast/profile polish.**
