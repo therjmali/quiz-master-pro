@@ -23,6 +23,7 @@ import AwardsGrid from '../profile/AwardsGrid';
 import ComparisonMode from './ComparisonMode';
 import ConfidenceChart from './ConfidenceChart';
 import PredictiveScoreCard from './PredictiveScoreCard';
+import OverflowText from '../shared/OverflowText';
 import SubjectFilterPopup from '../SubjectFilterPopup';
 import StreakTargetsModal from './StreakTargetsModal';
 import { isAnswerCorrect } from '../../question/answers';
@@ -251,9 +252,9 @@ function QuizAttemptCard({ result, onViewResult }: { result: QuizResult; onViewR
         {result.quizTitle?.[0]?.toUpperCase() || '📝'}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-bold text-foreground truncate leading-snug group-hover:text-primary transition-colors">
+        <OverflowText as="p" text={result.quizTitle || `Quiz · ${result.totalQuestions} Qs`} className="text-sm font-bold text-foreground leading-snug group-hover:text-primary transition-colors">
           {result.quizTitle || `Quiz · ${result.totalQuestions} Qs`}
-        </p>
+        </OverflowText>
         <div className="flex items-center gap-2 mt-0.5 flex-wrap">
           {result.subject && (
             <span className="text-[9px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded-md border border-primary/20 leading-none">{result.subject}</span>

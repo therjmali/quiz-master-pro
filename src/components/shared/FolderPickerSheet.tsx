@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { ChevronRight, ChevronLeft, FolderPlus, Plus, Home, Check } from 'lucide-react';
 import { loadQuizQuestions } from '../../utils/ensureQuestions';
 import { toast } from 'sonner';
-import { FileNode, loadFileTree, saveFileTree, createFile, createFolder, findDuplicateFile, findNode, ROOT_ID } from '../../utils/fileTree';
+import { FileNode, loadFileTree, saveFileTree, createFile, createFolder, findDuplicateFile, findNode, isBookmarksFolder, ROOT_ID } from '../../utils/fileTree';
 import { QuizQuestion } from '../../types/quiz';
 
 interface Props {
@@ -28,7 +28,7 @@ export default function FolderPickerSheet({
 
   const currentFolder = useMemo(() => findNode(root, browsing), [root, browsing]);
   const subfolders = useMemo(
-    () => (currentFolder?.children || []).filter(c => c.type === 'folder'),
+    () => (currentFolder?.children || []).filter(c => c.type === 'folder' && !isBookmarksFolder(c)),
     [currentFolder],
   );
 

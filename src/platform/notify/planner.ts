@@ -7,7 +7,7 @@
  * already studied and keeps the texts accurate - and means the app never nags someone who stopped
  * using it for a week.
  */
-export type NotifyKind = 'daily' | 'due' | 'streak' | 'exam' | 'weekly' | 'test';
+export type NotifyKind = 'daily' | 'due' | 'streak' | 'exam' | 'weekly' | 'nightly' | 'test';
 
 export interface NotifySettings {
   enabled: boolean;
@@ -15,6 +15,7 @@ export interface NotifySettings {
   streak: { on: boolean; time: string };
   exams: { on: boolean };
   weekly: { on: boolean; day: number; time: string };   // day: 0 = Sunday
+  nightlySummary: { on: boolean; time: string };
   quiet: { on: boolean; start: string; end: string };
 }
 
@@ -24,11 +25,21 @@ export const DEFAULT_NOTIFY_SETTINGS: NotifySettings = {
   streak: { on: true, time: '20:30' },
   exams: { on: true },
   weekly: { on: false, day: 0, time: '18:00' },
+  nightlySummary: { on: false, time: '21:15' },
   quiet: { on: true, start: '22:00', end: '07:00' },
 };
 
 export interface DailyReminder { enabled: boolean; time: string; days: number[]; subject?: string }
 export interface ExamLite { id: string; subject: string; date: string }
+
+export interface NightlySummaryStats {
+  todayQuizzes: number;
+  todayQuestions: number;
+  todayMinutes: number;
+  accuracyPct?: number;
+  dueCount?: number;
+  streakDays?: number;
+}
 
 export interface PlannerInput {
   now: Date;
@@ -38,6 +49,7 @@ export interface PlannerInput {
   studiedToday: boolean;
   dueCount: number;
   streakDays: number;
+  nightlyStats?: NightlySummaryStats;
   horizonDays?: number;
   maxItems?: number;
 }
@@ -45,7 +57,31 @@ export interface PlannerInput {
 export interface Planned { id: number; kind: NotifyKind; title: string; body: string; at: Date }
 
 export const EXAM_MILESTONES = [30, 14, 7, 3, 1, 0];
-const ID_BASE: Record<NotifyKind, number> = { daily: 10_000, due: 20_000, streak: 30_000, exam: 40_000, weekly: 50_000, test: 90_000 };
+const ID_BASE: Record<NotifyKind, number> = { daily: 10_000, due: 20_000, streak: 30_000, exam: 40_000, weekly: 50_000, nightly: 60_000, test: 90_000 };
+
+export function nightlySummaryContent(stats?: NightlySummaryStats): { title: string; body: string } {
+  const quizzes = Math.max(0, stats?.todayQuizzes ?? 0);
+  const questions = Math.max(0, stats?.todayQuestions ?? 0);
+  const mins = Math.max(0, stats?.todayMinutes ?? 0);
+  const streak = Math.max(0, stats?.streakDays ?? 0);
+  const due = Math.max(0, stats?.dueCount ?? 0);
+  if (quizzes > 0 || questions > 0) {
+    const parts = [
+      `${quizzes} ${quizzes === 1 ? 'quiz' : 'quizzes'} · ${questions} Qs`,
+      mins > 0 ? `${mins}m` : '',
+      stats?.accuracyPct != null ? `${stats.accuracyPct}% acc` : '',
+      streak > 0 ? `${streak}d streak` : '',
+    ].filter(Boolean);
+    return {
+      title: `Daily Quiz Summary · ${questions} Qs solved`,
+      body: due > 0 ? `${parts.join(' · ')} — ${due} due for tomorrow.` : `${parts.join(' · ')}. Great consistency today!`,
+    };
+  }
+  return {
+    title: 'Daily Quiz Summary',
+    body: due > 0 ? `${due} flashcards are queued — a quick 5-minute set builds tomorrow’s momentum.` : 'No quiz logged yet today — knock out one quick set before bed.',
+  };
+}
 
 export function parseHM(value: string, fallback = [9, 0]): [number, number] {
   const m = /^(\d{1,2}):(\d{2})$/.exec((value || '').trim());
@@ -111,6 +147,19 @@ export function planNotifications(input: PlannerInput): Planned[] {
     if (settings.weekly.on && weekday === settings.weekly.day) {
       const [h, m] = parseHM(settings.weekly.time, [18, 0]);
       push('weekly', atLocal(day, h, m), 'Your week in review', 'See your scores, streak and weak topics for the week.');
+    }
+
+    if (settings.nightlySummary?.on) {
+      const [h, m] = parseHM(settings.nightlySummary.time, [21, 15]);
+      const msg = today
+        ? nightlySummaryContent(input.nightlyStats)
+        : {
+            title: 'Evening Quiz Wrap-up',
+            body: dueCount > 0
+              ? `Check your daily quiz accuracy and clear ${dueCount} due cards.`
+              : 'Review today’s quiz progress and keep your streak rolling.',
+          };
+      push('nightly', atLocal(day, h, m), msg.title, msg.body);
     }
   }
 

@@ -52,6 +52,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'quizSkin', section: 'appearance', title: 'App & Quiz skin', hint: 'Colors the entire app and active quiz screen (Light & Dark)', keywords: ['skin', 'look', 'theme', 'colour', 'color', 'style', 'aurora', 'lavender', 'sakura', 'mint', 'ocean', 'mocha', 'midnight', 'quiz screen', 'entire app', 'design', 'appearance'] },
   { id: 'skinAutoRotate', section: 'appearance', title: 'Auto-change theme on launch', hint: 'Automatically pick a fresh theme each time RJ QUIZ launches', keywords: ['auto', 'rotate', 'random', 'open', 'launch', 'automatic', 'skin', 'theme'] },
   { id: 'fontSize', section: 'appearance', title: 'Text size', hint: 'Make text smaller or larger across the app', keywords: ['font', 'readability', 'large text'] },
+  { id: 'textMotion', section: 'appearance', title: 'Long title & name motion', hint: 'Slide overflowing names smoothly right-to-left, drag manually, or truncate statically', keywords: ['marquee', 'slide', 'swipe', 'scroll', 'long title', 'name', 'overflow', 'motion', 'speed', 'rotating', 'moving'] },
   // Accessibility
   { id: 'performance', section: 'accessibility', title: 'Smoothness', hint: 'Full glass or a lighter mode for slower phones', keywords: ['lag', 'slow', 'stutter', 'fps', 'performance', 'battery', 'blur', 'glass', 'fast', 'smooth', 'freeze', 'hang'] },
   { id: 'diagnostics', section: 'accessibility', title: 'Diagnostics', hint: 'Device facts and the last problems the app hit', keywords: ['crash', 'crashed', 'error', 'log', 'report', 'bug', 'diagnose', 'support', 'memory', 'storage', 'why', 'lag'] },
@@ -93,13 +94,14 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'remindersOn', section: 'reminders', title: 'Smart reminders', hint: 'Background notifications for study, review and exams', keywords: ['notification', 'alarm', 'push', 'alert', 'permission'] },
   { id: 'dueReminder', section: 'reminders', title: 'Cards due for review', hint: 'Nudge when flashcards are waiting', keywords: ['spaced repetition', 'flashcards', 'review'] },
   { id: 'streakReminder', section: 'reminders', title: 'Streak saver', hint: 'Evening reminder to protect your streak', keywords: ['streak', 'daily', 'evening'] },
+  { id: 'nightlySummary', section: 'reminders', title: 'Nightly progress summary', hint: 'Evening summary notification of today’s quizzes, questions and accuracy', keywords: ['nightly', 'summary', 'evening', 'recap', 'digest', 'daily progress', 'notification', 'stats'] },
   { id: 'examReminder', section: 'reminders', title: 'Exam countdown', hint: 'Alerts before each exam date', keywords: ['exam', 'countdown', 'norcet', 'days left'] },
   { id: 'quietHours', section: 'reminders', title: 'Quiet hours', hint: 'No reminders during these hours', keywords: ['sleep', 'night', 'do not disturb', 'silent'] },
   // Cloud
   { id: 'cloudAccount', section: 'cloud', title: 'Cloud account', hint: 'Sign in, create an account, reset your password', keywords: ['login', 'sign in', 'register', 'password', 'email', 'supabase', 'cloud'] },
   { id: 'autoSync', section: 'cloud', title: 'Automatic sync', hint: 'Keep devices in step in the background', keywords: ['sync', 'cloud', 'devices', 'upload'] },
   // Device
-  { id: 'appIcon', section: 'device', title: 'App icon', hint: 'Pick the app icon - the real home-screen icon on Android', keywords: ['logo', 'icon', 'image', 'picture', 'style', 'launcher', 'header', 'home screen', 'color', 'colour'] },
+  { id: 'appIcon', section: 'device', title: 'App icon', hint: 'Pick an app icon style or upload your own gallery photo — syncs splash screen and notifications', keywords: ['logo', 'icon', 'image', 'picture', 'photo', 'gallery', 'style', 'launcher', 'header', 'splash', 'home screen', 'color', 'colour'] },
   { id: 'installApp', section: 'device', title: 'Install the web app', hint: 'Add the web app to your home screen and see device info', keywords: ['pwa', 'install', 'version', 'offline', 'home screen'] },
   // Account
   { id: 'signIn', section: 'account', title: 'Account', hint: 'Sign in to sync and back up your data', keywords: ['login', 'logout', 'sign out', 'google', 'user'] },

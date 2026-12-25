@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@style/QmLaunch_*,@style/QmField_*,@drawable/rj_splash,@drawable/rj_splash_blank,@drawable/ic_stat_qm" />

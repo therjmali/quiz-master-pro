@@ -42,6 +42,10 @@ fi
 if [ -d android-res/xml ]; then
   cp android-res/xml/*.xml "$RES/xml/"
 fi
+if [ -d android-res/raw ]; then
+  mkdir -p "$RES/raw"
+  cp android-res/raw/*.xml "$RES/raw/"
+fi
 
 # Native code: MainActivity registers QmNative + AppWidget providers
 APP_ID=$(sed -n "s/.*appId: *'\([^']*\)'.*/\1/p" capacitor.config.ts | head -1)

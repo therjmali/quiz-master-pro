@@ -23,6 +23,7 @@ import CompactPrediction from './CompactPrediction';
 import PerformanceRatingCard from './PerformanceRatingCard';
 import WidgetErrorBoundary from '../WidgetErrorBoundary';
 import GettingStartedChecklist from './GettingStartedChecklist';
+import OverflowText from '../shared/OverflowText';
 import SignInCard from './SignInCard';
 import HeroClock from './HeroClock';
 import ProgressGoalsShelf from './ProgressGoalsShelf';
@@ -201,9 +202,9 @@ function RecentQuizCard({ result, idx, onClick }: { result: QuizResult; idx: num
         {initial || '📝'}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-bold text-foreground truncate leading-snug">
+        <OverflowText as="p" text={result.quizTitle || `Quiz · ${result.totalQuestions} Qs`} className="text-sm font-bold text-foreground leading-snug">
           {result.quizTitle || `Quiz · ${result.totalQuestions} Qs`}
-        </p>
+        </OverflowText>
         <div className="flex items-center gap-2 mt-0.5 flex-wrap">
           {result.subject && (
             <span className="text-[9px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded-md border border-primary/20 leading-none">{result.subject}</span>

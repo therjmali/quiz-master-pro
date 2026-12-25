@@ -1,5 +1,6 @@
 package com.rjmali.quizmaster;
 
+import android.app.ActivityManager;
 import android.appwidget.AppWidgetManager;
 import android.content.ClipData;
 import android.content.ComponentName;
@@ -8,9 +9,13 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -487,6 +492,59 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void aiPortalCleanupCache() {
             cleanupAiShareCache(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public void setSplashStyle(String name) {
+            if (Build.VERSION.SDK_INT < 33) return;
+            runOnUiThread(() -> {
+                try {
+                    if (name == null || name.isEmpty()) {
+                        getSplashScreen().setSplashScreenTheme(0);
+                        return;
+                    }
+                    int id = getResources().getIdentifier(name, "style", getPackageName());
+                    getSplashScreen().setSplashScreenTheme(id != 0 ? id : 0);
+                } catch (Throwable ignored) {}
+            });
+        }
+
+        @SuppressWarnings("deprecation")
+        @JavascriptInterface
+        public void setCustomIconMeta(boolean isGallery, String styleKey, String bgHex, String iconDataUrl) {
+            runOnUiThread(() -> {
+                try {
+                    int color = 0xFF10101C;
+                    if (bgHex != null && bgHex.startsWith("#")) {
+                        try { color = Color.parseColor(bgHex); } catch (Throwable ignored) {}
+                    }
+                    Bitmap iconBmp = null;
+                    if (isGallery && iconDataUrl != null && iconDataUrl.startsWith("data:image/")) {
+                        int comma = iconDataUrl.indexOf(',');
+                        if (comma > 0 && comma + 1 < iconDataUrl.length()) {
+                            byte[] decoded = Base64.decode(iconDataUrl.substring(comma + 1), Base64.DEFAULT);
+                            Bitmap raw = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+                            if (raw != null) {
+                                iconBmp = Bitmap.createScaledBitmap(raw, 192, 192, true);
+                                if (iconBmp != raw) raw.recycle();
+                            }
+                        }
+                    }
+                    if (iconBmp != null) {
+                        setTaskDescription(new ActivityManager.TaskDescription("RJ QUIZ", iconBmp, color));
+                        return;
+                    }
+                    String key = (styleKey == null || styleKey.isEmpty() || "classic".equals(styleKey) || "default".equals(styleKey))
+                            ? "ic_launcher" : "ic_launcher_" + styleKey;
+                    int resId = getResources().getIdentifier(key, "mipmap", getPackageName());
+                    if (resId == 0) resId = getResources().getIdentifier("ic_launcher", "mipmap", getPackageName());
+                    if (Build.VERSION.SDK_INT >= 28 && resId != 0) {
+                        setTaskDescription(new ActivityManager.TaskDescription("RJ QUIZ", resId, color));
+                    } else {
+                        setTaskDescription(new ActivityManager.TaskDescription("RJ QUIZ", (Bitmap) null, color));
+                    }
+                } catch (Throwable ignored) {}
+            });
         }
     }
 

@@ -935,7 +935,7 @@ function AppScreens({
       className={`qmp-app-root ${bgTheme} ${theme === 'dark' ? 'app-dark' : 'app-light'} transition-colors duration-300 overflow-x-hidden`}
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
     >
-      <Toaster position="top-center" closeButton swipeDirections={['left', 'right']} visibleToasts={1} offset={screen === 'quiz' ? 66 : 56} mobileOffset={screen === 'quiz' ? 66 : 56} />
+      <Toaster position="top-center" closeButton swipeDirections={['left', 'right']} visibleToasts={1} offset={screen === 'quiz' ? 76 : 74} mobileOffset={screen === 'quiz' ? 76 : 74} />
       <WallpaperBackdrop />
       <OfflineIndicator />
       <CloudGate onSignIn={openSignIn} />
@@ -1400,6 +1400,9 @@ function AppScreens({
               navigateTo('settings');
             } else {
               navigateTo(targetScreen);
+              if (targetScreen === 'library') {
+                window.setTimeout(() => window.dispatchEvent(new Event('qm:library-jump')), 40);
+              }
             }
             scrollAndHighlightMatches({ targetSelector: 'main', query: q, expandClosedAccordions: true });
           }}

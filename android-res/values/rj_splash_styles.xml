@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Adaptive per-style & gallery-color cold-start splash themes (Android 13+ setSplashScreenTheme). -->
+    <style name="QmLaunch_classic" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#10101C</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">#10101C</item>
+        <item name="android:background">@drawable/rj_splash</item>
+    </style>
+    <style name="QmLaunch_ocean" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background_ocean</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_ocean_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background_ocean</item>
+    </style>
+    <style name="QmLaunch_forest" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background_forest</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_forest_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background_forest</item>
+    </style>
+    <style name="QmLaunch_violet" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background_violet</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_violet_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background_violet</item>
+    </style>
+    <style name="QmLaunch_rose" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background_rose</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_rose_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background_rose</item>
+    </style>
+    <style name="QmLaunch_light" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_light_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!-- Colour-only splash fields for user-uploaded gallery app icons -->
+    <style name="QmField_10101C" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#10101C</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/rj_splash_blank</item>
+        <item name="windowSplashScreenIconBackgroundColor">#10101C</item>
+        <item name="android:background">#10101C</item>
+    </style>
+    <style name="QmField_0B1F4A" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#0B1F4A</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/rj_splash_blank</item>
+        <item name="windowSplashScreenIconBackgroundColor">#0B1F4A</item>
+        <item name="android:background">#0B1F4A</item>
+    </style>
+    <style name="QmField_08251B" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#08251B</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/rj_splash_blank</item>
+        <item name="windowSplashScreenIconBackgroundColor">#08251B</item>
+        <item name="android:background">#08251B</item>
+    </style>
+    <style name="QmField_1D103E" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1D103E</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/rj_splash_blank</item>
+        <item name="windowSplashScreenIconBackgroundColor">#1D103E</item>
+        <item name="android:background">#1D103E</item>
+    </style>
+    <style name="QmField_350C1C" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#350C1C</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/rj_splash_blank</item>
+        <item name="windowSplashScreenIconBackgroundColor">#350C1C</item>
+        <item name="android:background">#350C1C</item>
+    </style>
+    <style name="QmField_B4452B" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#B4452B</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/rj_splash_blank</item>
+        <item name="windowSplashScreenIconBackgroundColor">#B4452B</item>
+        <item name="android:background">#B4452B</item>
+    </style>
+    <style name="QmField_F0F2F8" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#F0F2F8</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/rj_splash_blank</item>
+        <item name="windowSplashScreenIconBackgroundColor">#F0F2F8</item>
+        <item name="android:background">#F0F2F8</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

@@ -21,6 +21,7 @@ import type { SessionMode } from './SessionSelector';
 import type { QuizResult } from '../types/quiz';
 import { triggerOpenSettings } from './cloud/CloudGate';
 import { AppIconMark } from './shared/AppIconMark';
+import OverflowText from './shared/OverflowText';
 
 import { syncBadgeCopy, type SyncStatus } from '../platform/cloud/syncBadge';
 export type { SyncStatus };
@@ -174,9 +175,9 @@ function NavbarInner({
               <button
                 type="button"
                 onClick={onHome}
-                className="font-heading text-foreground text-[15px] sm:text-[16px] font-black tracking-tight hover:text-primary transition-colors truncate"
+                className="font-heading text-foreground text-[15px] sm:text-[16px] font-black tracking-tight hover:text-primary transition-colors min-w-[2.75rem] max-w-full overflow-hidden text-left"
               >
-                Quiz Master
+                <OverflowText text="Quiz Master">Quiz Master</OverflowText>
               </button>
               <span className="text-[8px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-black leading-none border border-primary/15 shrink-0 tracking-widest uppercase">
                 PRO

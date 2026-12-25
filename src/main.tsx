@@ -121,6 +121,12 @@ function PerfMotionRoot() {
     setPerf(currentMode());
     return subscribePerf(() => setPerf(currentMode()));
   }, []);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      (window as unknown as { __rjHideSplash?: () => void }).__rjHideSplash?.();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
   return (
     <MotionConfig reducedMotion={perf === 'low' ? 'always' : 'user'}>
       <App />

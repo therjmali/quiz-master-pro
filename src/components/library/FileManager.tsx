@@ -24,8 +24,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { toast } from 'sonner';
 import { getHistorySync, setHistory } from '../../utils/historyStore';
 import { useFileManager } from '../../hooks/useFileManager';
-import { FileNode, TrashItem, ROOT_ID, findDuplicateFile, findNode as findNodeInTree, countQuestions, countFiles, removeBookmarkNode, BookmarkData } from '../../utils/fileTree';
+import { FileNode, TrashItem, ROOT_ID, findDuplicateFile, findNode as findNodeInTree, countQuestions, countFiles, removeBookmarkNode, isBookmarksFolder, BookmarkData } from '../../utils/fileTree';
 import BookmarksHub from '../bookmarks/BookmarksHub';
+import OverflowText from '../shared/OverflowText';
 import FolderStatsPanel, { InlineFolderStats, GridFolderStats, computeFolderPerformance } from './FolderStatsBar';
 import { QuizQuestion, QuizResult } from '../../types/quiz';
 import { formatDateShort, formatDateDMY, formatDateTimeDMY } from '../../utils/dateFormat';
@@ -307,7 +308,7 @@ function GridCard({ node, selected, selectMode, onOpen, onToggle, onContext, his
             <span className="text-[8px] font-black uppercase tracking-widest text-accent-foreground/40 bg-accent/15 px-2 py-0.5 rounded-full">New</span>
           </div>
         )}
-        <p className="text-sm font-bold text-foreground truncate leading-snug">{node.name}</p>
+        <OverflowText as="p" text={node.name} className="text-sm font-bold text-foreground leading-snug">{node.name}</OverflowText>
         <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
           {node.tags && node.tags.length > 0 && (
             <span className="text-[8px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded-md border border-primary/20 truncate max-w-[80px]">{node.tags[0]}</span>
@@ -537,7 +538,7 @@ function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, hist
           🔖
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-bold text-foreground truncate">{node.name}</p>
+          <OverflowText as="p" text={node.name} className="text-sm font-bold text-foreground">{node.name}</OverflowText>
           <div className="flex items-center gap-2 mt-0.5">
             <span className={`text-[10px] font-black ${statusClr}`}>{statusIcon}</span>
             {bm?.subject && <span className="text-[9px] font-bold text-amber-400/60 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/15">{bm.subject}</span>}
@@ -573,7 +574,7 @@ function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, hist
           {node.icon || '📁'}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-bold text-foreground truncate">{node.name}</p>
+          <OverflowText as="p" text={node.name} className="text-sm font-bold text-foreground">{node.name}</OverflowText>
           <div className="flex items-center gap-2 mt-0.5">
             <span className="text-[10px] text-foreground/30 font-medium">{node.children?.length || 0} items</span>
             <span className="text-foreground/10">·</span>
@@ -629,7 +630,7 @@ function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, hist
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-2">
-            <p className="text-sm font-bold text-foreground flex-1 truncate leading-snug">{node.name}</p>
+            <OverflowText as="p" text={node.name} className="text-sm font-bold text-foreground flex-1 leading-snug">{node.name}</OverflowText>
             {match && <div className={`flex-shrink-0 text-base font-black px-3 py-1.5 rounded-xl border ${scoreBgClr} ${scoreColor(pct)}`}>{pct}%</div>}
           </div>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -698,7 +699,7 @@ function MoveToDialog({ open, root, nodeIds, onMove, onClose }: {
 }) {
   const [browsing, setBrowsing] = useState(ROOT_ID);
   const browseFolder = findNodeInTree(root, browsing);
-  const subfolders = (browseFolder?.children || []).filter(c => c.type === 'folder' && !nodeIds.includes(c.id));
+  const subfolders = (browseFolder?.children || []).filter(c => c.type === 'folder' && !nodeIds.includes(c.id) && !isBookmarksFolder(c));
 
   return (
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
@@ -1103,6 +1104,24 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
     return fm.breadcrumbs.some(b => b.name === '📁 Bookmarks' || b.name === 'Bookmarks');
   }, [fm.currentFolder, fm.breadcrumbs]);
 
+  const [searchKind, setSearchKind] = useState<'all' | 'folder' | 'file'>('all');
+
+  // Jump directly to a folder from Global Search
+  useEffect(() => {
+    const consumeFolder = () => {
+      try {
+        const fid = sessionStorage.getItem('qm-open-folder-id');
+        if (fid && findNodeInTree(fm.root, fid)) {
+          sessionStorage.removeItem('qm-open-folder-id');
+          fm.navigateTo(fid);
+        }
+      } catch { /* ignore */ }
+    };
+    consumeFolder();
+    window.addEventListener('qm:library-jump', consumeFolder);
+    return () => window.removeEventListener('qm:library-jump', consumeFolder);
+  }, [fm.root, fm.navigateTo]);
+
   // Reset reorder mode when navigating to a different folder (sort preference is per-folder)
   useEffect(() => {
     setReorderMode(false);
@@ -1338,6 +1357,9 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
   // Sort display items with performance data (uses filtered sessionHistory)
   const sortedItems = useMemo(() => {
     let baseItems = fm.displayItems;
+    if (fm.search && searchKind !== 'all') {
+      baseItems = baseItems.filter(n => n.type === searchKind);
+    }
     if (sortBy === 'custom') {
       return [...baseItems].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
     }
@@ -1357,7 +1379,7 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
     if (sortBy === 'high_score') return items.sort((a, b) => (perfCache.get(b.id) ?? -1) - (perfCache.get(a.id) ?? -1));
     if (sortBy === 'low_score') return items.sort((a, b) => (perfCache.get(a.id) ?? -1) - (perfCache.get(b.id) ?? -1));
     return items;
-  }, [fm.displayItems, sortBy, sessionHistory]);
+  }, [fm.displayItems, fm.search, searchKind, sortBy, sessionHistory]);
 
   const isRoot = fm.currentFolderId === ROOT_ID;
 
@@ -1578,17 +1600,50 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
             <SearchField
               value={fm.search}
               onChange={fm.setSearch}
-              onClear={() => fm.setSearch('')}
-              placeholder={`Search ${isRoot ? 'everywhere' : 'in ' + (fm.currentFolder?.name || '')}…`}
+              onClear={() => { fm.setSearch(''); setSearchKind('all'); }}
+              placeholder={`Search custom quizzes & folders ${isRoot ? 'everywhere' : 'in ' + (fm.currentFolder?.name || '')}…`}
               right={fm.search ? (
                 <button onClick={() => fm.setSearchScope(fm.searchScope === 'local' ? 'global' : 'local')}
                   className={`text-[9px] font-black px-2 h-7 rounded-lg border transition-all ${
                     fm.searchScope === 'global' ? 'bg-primary/15 border-primary/30 text-primary' : 'bg-card border-border text-foreground/40'
                   }`}>
-                  {fm.searchScope === 'global' ? '🌐 Global' : '📁 Local'}
+                  {fm.searchScope === 'global' ? '🌐 Global' : '📁 Here'}
                 </button>
               ) : undefined}
             />
+            {fm.search && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {([
+                  ['all', 'All Matches'],
+                  ['folder', '📁 Folders & Subfolders'],
+                  ['file', '📝 Custom Quizzes'],
+                ] as const).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSearchKind(k)}
+                    className={`shrink-0 h-7 px-2.5 rounded-full text-[10px] font-bold border transition-all ${
+                      searchKind === k
+                        ? 'bg-primary/15 border-primary/35 text-primary'
+                        : 'bg-card border-border text-foreground/55 hover:text-foreground'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => fm.setSearchScope(fm.searchScope === 'global' ? 'local' : 'global')}
+                  className={`ml-auto shrink-0 h-7 px-2.5 rounded-full text-[10px] font-bold border transition-all ${
+                    fm.searchScope === 'global'
+                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-500'
+                      : 'bg-card border-border text-foreground/55'
+                  }`}
+                >
+                  {fm.searchScope === 'global' ? 'All folders' : `Inside ${fm.currentFolder?.name || 'Home'}`}
+                </button>
+              </div>
+            )}
             <Toolbar>
               <ToolbarButton
                 icon={<ArrowUpDown className={TB_ICON} />} label="Sort" title={`Sort: ${SORT_LABELS[sortBy]}`}

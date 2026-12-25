@@ -19,7 +19,8 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@project/components/ui/dialog';
 import EditQuizDialog, { type EditQuizValues } from './EditQuizDialog';
 import { addFolder, buildFolderIndex, fileQuizInFolder, keyOfResult, listFolders, type FolderRef } from '../../utils/quizFolders';
-import { addUserSubject, getUserSubjects } from '../../utils/subjects';
+import { addUserSubject, getUserSubjects, isReservedSubject } from '../../utils/subjects';
+import OverflowText from '../shared/OverflowText';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
 import { usePinnedQuizzes } from '../../hooks/usePinnedQuizzes';
 import { formatTime } from '../../utils/scoring';
@@ -28,7 +29,7 @@ import { toast } from 'sonner';
 import { getHistorySync, setHistory } from '../../utils/historyStore';
 import FileManager from './FileManager';
 import QuizExportImportModal from '../QuizExportImportModal';
-import { loadFileTree, saveFileTree, findNode as findNodeInTree, createFile, findDuplicateFile, createFolder as createFolderInTree, ROOT_ID, FileNode, getAllFiles, updateNode as updateNodeInTree, ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
+import { loadFileTree, saveFileTree, findNode as findNodeInTree, createFile, findDuplicateFile, createFolder as createFolderInTree, isBookmarksFolder, ROOT_ID, FileNode, getAllFiles, updateNode as updateNodeInTree, ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
@@ -223,9 +224,9 @@ function LibraryCardBody({ result, idx, isPinned, folders, onEditChip, onView, o
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-start gap-2">
-              <p className="text-sm font-bold text-foreground flex-1 truncate leading-snug">
+              <OverflowText as="p" text={result.quizTitle || `Quiz · ${result.totalQuestions} Questions`} className="text-sm font-bold text-foreground flex-1 leading-snug">
                 {result.quizTitle || `Quiz · ${result.totalQuestions} Questions`}
-              </p>
+              </OverflowText>
               <div className={`flex-shrink-0 text-base font-black px-3 py-1.5 rounded-xl border ${scoreBg(pct)} ${scoreColor(pct)}`}>{pct}%</div>
             </div>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -370,7 +371,7 @@ function GridQuizCard({ result, idx, isPinned, folders, onEditChip, onView, onPr
             {result.skipped > 0 && <span className="text-[8px] font-bold text-amber-400">⏭{result.skipped}</span>}
           </div>
         </div>
-        <p className="text-xs font-bold text-foreground truncate leading-snug">{result.quizTitle || `Quiz · ${result.totalQuestions} Qs`}</p>
+        <OverflowText as="p" text={result.quizTitle || `Quiz · ${result.totalQuestions} Qs`} className="text-xs font-bold text-foreground leading-snug">{result.quizTitle || `Quiz · ${result.totalQuestions} Qs`}</OverflowText>
         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
           <SubjectFolderChips subject={result.subject} folders={folders} onEditChip={onEditChip} compact />
           <span className="text-[9px] text-foreground/30">{formatDateShort(result.timestamp)}</span>
@@ -428,7 +429,7 @@ function FolderPickerSheet({ open, onClose, quiz, onDone }: {
   const tree = useMemo(() => loadFileTree(), [open]);
   const browsingNode = useMemo(() => findNodeInTree(tree, browsingId), [tree, browsingId]);
   const subfolders = useMemo(() =>
-    (browsingNode?.children || []).filter(c => c.type === 'folder'),
+    (browsingNode?.children || []).filter(c => c.type === 'folder' && !isBookmarksFolder(c)),
     [browsingNode]
   );
 
@@ -649,12 +650,34 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
     window.addEventListener(ORGANIZER_CHANGED_EVENT, on);
     return () => window.removeEventListener(ORGANIZER_CHANGED_EVENT, on);
   }, []);
+  // Consume Global Search deep links into Library Subject / Folder / Organizer tab
+  useEffect(() => {
+    const consumeJump = () => {
+      try {
+        const sub = sessionStorage.getItem('qm-open-subject');
+        if (sub) {
+          sessionStorage.removeItem('qm-open-subject');
+          setActiveTab('history');
+          setSubjectFilter(sub);
+          setFolderFilter('all');
+        }
+        const fld = sessionStorage.getItem('qm-open-folder-id');
+        if (fld) {
+          setActiveTab('organizer');
+        }
+      } catch { /* ignore */ }
+    };
+    consumeJump();
+    window.addEventListener('qm:library-jump', consumeJump);
+    return () => window.removeEventListener('qm:library-jump', consumeJump);
+  }, [setActiveTab, setSubjectFilter, setFolderFilter]);
+
   const folderIndex = useMemo(() => { void orgTick; try { return buildFolderIndex(loadFileTree(), history); } catch { return new Map<string, FolderRef[]>(); } }, [history, orgTick, fmKey]);
   const folderChoices = useMemo(() => { void orgTick; try { return listFolders(loadFileTree()); } catch { return []; } }, [orgTick, fmKey, editTarget]);
   const subjectChoices = useMemo(() => {
     const set = new Map<string, string>();
-    for (const r of history) { const sub = (r.subject || '').trim(); if (sub) set.set(sub.toLowerCase(), sub); }
-    for (const sub of getUserSubjects()) { const t = sub.trim(); if (t && !set.has(t.toLowerCase())) set.set(t.toLowerCase(), t); }
+    for (const r of history) { const sub = (r.subject || '').trim(); if (sub && !isReservedSubject(sub)) set.set(sub.toLowerCase(), sub); }
+    for (const sub of getUserSubjects()) { const t = sub.trim(); if (t && !isReservedSubject(t) && !set.has(t.toLowerCase())) set.set(t.toLowerCase(), t); }
     return [...set.values()].sort((a, b) => a.localeCompare(b));
   }, [history, editTarget]);
 
@@ -731,7 +754,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
   const subjectOptions = useMemo(() => {
     const map = new Map<string, { count: number; totalPct: number }>();
     sessionHistory.forEach(r => {
-      if (r.subject) {
+      if (r.subject && !isReservedSubject(r.subject)) {
         const prev = map.get(r.subject) || { count: 0, totalPct: 0 };
         prev.count++;
         prev.totalPct += r.percentage;
@@ -754,6 +777,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
       const folderMap = new Map<string, { name: string; resultIds: Set<string> }>();
       const collectFolders = (node: FileNode, parentName?: string) => {
         if (node.type === 'folder' && node.id !== ROOT_ID) {
+          if (isBookmarksFolder(node)) return;
           const files = getAllFiles(node);
           const resultIds = new Set<string>();
           for (const f of files) {
@@ -790,7 +814,9 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
     const cutoffs: Record<TimeFilter, number> = { all: 0, today: 0, week: now - 7 * 86400000, month: now - 30 * 86400000 };
     const q = debouncedSearch.toLowerCase();
     let res = sessionHistory.filter(r => {
-      const matchSearch = !q || r.quizTitle?.toLowerCase().includes(q) || r.subject?.toLowerCase().includes(q) || r.quizData?.some(qItem => qItem.question?.toLowerCase().includes(q));
+      const fRefs = folderIndex.get(keyOfResult(r)) || [];
+      const matchFolderSearch = fRefs.some(f => f.name.toLowerCase().includes(q) || f.path.join(' / ').toLowerCase().includes(q));
+      const matchSearch = !q || r.quizTitle?.toLowerCase().includes(q) || r.subject?.toLowerCase().includes(q) || r.notes?.toLowerCase().includes(q) || matchFolderSearch || r.quizData?.some(qItem => qItem.question?.toLowerCase().includes(q));
       const matchDiff = diffFilter === 'all' || r.difficulty === diffFilter;
       const matchTime = timeFilter === 'all' || (timeFilter === 'today' ? new Date(r.timestamp).toDateString() === todayStr : r.timestamp >= cutoffs[timeFilter]);
       const matchSubject = effectiveSubjectFilter === 'all' || r.subject === effectiveSubjectFilter;

@@ -1,3 +1,4 @@
+import { useAppIconArt } from '../../platform/appIcon';
 import type { CSSProperties, ReactNode } from 'react';
 import { argbToCss, type WidgetCustomizationConfig, type WidgetThemeMeta } from '../../utils/widgetConfig';
 import { boundsFixed, subjectRowsFor, SUBJECT_MAX_ROWS, type WidgetKind } from '../../utils/widgetLayoutModel';
@@ -102,6 +103,7 @@ function pillStyle(theme: WidgetThemeMeta, accent: boolean): CSSProperties {
 }
 
 function Avatar({ size, theme, config, data }: { size: number; theme: WidgetThemeMeta; config: WidgetCustomizationConfig; data: WidgetPreviewData }) {
+  const art = useAppIconArt();
   const photo = config.headerIdentity === 'avatar' && data.avatarUrl;
   return (
     <div
@@ -116,16 +118,18 @@ function Avatar({ size, theme, config, data }: { size: number; theme: WidgetThem
         justifyContent: 'center',
         boxSizing: 'border-box',
         border: `${Math.max(1, size / 24)}px solid ${theme.primaryStat}`,
-        background: photo ? '#fff' : `linear-gradient(135deg, ${theme.primaryStat}, ${theme.goalStat})`,
+        background: photo || (config.headerIdentity === 'app-logo' && art) ? '#fff' : `linear-gradient(135deg, ${theme.primaryStat}, ${theme.goalStat})`,
         color: '#fff',
         fontSize: size * 0.5,
         fontWeight: 800,
         lineHeight: 1,
       }}
     >
-      {config.headerIdentity === 'app-logo' ? '🎓' : photo ? (
-        <img src={data.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-      ) : data.avatarEmoji ? data.avatarEmoji : data.initials}
+      {config.headerIdentity === 'app-logo'
+        ? (art ? <img src={art.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : '🎓')
+        : photo
+          ? <img src={data.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          : data.avatarEmoji ? data.avatarEmoji : data.initials}
     </div>
   );
 }

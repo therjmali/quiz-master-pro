@@ -9,9 +9,9 @@ import { saveBlobFile, readFileBytes } from '../../../platform/files';
 import { readAllLocalSections } from '../../../platform/cloud/sections';
 import {
   getNotifySettings, saveNotifySettings, getPermission, requestPermission, rescheduleAll, sendTestNotification, currentPlan,
-  canDeliverInBackground, type PermissionState,
+  canDeliverInBackground, getNightlyPreviewStats, type PermissionState,
 } from '../../../platform/notify/notifier';
-import type { NotifySettings, Planned } from '../../../platform/notify/planner';
+import { nightlySummaryContent, type NotifySettings, type Planned } from '../../../platform/notify/planner';
 import { loadReminderConfig } from '../../../utils/studyReminders';
 import {
   loadHistoryTrash, deleteFromHistoryTrash, emptyHistoryTrash, resultKey, getTrashRetentionDays, setTrashRetentionDays,
@@ -21,8 +21,9 @@ import { restoreFromHistoryTrash } from '../../../utils/historyTrashActions';
 import { appVersion, isNative, isStandalonePwa, platformName } from '../../../platform/native';
 import { usePwaState, promptInstall } from '../../../platform/pwa';
 import {
-  useAppIcon, useAppIconArt, useIconStyle, saveAppIcon, loadBitmap, renderIcon,
-  IconError, type CropState,
+  useAppIcon, useAppIconArt, useIconStyle, useSavedCustomPhoto, saveAppIcon, applySavedCustomPhoto,
+  clearSavedCustomPhoto, loadBitmap, renderIcon, renderIconWithBg, closeLoadedImage,
+  IconError, type CropState, type LoadedImage,
 } from '../../../platform/appIcon';
 import { ICON_STYLES, DEFAULT_ICON_STYLE, iconStyleArt, iconStyleLabel } from '../../../platform/iconStyles';
 import { chooseIconStyle, resetIcon, getLauncherState, type LauncherState } from '../../../platform/launcherIcon';
@@ -71,10 +72,34 @@ export const RemindersSection = memo(function RemindersSection({ open, onToggle 
       className="h-9 bg-foreground/[0.04] border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary/50" />
   );
   const daily = loadReminderConfig();
+  const nightlyPreview = nightlySummaryContent(getNightlyPreviewStats());
 
   return (
     <SettingsSection id="reminders" icon={<BellRing className="w-4 h-4" />} open={open} onToggle={onToggle}
-      onReset={() => { commit({ ...getNotifySettings(), enabled: false, dueReviews: { on: true, time: '18:00' }, streak: { on: true, time: '20:30' }, exams: { on: true }, weekly: { on: false, day: 0, time: '18:00' }, quiet: { on: true, start: '22:00', end: '07:00' } }); toast.success('Reminders reset'); }}>
+      onReset={() => { commit({ ...getNotifySettings(), enabled: false, dueReviews: { on: true, time: '18:00' }, streak: { on: true, time: '20:30' }, exams: { on: true }, weekly: { on: false, day: 0, time: '18:00' }, nightlySummary: { on: false, time: '21:15' }, quiet: { on: true, start: '22:00', end: '07:00' } }); toast.success('Reminders reset'); }}>
+      <Card>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-extrabold text-foreground">Notification permission</span>
+              <Pill tone={perm === 'granted' ? 'good' : perm === 'denied' ? 'warn' : 'neutral'}>
+                {perm === 'granted' ? 'Allowed' : perm === 'denied' ? 'Blocked' : perm === 'unsupported' ? 'Unavailable' : 'Not requested'}
+              </Pill>
+            </div>
+            <p className="text-[11px] text-foreground/50 mt-0.5 leading-snug">
+              {perm === 'granted'
+                ? 'Alerts display a single monochrome RJ QUIZ icon matching your theme.'
+                : 'Allow permission to receive study streaks, exam countdowns & nightly recaps.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {perm !== 'granted' && perm !== 'unsupported' && (
+              <Btn small tone="primary" onClick={() => void requestPermission().then(setPerm)}>Allow</Btn>
+            )}
+            <Btn small busy={busy} onClick={() => { setBusy(true); void sendTestNotification().then(r => toast[r.ok ? 'success' : 'error'](r.message)).finally(() => setBusy(false)); }}>Test</Btn>
+          </div>
+        </div>
+      </Card>
       <SettingRow id="remindersOn" title="Smart reminders" hint={background ? 'Delivered by Android even when the app is closed' : 'Shown while the app is open - install the Android app for background delivery'}
         control={<Toggle checked={s.enabled} onChange={v => void toggleMaster(v)} label="Smart reminders" />} />
       {!background && <Card tone="info"><p className="text-[11px] text-foreground/60 leading-relaxed">Browsers cannot wake a closed web app, so on the web a reminder only appears while Quiz Master is open. The Android app schedules real notifications that arrive on time.</p></Card>}
@@ -90,6 +115,22 @@ export const RemindersSection = memo(function RemindersSection({ open, onToggle 
         <SettingRow id="streakReminder" title="Streak saver" hint="Reminds you in the evening if you have a streak and have not studied yet"
           control={<Toggle checked={s.streak.on} onChange={v => commit({ ...s, streak: { ...s.streak, on: v } })} label="Streak saver" />}>
           {s.streak.on && <div className="mt-2 flex items-center justify-between"><span className="text-xs font-bold text-foreground/60">Time</span>{timeInput(s.streak.time, v => commit({ ...s, streak: { ...s.streak, time: v } }), 'Streak saver time')}</div>}
+        </SettingRow>
+        <SettingRow id="nightlySummary" title="Nightly progress summary" hint="Evening recap of today’s quizzes, questions solved, accuracy & due cards"
+          control={<Toggle checked={!!s.nightlySummary?.on} onChange={v => commit({ ...s, nightlySummary: { on: v, time: s.nightlySummary?.time || '21:15' } })} label="Nightly progress summary" />}>
+          {s.nightlySummary?.on && (
+            <div className="mt-2.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-foreground/60">Send at</span>
+                {timeInput(s.nightlySummary.time, v => commit({ ...s, nightlySummary: { on: true, time: v } }), 'Nightly summary time')}
+              </div>
+              <div className="rounded-xl border border-border bg-foreground/[0.03] px-3 py-2 text-[11px]">
+                <span className="block text-[9px] font-black uppercase tracking-wider text-primary mb-0.5">Live preview</span>
+                <p className="font-bold text-foreground">{nightlyPreview.title}</p>
+                <p className="text-foreground/60 mt-0.5 leading-snug">{nightlyPreview.body}</p>
+              </div>
+            </div>
+          )}
         </SettingRow>
         <SettingRow id="examReminder" title="Exam countdown" hint="Alerts at 30, 14, 7, 3 and 1 days before each exam, and on the day"
           control={<Toggle checked={s.exams.on} onChange={v => commit({ ...s, exams: { on: v } })} label="Exam countdown" />} />
@@ -229,11 +270,12 @@ export const DataSection = memo(function DataSection({ open, onToggle, onOpenTab
 export const DeviceSection = memo(function DeviceSection({ open, onToggle }: SectionProps) {
   const pwa = usePwaState();
   const icon = useAppIcon();
+  const savedPhoto = useSavedCustomPhoto();
   const art = useAppIconArt();
   const styleLocal = useIconStyle();
   const [launcher, setLauncher] = useState<LauncherState | null>(null);
   const [busy, setBusy] = useState(false);
-  const [bmp, setBmp] = useState<ImageBitmap | null>(null);
+  const [bmp, setBmp] = useState<LoadedImage | null>(null);
   const [crop, setCrop] = useState<CropState>({ zoom: 1, x: 0, y: 0 });
   const canvas = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -246,6 +288,10 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
   }, []);
 
   useEffect(() => {
+    return () => { closeLoadedImage(bmp); };
+  }, [bmp]);
+
+  useEffect(() => {
     if (!bmp || !canvas.current) return;
     const c = renderIcon(bmp, crop, 160, 'rounded');
     const ctx = canvas.current.getContext('2d');
@@ -255,14 +301,20 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
-    try { setBmp(await loadBitmap(f)); setCrop({ zoom: 1, x: 0, y: 0 }); }
-    catch (e) { toast.error(e instanceof IconError ? e.message : 'Could not read that image'); }
+    try {
+      const next = await loadBitmap(f);
+      closeLoadedImage(bmp);
+      setBmp(next);
+      setCrop({ zoom: 1, x: 0, y: 0 });
+    } catch (e) { toast.error(e instanceof IconError ? e.message : 'Could not read that image'); }
     if (file.current) file.current.value = '';
   };
   const save = () => {
     if (!bmp) return;
-    const dataUrl = renderIcon(bmp, crop, 512, 'square').toDataURL('image/png');
-    saveAppIcon(dataUrl); setBmp(null);
+    const { dataUrl, bg } = renderIconWithBg(bmp, crop, 512);
+    saveAppIcon(dataUrl, bg);
+    closeLoadedImage(bmp);
+    setBmp(null);
     toast.success('Your picture is now the app icon inside the app');
   };
 
@@ -339,12 +391,39 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
         ? <p data-testid="icon-native-note" className="text-[11px] text-foreground/45 leading-snug pb-2">This changes the real app icon on your phone - no extra shortcut is added. If your launcher moves the icon back to the app drawer, drag it to the home screen again.</p>
         : <p data-testid="icon-web-note" className="text-[11px] text-foreground/45 leading-snug pb-2">Used for the header, the browser tab and the installed web app.</p>}
 
-      <p className="text-[11px] font-bold text-foreground/55 pt-1">Your own picture</p>
+      <p className="text-[11px] font-bold text-foreground/55 pt-1">Your own picture (Gallery)</p>
       {!bmp ? (
-        <div className="flex flex-wrap gap-2 py-2">
-          <Btn icon={<ImagePlus className="w-3.5 h-3.5" />} onClick={() => file.current?.click()}>Choose image</Btn>
-          {canReset && <Btn tone="danger" onClick={() => void reset()}>Reset</Btn>}
-          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={e => void pick(e.target.files?.[0])} />
+        <div className="space-y-2 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {savedPhoto && (
+              <div className="flex items-center gap-1 rounded-2xl border p-1.5 pr-2 transition-colors border-border bg-card">
+                <button
+                  type="button"
+                  onClick={() => { if (applySavedCustomPhoto()) toast.success('Switched to your saved photo'); }}
+                  className={`relative flex items-center gap-2 rounded-xl pr-1 text-left ${icon ? 'text-primary' : 'text-foreground/75'}`}
+                >
+                  <img src={savedPhoto.dataUrl} alt="Saved custom photo" className={`w-10 h-10 rounded-xl object-cover border ${icon ? 'border-primary ring-2 ring-primary/40' : 'border-border'}`} />
+                  <span className="text-xs font-extrabold">My Photo</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Delete saved photo"
+                  onClick={() => { clearSavedCustomPhoto(); toast.success('Saved photo removed'); }}
+                  className="p-1.5 rounded-lg text-foreground/45 hover:text-destructive hover:bg-destructive/10 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <Btn icon={<ImagePlus className="w-3.5 h-3.5" />} onClick={() => file.current?.click()}>
+              {savedPhoto ? '+ Gallery' : 'Choose from Gallery'}
+            </Btn>
+            {canReset && <Btn tone="danger" onClick={() => void reset()}>Reset</Btn>}
+          </div>
+          <p className="text-[11px] text-foreground/40 leading-snug">
+            Launch splash screen, recent-apps task card, widget avatar &amp; notification accent sync automatically with your icon.
+          </p>
+          <input ref={file} type="file" accept="image/*" className="hidden" onChange={e => void pick(e.target.files?.[0])} />
         </div>
       ) : (
         <Card>
@@ -358,7 +437,7 @@ export const DeviceSection = memo(function DeviceSection({ open, onToggle }: Sec
               ))}
             </div>
           </div>
-          <div className="flex gap-2 mt-3"><Btn tone="primary" onClick={save}>Use this icon</Btn><Btn onClick={() => setBmp(null)}>Cancel</Btn></div>
+          <div className="flex gap-2 mt-3"><Btn tone="primary" onClick={save}>Use this icon</Btn><Btn onClick={() => { closeLoadedImage(bmp); setBmp(null); }}>Cancel</Btn></div>
         </Card>
       )}
       {launcher && <p data-testid="icon-picture-note" className="text-[11px] text-foreground/40 leading-snug">Your picture stays inside the app (header, browser tab, web app). Android only allows the styles above as the home-screen icon.</p>}

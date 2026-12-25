@@ -7,6 +7,8 @@ import ExamDatesManager from '../ExamDatesManager';
 import ThemeGallery from '../../theme/ThemeGallery';
 import { resetAppearanceToDefault } from '../../../utils/theme';
 import FeatureVisibilitySettings from '../FeatureVisibilitySettings';
+import { useTextMotionPrefs, saveTextMotionPrefs, type TextMotionMode, type TextMotionSpeed } from '../../../platform/textMotion';
+import OverflowText from '../../shared/OverflowText';
 import { SettingsSection, SettingRow, SubHeading, Toggle, Segmented } from './controls';
 import type { SectionId } from './settingsSearch';
 
@@ -23,9 +25,11 @@ const readLS = (k: string, d: string) => { try { return localStorage.getItem(k) 
 
 export const AppearanceSection = memo(function AppearanceSection({ open, onToggle }: SectionProps & { theme?: AppTheme; onThemeChange?: (t: AppTheme) => void }) {
   const [fontSize, setFontSize] = useState(() => readLS('qmp_font_size', 'medium'));
+  const motionPrefs = useTextMotionPrefs();
   const reset = () => {
     resetAppearanceToDefault();
     setFontSize('medium'); applyFontSize('medium');
+    saveTextMotionPrefs({ mode: 'marquee', speed: 'normal' });
     toast.success('Appearance reset to defaults');
   };
 
@@ -46,6 +50,47 @@ export const AppearanceSection = memo(function AppearanceSection({ open, onToggl
         control={<Segmented label="Text size" value={fontSize as 'small' | 'medium' | 'large'}
           options={[{ value: 'small', label: 'Small' }, { value: 'medium', label: 'Default' }, { value: 'large', label: 'Large' }]}
           onChange={v => { setFontSize(v); applyFontSize(v); }} />} />
+      <SettingRow
+        id="textMotion"
+        title="Long title & name motion"
+        hint="Slide overflowing names smoothly right-to-left, drag manually with your finger, or truncate statically"
+        inline={false}
+        control={
+          <div className="space-y-2.5">
+            <Segmented
+              label="Title motion mode"
+              value={motionPrefs.mode}
+              options={[
+                { value: 'marquee' as TextMotionMode, label: 'Auto Slide' },
+                { value: 'swipe' as TextMotionMode, label: 'Manual Swipe' },
+                { value: 'static' as TextMotionMode, label: 'Static' },
+              ]}
+              onChange={mode => {
+                saveTextMotionPrefs({ mode });
+                toast.success(mode === 'marquee' ? 'Auto slide enabled for long names' : mode === 'swipe' ? 'Manual swipe enabled for long names' : 'Static truncation enabled');
+              }}
+            />
+            {motionPrefs.mode === 'marquee' && (
+              <Segmented
+                label="Slide speed"
+                value={motionPrefs.speed}
+                options={[
+                  { value: 'slow' as TextMotionSpeed, label: 'Slow' },
+                  { value: 'normal' as TextMotionSpeed, label: 'Balanced' },
+                  { value: 'fast' as TextMotionSpeed, label: 'Fast' },
+                ]}
+                onChange={speed => saveTextMotionPrefs({ speed })}
+              />
+            )}
+            <div className="rounded-xl border border-border bg-foreground/[0.03] px-3 py-2 flex items-center gap-2 max-w-full overflow-hidden">
+              <span className="text-[10px] font-black uppercase tracking-wider text-primary shrink-0">Preview</span>
+              <OverflowText className="text-xs font-bold text-foreground flex-1 min-w-0">
+                Pharmacology — Autonomic &amp; Cardiovascular High-Yield Revision MCQ Bank (240 Questions)
+              </OverflowText>
+            </div>
+          </div>
+        }
+      />
     </SettingsSection>
   );
 });

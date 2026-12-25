@@ -26,12 +26,17 @@ export const DEFAULT_NURSING_SUBJECTS = [
   'Anatomy & Physiology'
 ];
 
+export function isReservedSubject(name: string): boolean {
+  const low = (name || '').trim().toLowerCase();
+  return low === 'bookmarks' || low === 'bookmark';
+}
+
 export function getUserSubjects(): string[] {
   try {
     const stored = localStorage.getItem(SUBJECTS_KEY);
     if (stored) {
       const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) return parsed.filter(s => typeof s === 'string' && !isReservedSubject(s));
     }
     return [];
   } catch {
@@ -40,13 +45,13 @@ export function getUserSubjects(): string[] {
 }
 
 export function saveUserSubjects(subjects: string[]): void {
-  localStorage.setItem(SUBJECTS_KEY, JSON.stringify(subjects));
+  localStorage.setItem(SUBJECTS_KEY, JSON.stringify(subjects.filter(s => !isReservedSubject(s))));
 }
 
 export function addUserSubject(name: string): string[] {
   const subjects = getUserSubjects();
   const trimmed = name.trim();
-  if (trimmed && !subjects.find(s => s.toLowerCase() === trimmed.toLowerCase())) {
+  if (trimmed && !isReservedSubject(trimmed) && !subjects.find(s => s.toLowerCase() === trimmed.toLowerCase())) {
     subjects.push(trimmed);
     saveUserSubjects(subjects);
   }
@@ -83,7 +88,7 @@ export function syncSubjectsFromHistory(history: Array<{ subject?: string }>): n
   const seen = new Set(existing);
   for (const r of history) {
     const subj = r.subject?.trim();
-    if (!subj) continue;
+    if (!subj || isReservedSubject(subj)) continue;
     const lower = subj.toLowerCase();
     if (!seen.has(lower)) {
       seen.add(lower);

@@ -26,6 +26,12 @@ const config: CapacitorConfig = {
     // Match Android: full sensor orientation on iOS too
     orientation: 'all',
   },
+  plugins: {
+    LocalNotifications: {
+      smallIcon: 'ic_stat_qm',
+      iconColor: '#10101C',
+    },
+  },
 };
 
 export default config;

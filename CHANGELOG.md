@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.8.0] - 2026-12-25
+
+**Strict Bookmarks separation, faceted Subject/Folder/Quiz search, smooth OverflowText title marquee & swipe, custom gallery app icon & splash sync, single monochrome notifications, and toast/profile polish.**
+
+### Added
+- **Faceted Search & Navigation Across App (`AppGlobalSearch.tsx`, `LibraryScreen.tsx`, `FileManager.tsx`, `App.tsx`):**
+  - Search now indexes Subjects, Nested Folders & Subfolders, Custom Quiz files, Saved Bookmarks, Mistakes, Questions, and Settings with Scope tabs (`All | Subjects | Folders | Quizzes | Questions | Saved | Mistakes | Settings`) plus simultaneous **Subject-wise**, **Folder-wise**, and **Quiz-wise** faceted cross-filters.
+  - Clicking a Subject opens Library filtered to that Subject; clicking any Folder/Subfolder jumps directly inside that folder in the Organizer (`qm-open-subject`, `qm-open-folder-id`, `qm:library-jump`).
+- **Overflowing Name Marquee & Touch Swipe (`textMotion.ts`, `OverflowText.tsx`, `index.css`, `Navbar.tsx`, `LibraryScreen.tsx`, `FileManager.tsx`, `DashboardScreen.tsx`, `StatsScreen.tsx`, `sectionsA.tsx`, `settingsSearch.ts`):**
+  - Single-line quiz titles, brand text, and folder names that overflow now glide smoothly right-to-left continuously (`Auto Slide`) or scrub smoothly via horizontal touch swipe (`Manual Swipe`), configurable with Speed (`Slow / Balanced / Fast`) and live preview under **Appearance → Long title & name motion**.
+- **Custom Gallery App Icon, Splash Screen Sync & Profile Lightbox (`appIcon.ts`, `splashTheme.ts`, `index.html`, `main.tsx`, `MainActivity.java`, `rj_splash_styles.xml`, `sectionsPlatform.tsx`, `SettingsScreen.tsx`, `WidgetHtmlPreview.tsx`):**
+  - Gallery photo upload now supports up to 12 MB (`image/*` with `<img>` decoding fallback), preserves a reusable **My Photo** slot when switching icon styles, extracts adaptive edge colors, renders an instant animated web + Android splash screen (`setSplashStyle`, `QmLaunch_*` / `QmField_*`), syncs Android recent-apps `TaskDescription` (`setCustomIconMeta`), displays in Widget Studio preview, and adds a profile cover banner + tap-to-preview photo lightbox on Settings.
+- **Single Monochrome Notifications & Nightly Progress Summary (`ic_stat_qm.xml`, `capacitor.config.ts`, `planner.ts`, `notifier.ts`, `reportFiles.ts`, `sectionsPlatform.tsx`):**
+  - Notifications now render ONE clean white monochrome graduation-cap status-bar icon tinted dynamically to the active app icon color (zero duplicate badge icons), plus a unified Notification Permission card, 1-tap Test Notification button, and configurable **Nightly progress summary** with live daily stats preview.
+
+### Fixed
+- **Bookmarks Excluded from Quiz Subjects & Folders (`fileTree.ts`, `quizFolders.ts`, `subjects.ts`, `FolderPickerSheet.tsx`, `LibraryScreen.tsx`, `FileManager.tsx`):** Fixed `Bookmarks` and nested bookmark subject folders leaking into quiz subject dropdowns, organizer folder pickers, and global organizer searches; `addFolder` now rejects creating reserved `Bookmarks` folders while Bookmarks browsing/search inside Bookmarks itself stays intact.
+- **Toast Header Clearance (`App.tsx`):** Raised Sonner toaster top offset (`74px` / `76px` in quiz mode) so filing confirmations never cover top Navbar action buttons.
+
+### Tests
+- `tests/v48ParityAndSearch.test.ts`: covers Bookmarks separation across `fileTree` / `quizFolders` / `subjects` / `searchTree`, `textMotion` snapshot stability, custom gallery icon persistence & splash theme mapping, `nightlySummary` notification planning & ID isolation, `settingsSearch` entries, and Android single-icon / bridge contracts.
+
 ## [4.7.0] - 2026-12-20
 
 **Unified full-context AI Tutor, 1-tap external AI sharing across progress/backups/custom quizzes, auto-hiding scroll chrome, and distraction-free status bar.**

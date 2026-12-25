@@ -4132,3 +4132,27 @@ html.qmp-scrolling[data-ag-wallpaper="on"] .glass-liquid {
   -webkit-backdrop-filter: none !important;
   background-color: hsl(var(--card) / 0.95) !important;
 }
+
+/* ── Overflowing Title Motion (continuous right-to-left marquee & touch swipe fade) ── */
+@keyframes rj-marquee-rtl {
+  0%, 8%   { transform: translate3d(0, 0, 0); }
+  92%, 100% { transform: translate3d(-50%, 0, 0); }
+}
+
+.rj-marquee-anim {
+  animation: rj-marquee-rtl var(--rj-marquee-duration, 10s) linear infinite;
+}
+
+.rj-fade-edge-both {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 94%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 94%, transparent 100%);
+}
+
+.rj-fade-edge-right {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rj-marquee-anim { animation: none !important; }
+}

@@ -12,7 +12,7 @@
  *                               (what a "filter by folder" picks, same rule as the Library folder filter).
  */
 import type { QuizQuestion, QuizResult } from '../types/quiz';
-import { ROOT_ID, createFile, createFolder, findNode, moveNode, saveFileTree, type FileNode } from './fileTree';
+import { ROOT_ID, createFile, createFolder, findNode, isBookmarksFolder, moveNode, notifyOrganizerChanged, saveFileTree, type FileNode } from './fileTree';
 import { hasHardLink, resolveLinkedResult } from './historyLink';
 
 export interface FolderRef {
@@ -70,9 +70,10 @@ export function buildFolderIndex(root: FileNode, history: readonly QuizResult[])
   if (!root || !history.length) return out;
   const lk = lookupOf(history);
   const walk = (node: FileNode, path: string[]) => {
+    if (node.id !== ROOT_ID && isBookmarksFolder(node)) return;
     const here = node.id === ROOT_ID ? path : [...path, node.name];
     for (const c of node.children ?? []) {
-      if (c.type === 'folder') { walk(c, here); continue; }
+      if (c.type === 'folder') { if (!isBookmarksFolder(c)) walk(c, here); continue; }
       if (c.type !== 'file' || node.id === ROOT_ID) continue;
       const r = recordOf(c, lk, history);
       if (!r) continue;
@@ -87,12 +88,12 @@ export function buildFolderIndex(root: FileNode, history: readonly QuizResult[])
   return out;
 }
 
-/** Every folder of the tree, in tree order, for a dropdown (empty folders included). */
+/** Every folder of the tree, in tree order, for a dropdown (empty folders included; Bookmarks excluded). */
 export function listFolders(root: FileNode): FolderOption[] {
   const out: FolderOption[] = [];
   const walk = (node: FileNode, path: string[]) => {
     for (const c of node.children ?? []) {
-      if (c.type !== 'folder') continue;
+      if (c.type !== 'folder' || isBookmarksFolder(c)) continue;
       const p = [...path, c.name];
       out.push({ id: c.id, name: c.name, path: p, label: folderLabel(p), depth: p.length - 1 });
       walk(c, p);
@@ -102,18 +103,19 @@ export function listFolders(root: FileNode): FolderOption[] {
   return out;
 }
 
-/** Folders that hold at least one quiz of the history (sub-folders count for their parents), for filtering. */
+/** Folders that hold at least one quiz of the history (sub-folders count for their parents; Bookmarks excluded), for filtering. */
 export function buildFolderMembership(root: FileNode, history: readonly QuizResult[]): FolderMembership[] {
   const out: FolderMembership[] = [];
   if (!root || !history.length) return out;
   const lk = lookupOf(history);
   const collect = (node: FileNode, path: string[]): Set<string> => {
     const keys = new Set<string>();
+    if (node.id !== ROOT_ID && isBookmarksFolder(node)) return keys;
     const here = node.id === ROOT_ID ? path : [...path, node.name];
     // the set is filled below; the entry shares it, so a parent ends up holding its sub-folders' quizzes too
     if (node.id !== ROOT_ID) out.push({ id: node.id, name: node.name, path: here, label: folderLabel(here), depth: here.length - 1, keys });
     for (const c of node.children ?? []) {
-      if (c.type === 'folder') { for (const k of collect(c, here)) keys.add(k); }
+      if (c.type === 'folder') { if (!isBookmarksFolder(c)) for (const k of collect(c, here)) keys.add(k); }
       else if (c.type === 'file') {
         const r = recordOf(c, lk, history);
         if (r) keys.add(keyOfResult(r));
@@ -125,14 +127,15 @@ export function buildFolderMembership(root: FileNode, history: readonly QuizResu
   return out.filter(f => f.keys.size > 0).sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** All Organizer files (anywhere) that link to this result. */
+/** All Organizer files (anywhere except Bookmarks) that link to this result. */
 function linkedFiles(root: FileNode, result: QuizResult): { file: FileNode; parent: FileNode }[] {
   const out: { file: FileNode; parent: FileNode }[] = [];
   const id = result.id;
   const ts = String(result.timestamp);
   const walk = (node: FileNode) => {
+    if (node.id !== ROOT_ID && isBookmarksFolder(node)) return;
     for (const c of node.children ?? []) {
-      if (c.type === 'folder') { walk(c); continue; }
+      if (c.type === 'folder') { if (!isBookmarksFolder(c)) walk(c); continue; }
       if (c.type !== 'file') continue;
       const hit = (id && c.sourceResultId === id) || c.sourceResultId === ts || (c.sourceTimestamp && String(c.sourceTimestamp) === ts);
       if (hit) out.push({ file: c, parent: node });
@@ -153,29 +156,33 @@ export type FileInFolderAction = 'added' | 'moved' | 'same' | 'noop';
  */
 export function fileQuizInFolder(root: FileNode, result: QuizResult, folderId: string, questions: QuizQuestion[] = []): { tree: FileNode; action: FileInFolderAction } {
   const target = findNode(root, folderId);
-  if (!target || target.type !== 'folder') return { tree: root, action: 'noop' };
+  if (!target || target.type !== 'folder' || isBookmarksFolder(target)) return { tree: root, action: 'noop' };
   const links = linkedFiles(root, result);
   if (links.some(l => l.parent.id === folderId)) return { tree: root, action: 'same' };
   if (links.length > 0) {
     // the first one in tree order is "the" folder of the quiz; a copy kept elsewhere stays where it is
     moveNode(root, links[0].file.id, folderId);
     saveFileTree(root);
+    notifyOrganizerChanged();
     return { tree: root, action: 'moved' };
   }
   const name = result.quizTitle || `Quiz · ${result.totalQuestions} Questions`;
   createFile(root, folderId, name, questions, result.subject ? [result.subject] : [], '📄', result.timestamp, result.id || String(result.timestamp), result.timestamp);
   saveFileTree(root);
+  notifyOrganizerChanged();
   return { tree: root, action: 'added' };
 }
 
-/** Creates a folder under `parentId` and returns its id (null when the name is empty or the parent is missing). */
+/** Creates a folder under `parentId` and returns its id (null when the name is empty or the parent is missing/Bookmarks). */
 export function addFolder(root: FileNode, parentId: string, name: string): string | null {
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (clean.toLowerCase() === 'bookmarks') return null;
   const parent = findNode(root, parentId);
-  if (!clean || !parent || parent.type !== 'folder') return null;
+  if (!clean || !parent || parent.type !== 'folder' || isBookmarksFolder(parent)) return null;
   const dup = (parent.children ?? []).find(c => c.type === 'folder' && c.name.toLowerCase() === clean.toLowerCase());
   if (dup) return dup.id;
   createFolder(root, parentId, clean);
   const added = (findNode(root, parentId)?.children ?? []).filter(c => c.type === 'folder' && c.name === clean).pop();
+  if (added) notifyOrganizerChanged();
   return added ? added.id : null;
 }

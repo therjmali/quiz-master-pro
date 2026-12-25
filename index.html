@@ -15,8 +15,69 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="orientation-lock" content="any" />
     <title>RJ QUIZ — Quiz Master Pro</title>
+    <style>
+      #rj-splash{position:fixed;inset:0;z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#10101C;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;transition:opacity .32s cubic-bezier(.22,1,.36,1),transform .32s cubic-bezier(.22,1,.36,1)}
+      #rj-splash.rj-splash--out{opacity:0;transform:scale(1.03);pointer-events:none}
+      #rj-splash .rj-splash-badge{width:88px;height:88px;border-radius:26px;overflow:hidden;display:flex;align-items:center;justify-content:center;box-shadow:0 18px 44px rgba(0,0,0,.38);background:rgba(255,255,255,.08);animation:rjSplashPop .55s cubic-bezier(.22,1,.36,1) both}
+      #rj-splash .rj-splash-badge img{width:100%;height:100%;object-fit:cover;display:block}
+      #rj-splash .rj-splash-title{font-size:17px;font-weight:800;letter-spacing:-.02em;opacity:.96}
+      #rj-splash .rj-splash-sub{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.55}
+      @keyframes rjSplashPop{0%{opacity:0;transform:scale(.82)}100%{opacity:1;transform:scale(1)}}
+      @media (prefers-reduced-motion:reduce){#rj-splash,#rj-splash .rj-splash-badge{animation:none;transition:none}}
+    </style>
   </head>
   <body>
+    <div id="rj-splash" aria-hidden="true">
+      <div class="rj-splash-badge" id="rj-splash-badge">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+      </div>
+      <div class="rj-splash-title">RJ QUIZ</div>
+      <div class="rj-splash-sub">Quiz Master Pro</div>
+    </div>
+    <script>
+      (function(){
+        try{
+          var el=document.getElementById('rj-splash');
+          var badge=document.getElementById('rj-splash-badge');
+          if(!el||!badge)return;
+          var bg='#10101C',src='';
+          var picRaw=localStorage.getItem('qm-app-icon-v1');
+          if(picRaw){
+            var p=JSON.parse(picRaw);
+            if(p&&typeof p.dataUrl==='string'&&p.dataUrl.indexOf('data:image/')===0){
+              src=p.dataUrl;
+              if(p.bg&&/^#[0-9A-Fa-f]{6}$/.test(p.bg))bg=p.bg;
+            }
+          }
+          if(!src){
+            var metaRaw=localStorage.getItem('qm-splash-meta-v1');
+            if(metaRaw){
+              var m=JSON.parse(metaRaw);
+              if(m&&m.bg)bg=m.bg;
+              if(m&&m.src)src=m.src;
+            }
+          }
+          el.style.background=bg;
+          var isLight=/^#(F|E)/i.test(bg);
+          el.style.color=isLight?'#111827':'#f8fafc';
+          if(src){
+            var img=document.createElement('img');
+            img.src=src;
+            img.alt='';
+            badge.innerHTML='';
+            badge.appendChild(img);
+          }
+          window.__rjHideSplash=function(){
+            var s=document.getElementById('rj-splash');
+            if(!s||s.dataset.gone)return;
+            s.dataset.gone='1';
+            s.classList.add('rj-splash--out');
+            setTimeout(function(){try{s.remove();}catch(e){}},360);
+          };
+          setTimeout(window.__rjHideSplash,4000);
+        }catch(e){}
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

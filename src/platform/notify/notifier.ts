@@ -10,7 +10,8 @@ import { getExamDates } from '../../utils/examDates';
 import { getDueCount } from '../../utils/spacedRepetition';
 import { calculateStreak } from '../../utils/scoring';
 import { getHistorySync } from '../../utils/historyStore';
-import { DEFAULT_NOTIFY_SETTINGS, isOurNotificationId, planNotifications, type NotifySettings, type Planned } from './planner';
+import { activeNotificationColor } from '../appIcon';
+import { DEFAULT_NOTIFY_SETTINGS, isOurNotificationId, planNotifications, type NightlySummaryStats, type NotifySettings, type Planned } from './planner';
 
 const SETTINGS_KEY = 'qm-notify-v1';
 const CHANNEL_ID = 'study-reminders';
@@ -26,6 +27,7 @@ export function getNotifySettings(): NotifySettings {
       streak: { ...DEFAULT_NOTIFY_SETTINGS.streak, ...raw.streak },
       exams: { ...DEFAULT_NOTIFY_SETTINGS.exams, ...raw.exams },
       weekly: { ...DEFAULT_NOTIFY_SETTINGS.weekly, ...raw.weekly },
+      nightlySummary: { ...DEFAULT_NOTIFY_SETTINGS.nightlySummary, ...raw.nightlySummary },
       quiet: { ...DEFAULT_NOTIFY_SETTINGS.quiet, ...raw.quiet },
     };
   } catch { return { ...DEFAULT_NOTIFY_SETTINGS }; }
@@ -61,17 +63,41 @@ export async function requestPermission(): Promise<PermissionState> {
   } catch { return 'unsupported'; }
 }
 
-function studiedTodayAndStreak(): { studiedToday: boolean; streakDays: number } {
-  const stamps = getHistorySync().map(r => Number(r.timestamp)).filter(Number.isFinite);
+function studiedTodayAndStats(): { studiedToday: boolean; streakDays: number; nightlyStats: NightlySummaryStats } {
+  const hist = getHistorySync();
+  const stamps = hist.map(r => Number(r.timestamp)).filter(Number.isFinite);
   const start = new Date(); start.setHours(0, 0, 0, 0);
-  return { studiedToday: stamps.some(t => t >= start.getTime()), streakDays: stamps.length ? calculateStreak(stamps) : 0 };
+  const startMs = start.getTime();
+  const todayRows = hist.filter(r => Number(r.timestamp) >= startMs);
+  const todayQuizzes = todayRows.length;
+  const todayQuestions = todayRows.reduce((s, r) => s + (r.totalQuestions || 0), 0);
+  const todayMinutes = Math.round(todayRows.reduce((s, r) => s + (r.timeTaken || 0), 0) / 60);
+  const todayCorrect = todayRows.reduce((s, r) => s + (r.correct || 0), 0);
+  const todayAttempted = todayRows.reduce((s, r) => s + (r.correct || 0) + (r.wrong || 0), 0);
+  const streakDays = stamps.length ? calculateStreak(stamps) : 0;
+  return {
+    studiedToday: todayQuizzes > 0,
+    streakDays,
+    nightlyStats: {
+      todayQuizzes,
+      todayQuestions,
+      todayMinutes,
+      accuracyPct: todayAttempted > 0 ? Math.round((todayCorrect * 100) / todayAttempted) : undefined,
+      dueCount: safeDueCount(),
+      streakDays,
+    },
+  };
+}
+
+export function getNightlyPreviewStats(): NightlySummaryStats {
+  return studiedTodayAndStats().nightlyStats;
 }
 
 export function currentPlan(now = new Date()): Planned[] {
-  const { studiedToday, streakDays } = studiedTodayAndStreak();
+  const { studiedToday, streakDays, nightlyStats } = studiedTodayAndStats();
   return planNotifications({
     now, settings: getNotifySettings(), reminder: loadReminderConfig(), exams: getExamDates(),
-    studiedToday, dueCount: safeDueCount(), streakDays,
+    studiedToday, dueCount: safeDueCount(), streakDays, nightlyStats,
   });
 }
 
@@ -105,10 +131,12 @@ export async function rescheduleAll(): Promise<RescheduleResult> {
   await ensureChannel();
   const plan = currentPlan();
   if (plan.length === 0) return { scheduled: 0, permission, background, next: null };
+  const iconColor = activeNotificationColor();
   try {
     await LocalNotifications.schedule({
       notifications: plan.map(p => ({
         id: p.id, title: p.title, body: p.body, channelId: CHANNEL_ID,
+        smallIcon: 'ic_stat_qm', iconColor,
         schedule: { at: p.at, allowWhileIdle: true }, extra: { kind: p.kind },
       })),
     });
@@ -119,15 +147,26 @@ export async function rescheduleAll(): Promise<RescheduleResult> {
 export async function sendTestNotification(): Promise<{ ok: boolean; message: string }> {
   const permission = await getPermission();
   if (permission !== 'granted') return { ok: false, message: 'Allow notifications first.' };
+  const iconColor = activeNotificationColor();
   try {
     if (isNative()) {
       await ensureChannel();
-      await LocalNotifications.schedule({ notifications: [{ id: 90_001, title: 'Quiz Master Pro', body: 'Notifications are working.', channelId: CHANNEL_ID, schedule: { at: new Date(Date.now() + 2000), allowWhileIdle: true } }] });
+      await LocalNotifications.schedule({
+        notifications: [{
+          id: 90_001,
+          title: 'RJ QUIZ · Quiz Master Pro',
+          body: 'Notifications are active with a single clean status bar icon.',
+          channelId: CHANNEL_ID,
+          smallIcon: 'ic_stat_qm',
+          iconColor,
+          schedule: { at: new Date(Date.now() + 2000), allowWhileIdle: true },
+        }],
+      });
       return { ok: true, message: 'A test notification arrives in about 2 seconds.' };
     }
     const registration = await navigator.serviceWorker?.getRegistration();
-    if (registration) await registration.showNotification('Quiz Master Pro', { body: 'Notifications are working.', icon: `${import.meta.env.BASE_URL}icons/icon-192.png`, tag: 'qm-test' });
-    else new Notification('Quiz Master Pro', { body: 'Notifications are working.' });
+    if (registration) await registration.showNotification('RJ QUIZ · Quiz Master Pro', { body: 'Notifications are working.', icon: `${import.meta.env.BASE_URL}icons/icon-192.png`, tag: 'qm-test' });
+    else new Notification('RJ QUIZ · Quiz Master Pro', { body: 'Notifications are working.' });
     return { ok: true, message: 'Test notification sent.' };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : 'Could not send the test notification.' };

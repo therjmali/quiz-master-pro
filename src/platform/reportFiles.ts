@@ -10,6 +10,7 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { isNative } from './native';
+import { activeNotificationColor } from './appIcon';
 import { getPermission, requestPermission } from './notify/notifier';
 
 export interface SavedReport {
@@ -157,7 +158,18 @@ export async function notifyReportSaved(r: SavedReport): Promise<void> {
       if (perm === 'prompt') perm = await requestPermission();
       if (perm !== 'granted') return;
       try { await LocalNotifications.createChannel({ id: CHANNEL_ID, name: 'Report downloads', description: 'Tells you when a report has been saved', importance: 3, visibility: 1 }); } catch { /* exists */ }
-      await LocalNotifications.schedule({ notifications: [{ id: ID_BASE + (counter++ % 90_000), title, body, channelId: CHANNEL_ID, schedule: { at: new Date(Date.now() + 400) }, extra: { reportId: r.id, uri: r.uri, mime: r.mime } }] });
+      await LocalNotifications.schedule({
+        notifications: [{
+          id: ID_BASE + (counter++ % 90_000),
+          title,
+          body,
+          channelId: CHANNEL_ID,
+          smallIcon: 'ic_stat_qm',
+          iconColor: activeNotificationColor(),
+          schedule: { at: new Date(Date.now() + 400) },
+          extra: { reportId: r.id, uri: r.uri, mime: r.mime },
+        }],
+      });
     } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       const reg = await navigator.serviceWorker?.getRegistration();
       if (reg) await reg.showNotification(title, { body, tag: 'qm-report' }); else new Notification(title, { body });

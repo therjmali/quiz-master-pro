@@ -300,35 +300,37 @@ export function buildBreadcrumbs(root: FileNode, targetId: string): FileNode[] {
   return path;
 }
 
-/** Recursively search for nodes matching a query */
+/** Returns true for the reserved Bookmarks virtual tree container (not a quiz folder allocation). */
+export function isBookmarksFolder(node: Pick<FileNode, 'type' | 'name'>): boolean {
+  if (node.type !== 'folder') return false;
+  const clean = (node.name || '').replace(/^(?:🔖|📁)\s*/g, '').trim().toLowerCase();
+  return clean === 'bookmarks';
+}
+
+/** Recursively search for nodes matching a query (excluding Bookmarks virtual subtree unless inside Bookmarks). */
 export function searchTree(root: FileNode, query: string, scope: 'global' | 'local', currentFolderId: string): FileNode[] {
   const q = query.toLowerCase();
   const results: FileNode[] = [];
+  const insideBookmarks = buildBreadcrumbs(root, currentFolderId).some(isBookmarksFolder);
 
-  function walk(node: FileNode, insideScope: boolean) {
-    if (node.id === ROOT_ID && scope === 'local') {
-      // Skip root, find current folder first
-      const target = findNode(root, currentFolderId);
-      if (target?.children) {
-        target.children.forEach(c => walkCollect(c));
-      }
-      return;
-    }
+  function walk(node: FileNode) {
+    if (node.id !== ROOT_ID && isBookmarksFolder(node) && !insideBookmarks) return;
     if (node.id !== ROOT_ID && matchesQuery(node, q)) {
       results.push(node);
     }
     if (node.children) {
-      node.children.forEach(c => walk(c, insideScope));
+      node.children.forEach(c => walk(c));
     }
   }
 
   function walkCollect(node: FileNode) {
+    if (isBookmarksFolder(node) && !insideBookmarks) return;
     if (matchesQuery(node, q)) results.push(node);
     if (node.children) node.children.forEach(c => walkCollect(c));
   }
 
   if (scope === 'global') {
-    walk(root, true);
+    walk(root);
   } else {
     const target = findNode(root, currentFolderId);
     if (target?.children) {
@@ -343,6 +345,10 @@ function matchesQuery(node: FileNode, q: string): boolean {
   return node.name.toLowerCase().includes(q) ||
     (node.description?.toLowerCase().includes(q) ?? false) ||
     (node.tags?.some(t => t.toLowerCase().includes(q)) ?? false) ||
+    (node.questions?.slice(0, 40).some(qq =>
+      qq.question?.toLowerCase().includes(q) ||
+      (qq.questionType?.toLowerCase().includes(q) ?? false)
+    ) ?? false) ||
     (node.bookmarkData?.question.toLowerCase().includes(q) ?? false) ||
     (node.bookmarkData?.subject.toLowerCase().includes(q) ?? false);
 }

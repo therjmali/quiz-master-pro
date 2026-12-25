@@ -18,6 +18,7 @@ import ApiKeysTab from '../profile/ApiKeysTab';
 import WidgetManager, { type WidgetManagerProps } from '../widgets/WidgetManagerModal';
 import CloudDataManager from '../CloudDataManager';
 import StatusStrip from '../profile/StatusStrip';
+import Overlay from '../ui/Overlay';
 import { requestOpenSettingsSection } from '../cloud/CloudGate';
 import type { ProfileTabLink } from '../profile/settings/sectionsB';
 
@@ -54,6 +55,7 @@ export default function SettingsScreen({ history, rationaleCache, theme, onTheme
   const [nameVal, setNameVal] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -124,21 +126,36 @@ export default function SettingsScreen({ history, rationaleCache, theme, onTheme
       </div>
 
       {/* Account card */}
-      <section className="glass-card relative overflow-hidden p-4 sm:p-5 mb-3" aria-label="Your account">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-accent/10 pointer-events-none" />
-        <div className="relative flex items-center gap-4">
-          <div className="relative shrink-0">
-            <div className="w-20 h-20 rounded-3xl overflow-hidden border-2 border-primary/40 shadow-lg shadow-primary/20 bg-gradient-to-br from-primary/60 to-accent/60">
-              {profile.avatarUrl
-                ? <img src={profile.avatarUrl} alt="Your profile photo" className="w-full h-full object-cover" />
-                : <span className="w-full h-full flex items-center justify-center text-4xl">{profile.avatarEmoji}</span>}
-            </div>
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={photoBusy} aria-label="Change profile photo"
-              className="absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-full bg-primary border-2 border-background grid place-items-center shadow-lg active:scale-90 transition-transform">
-              {photoBusy ? <Loader2 className="w-3.5 h-3.5 text-white animate-spin" /> : <Camera className="w-3.5 h-3.5 text-white" />}
-            </button>
+      <section className="glass-card relative overflow-hidden mb-3" aria-label="Your account">
+        <div className="h-20 sm:h-24 bg-gradient-to-br from-primary/35 via-accent/25 to-primary/15 relative overflow-hidden">
+          <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-primary/20 blur-2xl pointer-events-none" />
+          <div className="absolute left-6 -bottom-6 w-28 h-28 rounded-full bg-accent/20 blur-2xl pointer-events-none" />
+          <div className="relative z-10 h-full px-4 flex items-start justify-end pt-3">
+            <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-background/75 backdrop-blur-md border border-border/60 text-primary shadow-sm">
+              {rank.label}
+            </span>
           </div>
-          <div className="min-w-0 flex-1">
+        </div>
+        <div className="p-4 sm:p-5 -mt-10 relative">
+          <div className="flex items-end gap-4">
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => profile.avatarUrl && setPhotoViewerOpen(true)}
+                disabled={!profile.avatarUrl}
+                aria-label={profile.avatarUrl ? 'Preview profile photo' : 'Profile avatar'}
+                className={`block w-20 h-20 rounded-3xl overflow-hidden border-[3px] border-background shadow-xl shadow-primary/20 bg-gradient-to-br from-primary/60 to-accent/60 ${profile.avatarUrl ? 'cursor-pointer active:scale-95 transition-transform' : 'cursor-default'}`}
+              >
+                {profile.avatarUrl
+                  ? <img src={profile.avatarUrl} alt="Your profile photo" className="w-full h-full object-cover" />
+                  : <span className="w-full h-full flex items-center justify-center text-4xl">{profile.avatarEmoji}</span>}
+              </button>
+              <button type="button" onClick={() => fileRef.current?.click()} disabled={photoBusy} aria-label="Change profile photo"
+                className="absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-full bg-primary border-2 border-background grid place-items-center shadow-lg active:scale-90 transition-transform">
+                {photoBusy ? <Loader2 className="w-3.5 h-3.5 text-white animate-spin" /> : <Camera className="w-3.5 h-3.5 text-white" />}
+              </button>
+            </div>
+            <div className="min-w-0 flex-1 pb-0.5">
             {editingName ? (
               <div className="flex items-center gap-2">
                 <input autoFocus value={nameVal} onChange={e => setNameVal(e.target.value)} maxLength={24} aria-label="Display name"
@@ -164,8 +181,40 @@ export default function SettingsScreen({ history, rationaleCache, theme, onTheme
             </div>
           </div>
         </div>
+        </div>
 
-        <div className="relative mt-4 flex flex-wrap gap-2">
+        <Overlay
+          open={photoViewerOpen && !!profile.avatarUrl}
+          onClose={() => setPhotoViewerOpen(false)}
+          kind="center"
+          layer="dialog"
+          label="Profile photo preview"
+          className="p-4 sm:p-5 max-w-sm"
+        >
+          {profile.avatarUrl && (
+            <div className="space-y-4">
+              <img src={profile.avatarUrl} alt="Profile photo full size" className="w-full aspect-square rounded-2xl object-cover shadow-xl border border-border" />
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setPhotoViewerOpen(false); fileRef.current?.click(); }}
+                  className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg"
+                >
+                  <Camera className="w-3.5 h-3.5" /> Change photo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPhotoViewerOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-border bg-card text-foreground text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <X className="w-3.5 h-3.5" /> Close
+                </button>
+              </div>
+            </div>
+          )}
+        </Overlay>
+
+        <div className="px-4 sm:px-5 pb-4 sm:pb-5 relative flex flex-wrap gap-2">
           <button type="button" onClick={() => setEmojiOpen(o => !o)} aria-expanded={emojiOpen}
             className="flex items-center gap-1.5 bg-foreground/[0.04] border border-border text-foreground/60 text-xs font-bold py-2.5 px-3.5 rounded-xl active:scale-95 transition-transform">
             {profile.avatarEmoji} Emoji avatar
@@ -195,7 +244,7 @@ export default function SettingsScreen({ history, rationaleCache, theme, onTheme
         </div>
 
         {emojiOpen && (
-          <div className="relative mt-3 p-3 bg-foreground/[0.04] rounded-2xl border border-border">
+          <div className="relative mx-4 sm:mx-5 mb-4 sm:mb-5 p-3 bg-foreground/[0.04] rounded-2xl border border-border">
             <p className="text-[9px] text-foreground/40 uppercase font-bold tracking-widest mb-2">Choose avatar emoji</p>
             <div className="flex flex-wrap gap-1.5">
               {EMOJI_OPTIONS.map(e => (
