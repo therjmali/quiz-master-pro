@@ -104,8 +104,8 @@
     --font-size-base: 16px;
   }
 
-  /* ── BitChord Light — Pure White & Frosted Liquid Glass ── */
-  .app-light {
+  /* ── BitChord Light — fallback only when no AntiGem theme sets inline variables on <html> ── */
+  html.app-light:not([data-ag-theme]) {
     --background: 0 0% 100%;
     --foreground: 0 0% 0%;
     --card: 240 14% 97%;
@@ -129,8 +129,8 @@
     --chart-5: 32 95% 44%;
   }
 
-  /* ── BitChord OLED Dark — True #000000 Black + #0D0D0F / #1C1C1E ── */
-  .app-dark {
+  /* ── BitChord OLED Dark — fallback only when no AntiGem theme sets inline variables on <html> ── */
+  html.app-dark:not([data-ag-theme]) {
     --background: 0 0% 0%;
     --foreground: 0 0% 100%;
     --card: 240 11% 5%;
@@ -404,11 +404,11 @@
 
 /* ── Option buttons ── */
 .option-btn {
-  background: rgba(255,255,255,0.04);
+  background: hsl(var(--card) / 0.85);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255,255,255,0.08);
-  color: #fff;
+  border: 1px solid hsl(var(--border));
+  color: hsl(var(--foreground));
   position: relative;
   transition: all 0.22s cubic-bezier(0.34,1.2,0.64,1);
   overflow: hidden;
@@ -2700,7 +2700,8 @@ mark.rj-search-hit {
   0%, 30% { background: hsl(var(--primary) / 0.16); box-shadow: 0 0 0 4px hsl(var(--primary) / 0.16); }
   100% { background: transparent; box-shadow: 0 0 0 4px transparent; }
 }
-.setting-flash { animation: settingFlash 1.6s ease-out; }
+.setting-flash,
+.settings-flash { animation: settingFlash 1.6s ease-out; }
 .settings-range {
   -webkit-appearance: none; appearance: none;
   height: 6px; border-radius: 999px; background: hsl(var(--foreground) / 0.12); cursor: pointer;
@@ -2716,7 +2717,8 @@ mark.rj-search-hit {
 @media (prefers-reduced-motion: reduce) {
   .settings-collapse, .settings-chevron { transition: none; }
   .settings-collapse[data-open="false"] > * { transition: none; }
-  .setting-flash { animation: none; outline: 2px solid hsl(var(--primary) / 0.5); outline-offset: 2px; }
+  .setting-flash,
+  .settings-flash { animation: none; outline: 2px solid hsl(var(--primary) / 0.5); outline-offset: 2px; }
 }
 
 /* ═════════════ Theme transition ═════════════ */
@@ -4121,25 +4123,37 @@ html[data-ag-theme] .app-dark .glass-card {
   background-color: hsl(var(--card));
   background-image: none;
   border-color: hsl(var(--border));
+  color: hsl(var(--card-foreground));
+}
+
+html[data-ag-theme] .stat-card {
+  background-color: hsl(var(--card));
+  border-color: hsl(var(--border));
+  color: hsl(var(--card-foreground));
 }
 
 html[data-ag-theme] .app-light .glass-liquid,
 html[data-ag-theme] .app-dark .glass-liquid {
   background: linear-gradient(165deg, hsl(var(--card)) 0%, hsl(var(--background) / 0.96) 100%);
   border-color: hsl(var(--border));
+  color: hsl(var(--card-foreground));
 }
 
 html[data-ag-theme] .app-light .glass-header,
 html[data-ag-theme] .app-dark .glass-header {
   background-color: hsl(var(--background) / 0.88);
   border-color: hsl(var(--border));
+  color: hsl(var(--foreground));
 }
 
 html[data-ag-theme] .app-light .glass-nav,
 html[data-ag-theme] .app-dark .glass-nav,
-html[data-ag-theme] .qmp-dock-bar {
+html[data-ag-theme] .qmp-dock-bar,
+html[data-ag-theme] .bottom-nav,
+html[data-ag-theme] .qmp-floating-status {
   background-color: hsl(var(--card) / 0.92);
   border-color: hsl(var(--border));
+  color: hsl(var(--foreground));
 }
 
 html[data-ag-theme] .app-light .quiz-screen-card,

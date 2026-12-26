@@ -43,8 +43,6 @@ export const AppearanceSection = memo(function AppearanceSection({ open, onToggl
         inline={false}
         control={<ThemeGallery />}
       />
-      <div id="setting-quizSkin" data-setting-id="quizSkin" />
-      <div id="setting-skinAutoRotate" data-setting-id="skinAutoRotate" />
       <SubHeading>Display</SubHeading>
       <SettingRow id="fontSize" title="Text size" hint="Make text smaller or larger across the app" inline={false}
         control={<Segmented label="Text size" value={fontSize as 'small' | 'medium' | 'large'}

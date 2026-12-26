@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDebounce } from 'use-debounce';
 import { useAuth } from 'zitejs/auth';
-import { Search, X, CornerDownLeft } from 'lucide-react';
+import { Search, X, CornerDownLeft, ChevronRight, ArrowLeft } from 'lucide-react';
 import { useCloudSync } from '../../hooks/useCloudSync';
 import type { AppTheme, QuizResult } from '../../types/quiz';
 import { SettingsQueryContext, Highlight } from './settings/controls';
@@ -52,13 +52,19 @@ const SHELF_GROUPS: { id: ShelfGroupId; label: string }[] = [
 
 const SHELVES: ShelfMeta[] = [
   { id: 'accountShelf', group: 'account', icon: '👤', title: 'Profile & Cloud Sync', subtitle: 'Display name, avatar, sign-in & multi-device sync', sections: ['account', 'cloud'] },
-  { id: 'appearanceShelf', group: 'app', icon: '🎨', title: 'Themes, Wallpapers & Speed', subtitle: 'Auto/Light/Dark, 44+ themes, 18 scenic worlds, custom photo, zoom & smoothness', sections: ['appearance', 'accessibility'] },
-  { id: 'quizShelf', group: 'study', icon: '🎓', title: 'Quiz, Study Goals & Reports', subtitle: 'Study targets, card layout, exam dates, PDF layout & Downloads', sections: ['quiz', 'reports'] },
-  { id: 'toolsShelf', group: 'app', icon: '🔔', title: 'Alerts, AI & Device Tools', subtitle: 'Reminders, haptics, AI keys & templates, widgets & app icon', sections: ['notifications', 'reminders', 'gestures', 'ai', 'integrations', 'device'] },
-  { id: 'dataShelf', group: 'data', icon: '💾', title: 'Backups, Library & Updates', subtitle: 'Auto backups, restore, awards, AI notes, trash, updates & reset', sections: ['autobackup', 'library', 'data', 'updates', 'advanced'] },
+  { id: 'quizShelf', group: 'study', icon: '🎓', title: 'Quiz & Study Targets', subtitle: 'Study targets, card layout, exam dates, PDF layout & Downloads', sections: ['quiz', 'reports'] },
+  { id: 'appearanceShelf', group: 'app', icon: '🎨', title: 'Themes, Wallpapers & Display', subtitle: 'Auto/Light/Dark, 44+ themes, 18 scenic worlds, custom photo, zoom & smoothness', sections: ['appearance', 'accessibility'] },
+  { id: 'notifyShelf', group: 'app', icon: '🔔', title: 'Notifications & Gestures', subtitle: 'Daily reminders, email reports, haptics & immersive status bar', sections: ['notifications', 'reminders', 'gestures'] },
+  { id: 'toolsShelf', group: 'app', icon: '🤖', title: 'AI, Widgets & App Icon', subtitle: 'AI keys, context depth, quiz templates, home widgets & launcher icon', sections: ['ai', 'integrations', 'device'] },
+  { id: 'dataShelf', group: 'data', icon: '💾', title: 'Backups, Library & Trash', subtitle: 'Auto backups, restore, awards, AI notes & deleted quizzes', sections: ['autobackup', 'library', 'data'] },
+  { id: 'updatesShelf', group: 'data', icon: '⬆️', title: 'Updates & Preferences', subtitle: 'App updates, changelog & reset preferences', sections: ['updates', 'advanced'] },
 ];
 
 const QUICK_SEARCH_CHIPS = ['Themes', 'Wallpaper', 'Auto mode', 'Custom theme', 'Smoothness', 'Zoom', 'Backup', 'Updates'];
+
+function shelfForSection(section: SectionId): ShelfMeta | undefined {
+  return SHELVES.find(s => s.sections.includes(section));
+}
 
 function loadOpen(): OpenMap {
   const base = Object.fromEntries(SECTION_ORDER.map(id => [id, id === 'appearance'])) as OpenMap;
@@ -76,8 +82,25 @@ export default function SettingsTab({ theme, onThemeChange, isLoggedIn = false, 
   const openTab = useCallback((t: ProfileTabLink) => openTabRef.current?.(t), []);
 
   const [open, setOpen] = useState<OpenMap>(loadOpen);
+  const [activeShelfId, setActiveShelfId] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => { try { sessionStorage.setItem(OPEN_KEY, JSON.stringify(open)); } catch {} }, [open]);
   const toggle = useCallback((id: SectionId) => setOpen(p => ({ ...p, [id]: !p[id] })), []);
+
+  const enterShelf = useCallback((shelf: ShelfMeta) => {
+    setActiveShelfId(shelf.id);
+    setOpen(p => {
+      const next = { ...p };
+      shelf.sections.forEach((sec, idx) => { next[sec] = shelf.sections.length <= 2 || idx === 0; });
+      return next;
+    });
+    requestAnimationFrame(() => rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
+
+  const leaveShelf = useCallback(() => {
+    setActiveShelfId(null);
+    requestAnimationFrame(() => rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
 
   // ── Search ──
   const [input, setInput] = useState('');
@@ -89,33 +112,65 @@ export default function SettingsTab({ theme, onThemeChange, isLoggedIn = false, 
   const searching = q.length > 0;
 
   const effectiveOpen = useCallback((id: SectionId) => (searching ? matchedSections.has(id) : open[id]), [searching, matchedSections, open]);
-  const visible = useCallback((id: SectionId) => !searching || matchedSections.has(id), [searching, matchedSections]);
 
   const flashTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(flashTimer.current), []);
 
+  const [pendingScroll, setPendingScroll] = useState<{ id: string; query: string; nonce: number } | null>(null);
+
   const goTo = useCallback((id: string, section: SectionId, explicitQuery?: string) => {
     const activeQ = (explicitQuery ?? input).trim();
-    // Persist the section as open so it stays open after the search is cleared
-    setOpen(p => ({ ...p, [section]: true }));
+    const owner = shelfForSection(section);
+    if (owner) setActiveShelfId(owner.id);
+    setOpen(p => {
+      const next = { ...p };
+      if (owner) owner.sections.forEach(s => { next[s] = s === section; });
+      else next[section] = true;
+      return next;
+    });
     setInput('');
     inputRef.current?.blur();
-    // Expand section, auto-scroll directly to sub-section & highlight matched words in crisp yellow
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const el = document.getElementById(`setting-${id}`);
-      if (!el) return;
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    setPendingScroll({ id, query: activeQ, nonce: Date.now() });
+  }, [input]);
+
+  // Wait for shelf/section mount + accordion transition settle, then scroll smoothly to #setting-${id}, flash & highlight
+  useEffect(() => {
+    if (!pendingScroll) return;
+    const { id, query: activeQ } = pendingScroll;
+    let cancelled = false;
+    let tries = 0;
+
+    const tryFocus = () => {
+      if (cancelled) return;
+      const el = document.getElementById(`setting-${id}`) || document.getElementById(`section-${id}`);
+      if (!el || el.getBoundingClientRect().height === 0) {
+        tries++;
+        if (tries < 22) {
+          window.setTimeout(() => requestAnimationFrame(tryFocus), 45);
+        }
+        return;
+      }
       el.classList.remove('setting-flash');
       void el.offsetWidth;
       el.classList.add('setting-flash');
       clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => el.classList.remove('setting-flash'), 1800);
-      if (activeQ) {
-        scrollAndHighlightMatches({ targetSelector: `#setting-${id}`, query: activeQ, expandClosedAccordions: true });
-      }
-    }));
-  }, [input]);
+      flashTimer.current = setTimeout(() => el.classList.remove('setting-flash'), 2000);
+      scrollAndHighlightMatches({
+        targetSelector: `#${el.id}`,
+        query: activeQ,
+        expandClosedAccordions: true,
+        flashClass: 'setting-flash',
+      });
+    };
+
+    const startTimer = window.setTimeout(() => requestAnimationFrame(tryFocus), 60);
+    const doneTimer = window.setTimeout(() => setPendingScroll(null), 160);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(startTimer);
+      window.clearTimeout(doneTimer);
+    };
+  }, [pendingScroll]);
 
   // Deep links from elsewhere in the app (sign-in prompts, status tiles, global search, update banner) land here and open the right section.
   useEffect(() => {
@@ -137,6 +192,8 @@ export default function SettingsTab({ theme, onThemeChange, isLoggedIn = false, 
       if (wanted === 'cloud') { goTo('cloudAccount', 'cloud'); return; }
       const section = DEEP_LINKS[wanted];
       if (!section) return;
+      const owner = shelfForSection(section);
+      if (owner) setActiveShelfId(owner.id);
       setOpen(p => ({ ...p, [section]: true }));
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const el = document.getElementById(`section-${section}`);
@@ -177,7 +234,7 @@ export default function SettingsTab({ theme, onThemeChange, isLoggedIn = false, 
 
   return (
     <SettingsQueryContext.Provider value={q}>
-      <div className="space-y-4">
+      <div ref={rootRef} className="space-y-4">
         {/* Sticky search */}
         <div className="sticky top-0 z-20 -mx-1 px-1 pt-1 pb-2 bg-background/85 backdrop-blur-md">
           <div className="relative">
@@ -239,43 +296,72 @@ export default function SettingsTab({ theme, onThemeChange, isLoggedIn = false, 
           )}
         </div>
 
-        {/* Organized Categories & Tree Sub-Categories (RJ Study Tracker shelf hierarchy) */}
-        <div className="space-y-5">
-          {SHELF_GROUPS.map(group => {
-            const groupShelves = SHELVES
-              .filter(s => s.group === group.id)
-              .map(s => ({ ...s, visibleSections: s.sections.filter(visible) }))
-              .filter(s => s.visibleSections.length > 0);
-            if (!groupShelves.length) return null;
+        {/* Clean Single-Level Category List OR Category Detail Sub-View (Reference Layout) */}
+        {(() => {
+          const activeShelf = activeShelfId ? SHELVES.find(s => s.id === activeShelfId) : null;
+          if (activeShelf) {
             return (
-              <div key={group.id} role="group" aria-label={group.label} className="space-y-2.5">
-                <p className="flex items-center gap-2 px-1 text-[10px] font-black uppercase tracking-[0.2em] text-foreground/50">
-                  {group.label}
-                  <span className="h-px flex-1 bg-border/60" />
-                </p>
-                {groupShelves.map(shelf => (
-                  <div key={shelf.id} className="rounded-3xl border border-border/80 bg-card/45 p-2.5 sm:p-3 space-y-2.5 shadow-sm">
-                    <div className="flex items-center gap-3 px-1.5 pt-0.5">
-                      <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center text-xl shrink-0" aria-hidden="true">
-                        {shelf.icon}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-[14px] font-black tracking-tight text-foreground leading-tight">{shelf.title}</h3>
-                        <p className="text-[11px] text-foreground/50 truncate mt-0.5">{shelf.subtitle}</p>
-                      </div>
-                      <span className="text-[10px] font-mono font-bold text-foreground/55 px-2 py-0.5 rounded-md bg-foreground/[0.06] shrink-0">
-                        {shelf.visibleSections.length}
-                      </span>
-                    </div>
-                    <div className="ml-3 pl-3 border-l-2 border-primary/25 space-y-2">
-                      {shelf.visibleSections.map(renderSection)}
-                    </div>
+              <div className="space-y-3 animate-fade-in">
+                <div className="flex items-center gap-3 rounded-2xl border border-primary/25 bg-card/85 px-3.5 py-3 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={leaveShelf}
+                    aria-label="Back to all settings categories"
+                    className="w-9 h-9 rounded-xl bg-foreground/[0.05] border border-border flex items-center justify-center text-foreground hover:bg-foreground/10 active:scale-90 transition-all shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <span className="w-10 h-10 rounded-xl bg-primary/12 border border-primary/20 flex items-center justify-center text-xl shrink-0" aria-hidden="true">
+                    {activeShelf.icon}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-[16px] font-black tracking-tight text-foreground truncate">{activeShelf.title}</h3>
+                    <p className="text-[11px] text-foreground/55 line-clamp-1">{activeShelf.subtitle}</p>
                   </div>
-                ))}
+                </div>
+                <div className="space-y-2.5">
+                  {activeShelf.sections.map(renderSection)}
+                </div>
               </div>
             );
-          })}
-        </div>
+          }
+          return (
+            <div className="space-y-5">
+              {SHELF_GROUPS.map(group => {
+                const groupShelves = SHELVES.filter(s => s.group === group.id);
+                if (!groupShelves.length) return null;
+                return (
+                  <div key={group.id} role="group" aria-label={group.label} className="space-y-2">
+                    <p className="flex items-center gap-2 px-1 text-[10px] font-black uppercase tracking-[0.2em] text-foreground/50">
+                      {group.label}
+                      <span className="h-px flex-1 bg-border/60" />
+                    </p>
+                    <div className="space-y-2">
+                      {groupShelves.map(shelf => (
+                        <button
+                          key={shelf.id}
+                          type="button"
+                          onClick={() => enterShelf(shelf)}
+                          data-testid={`settings-cat-${shelf.id}`}
+                          className="w-full flex items-center gap-3.5 rounded-2xl border border-border/80 bg-card/80 hover:bg-card hover:border-primary/35 p-3.5 text-left transition-all active:scale-[0.99] shadow-sm"
+                        >
+                          <span className="w-11 h-11 rounded-xl bg-primary/12 border border-primary/20 flex items-center justify-center text-[22px] shrink-0" aria-hidden="true">
+                            {shelf.icon}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[15px] font-black tracking-tight text-foreground leading-tight truncate">{shelf.title}</span>
+                            <span className="block text-[12px] text-foreground/55 line-clamp-2 leading-snug mt-0.5">{shelf.subtitle}</span>
+                          </span>
+                          <ChevronRight className="w-4.5 h-4.5 text-foreground/45 shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
     </SettingsQueryContext.Provider>
   );

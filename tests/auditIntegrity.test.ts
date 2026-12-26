@@ -166,3 +166,36 @@ test('UI & sync audit regressions stay resolved in QMP source', () => {
 
   assert.equal(isSyncKey('qmp_nm_config'), true, 'Per-quiz negative marking config syncs across devices');
 });
+
+test('v9.0.0 AntiGem theme cascade, navbar title, HeroClock, calendar selection contrast & category settings stay fixed', () => {
+  const css = read('src/index.css');
+  assert.match(css, /html\.app-light:not\(\[data-ag-theme\]\)/, 'Base .app-light vars must not shadow [data-ag-theme] variables');
+  assert.match(css, /html\.app-dark:not\(\[data-ag-theme\]\)/, 'Base .app-dark vars must not shadow [data-ag-theme] variables');
+  assert.match(css, /\.setting-flash,\s*\.settings-flash/, 'Both singular and plural setting flash classes animate highlight pulse');
+
+  const shelf = read('src/components/dashboard/ProgressGoalsShelf.tsx');
+  assert.match(shelf, /hsl\(var\(--primary\)\)/, 'ProgressGoalsShelf derives hero gradient dynamically from active theme primary');
+  assert.doesNotMatch(shelf, /#0E5A4C/, 'ProgressGoalsShelf avoids hardcoded static emerald hex');
+
+  const navbar = read('src/components/Navbar.tsx');
+  assert.doesNotMatch(navbar, /<OverflowText[^>]*Quiz Master/, 'Navbar brand title never marquee-scrolls or clips into "laster"');
+
+  const hero = read('src/components/dashboard/HeroClock.tsx');
+  assert.doesNotMatch(hero, /tap to choose/i, 'HeroClock omits floating hint text over date display');
+
+  const cal = read('src/components/calendar/StudyCalendar.tsx');
+  const dayLog = read('src/components/stats/DailyQuizLog.tsx');
+  assert.match(cal, /from-indigo-600/, 'Selected calendar cell uses a distinct contrasting color');
+  assert.doesNotMatch(cal, /isToday[\s\S]{0,220}>\s*Today\s*<\/span>/, 'Calendar day cells avoid noisy Today text badges');
+  assert.doesNotMatch(dayLog, /Today · Active|'Selected'/, 'DailyQuizLog hero header avoids redundant Today/Selected pills');
+
+  const gallery = read('src/components/theme/ThemeGallery.tsx');
+  assert.match(gallery, /id="setting-quizSkin"/, 'ThemeGallery mounts real #setting-quizSkin container');
+  assert.match(gallery, /id="setting-skinAutoRotate"/, 'ThemeGallery mounts real #setting-skinAutoRotate container');
+
+  const settingsTab = read('src/components/profile/SettingsTab.tsx');
+  assert.match(settingsTab, /enterShelf/, 'SettingsTab uses single-level category navigation cards');
+  assert.match(settingsTab, /leaveShelf/, 'SettingsTab sub-view provides Back button to category list');
+  assert.match(settingsTab, /settings-cat-/, 'SettingsTab exposes stable category card test ids');
+  assert.match(settingsTab, /pendingScroll/, 'SettingsTab uses mount-aware search redirect scrolling');
+});

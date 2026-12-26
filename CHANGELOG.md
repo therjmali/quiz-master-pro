@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-26
+
+**Full AntiGem Theme & Auto-Rotate fix across cards/text/buttons, Category Settings navigation, working Search redirect, Navbar brand visibility fix, clean Calendar selection contrast & unobstructed Hero Clock.**
+
+### Changed & Fixed
+- **Themes, Auto-Rotate & Contrast Cascade (`index.css`, `ProgressGoalsShelf.tsx`, `Navbar.tsx`, `ThemeGallery.tsx`, `sectionsA.tsx`):**
+  - Scoped base fallback tokens under `html.app-light:not([data-ag-theme])` and `html.app-dark:not([data-ag-theme])` so AntiGem palette and text/button/card CSS variables set on `<html>` are never shadowed inside `.qmp-app-root`.
+  - Updated `ProgressGoalsShelf`, `.glass-header`, `.stat-card`, `.option-btn`, and floating bars to derive surfaces, borders, text, and skin buttons cleanly from the active theme, plus added one-tap theme shuffle alongside `Auto-change theme on launch`.
+  - Attached real `#setting-quizSkin` and `#setting-skinAutoRotate` containers inside `ThemeGallery`.
+- **Single-Level Category Settings & Working Search Redirect (`SettingsTab.tsx`, `domHighlight.ts`, `index.css`):**
+  - Replaced nested accordion shelves with clean top-level Category Cards (`Profile & Cloud Sync`, `Quiz & Study Targets`, `Themes, Wallpapers & Display`, `Notifications & Gestures`, `AI, Widgets & App Icon`, `Backups, Library & Trash`, `Updates & Preferences`) that drill into dedicated sub-views with a Back bar.
+  - Upgraded search jumps (`goTo`, `pendingScroll`, `scrollAndHighlightMatches`) with mount polling, keyboard-dismiss settle re-centering, and matching `.setting-flash` / `.settings-flash` highlight animation.
+- **Navbar Brand Fix, Calendar Contrast & Unobstructed Hero Clock (`Navbar.tsx`, `HeroClock.tsx`, `StudyCalendar.tsx`, `DailyQuizLog.tsx`):**
+  - Fixed top navbar brand clipping (`Quiz Master PRO`) by keeping the app title static with responsive sizing instead of marquee scrolling.
+  - Styled the selected calendar tile and Day Inspector mini-calendar box with a distinct contrasting cobalt-indigo palette, removed noisy `Today` / `TODAY · ACTIVE` / `SELECTED` text pills, and removed the floating `tap to choose` label from `HeroClock`.
+
 ## [8.2.0] - 2026-12-26
 
 **Landscape split-pane calendar, larger current date boxes, rounded calendar hours, unmistakable active selection, and universal `DD/MM/YYYY` formatting.**

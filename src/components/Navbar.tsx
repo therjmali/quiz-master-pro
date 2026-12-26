@@ -21,7 +21,6 @@ import type { SessionMode } from './SessionSelector';
 import type { QuizResult } from '../types/quiz';
 import { triggerOpenSettings } from './cloud/CloudGate';
 import { AppIconMark } from './shared/AppIconMark';
-import OverflowText from './shared/OverflowText';
 
 import { syncBadgeCopy, type SyncStatus } from '../platform/cloud/syncBadge';
 export type { SyncStatus };
@@ -156,17 +155,17 @@ function NavbarInner({
   return (
     <>
       <header className="qmp-navbar sticky top-0 z-50 px-0 pt-1 pb-2 pointer-events-auto">
-        <div className="glass-header relative overflow-hidden rounded-[26px] sm:rounded-[28px] border border-black/[0.09] dark:border-white/[0.11] bg-white/82 dark:bg-[#0d0d0f]/84 px-3 sm:px-4 py-2 shadow-[0_12px_32px_-18px_rgba(0,0,0,0.20),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_16px_40px_-20px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-md w-full">
-          <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/70 dark:via-white/35 to-transparent" />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(250,45,72,0.08),transparent_38%),radial-gradient(circle_at_bottom_right,rgba(10,132,255,0.07),transparent_34%)]" />
+        <div className="glass-header relative overflow-hidden rounded-[26px] sm:rounded-[28px] border border-border bg-card/85 px-2.5 sm:px-4 py-2 shadow-[0_12px_32px_-18px_rgba(0,0,0,0.20),inset_0_1px_0_rgba(255,255,255,0.45)] backdrop-blur-md w-full">
+          <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.08),transparent_38%),radial-gradient(circle_at_bottom_right,hsl(var(--accent)/0.07),transparent_34%)]" />
 
-          <div className="relative flex items-center justify-between gap-2">
+          <div className="relative flex items-center justify-between gap-1.5 sm:gap-2">
             {/* Left: App icon + Brand */}
-            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={onHome}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl overflow-hidden bg-gradient-to-br from-primary via-primary/90 to-primary/80 flex items-center justify-center shadow-[0_8px_20px_-10px_hsl(var(--primary))] shrink-0 hover:scale-105 active:scale-95 transition-all border border-primary/20"
+                className="w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 sm:w-10 sm:h-10 rounded-2xl overflow-hidden bg-gradient-to-br from-primary via-primary/90 to-primary/80 flex items-center justify-center shadow-[0_8px_20px_-10px_hsl(var(--primary))] shrink-0 hover:scale-105 active:scale-95 transition-all border border-primary/20"
                 aria-label="Home"
                 data-testid="brand-mark"
               >
@@ -175,9 +174,9 @@ function NavbarInner({
               <button
                 type="button"
                 onClick={onHome}
-                className="font-heading text-foreground text-[15px] sm:text-[16px] font-black tracking-tight hover:text-primary transition-colors min-w-[2.75rem] max-w-full overflow-hidden text-left"
+                className="font-heading text-foreground text-[13.5px] min-[380px]:text-[15px] sm:text-[16px] font-black tracking-tight hover:text-primary transition-colors whitespace-nowrap shrink-0 text-left"
               >
-                <OverflowText text="Quiz Master">Quiz Master</OverflowText>
+                Quiz Master
               </button>
               <span className="text-[8px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-black leading-none border border-primary/15 shrink-0 tracking-widest uppercase">
                 PRO
@@ -185,7 +184,7 @@ function NavbarInner({
             </div>
 
             {/* Right: Controls & Profile */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 min-[380px]:gap-1.5 shrink-0">
               {/* Live Online/Offline network status indicator */}
               <div
                 className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-black border transition-all ${
@@ -216,7 +215,7 @@ function NavbarInner({
                   type="button"
                   onClick={onOpenSearch}
                   title="Search entire app (Ctrl+K)"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-border/70 bg-card/60 text-foreground/70 shadow-sm transition-all hover:border-foreground/20 hover:text-foreground active:scale-95 shrink-0"
+                  className="flex h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 items-center justify-center rounded-full border border-border/70 bg-card/60 text-foreground/70 shadow-sm transition-all hover:border-foreground/20 hover:text-foreground active:scale-95 shrink-0"
                   aria-label="Search app"
                 >
                   <Search className="h-4 w-4" />
@@ -247,7 +246,7 @@ function NavbarInner({
                 type="button"
                 onClick={() => setThemeOpen(true)}
                 title={`Theme: ${agTheme.activeTheme.name} (${agTheme.effectiveDark ? 'Dark' : 'Light'})`}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-border/70 bg-card/60 text-foreground/70 shadow-sm transition-all hover:border-foreground/20 hover:text-foreground active:scale-95 shrink-0"
+                className="flex h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 items-center justify-center rounded-full border border-border/70 bg-card/60 text-foreground/70 shadow-sm transition-all hover:border-foreground/20 hover:text-foreground active:scale-95 shrink-0"
                 aria-label="Theme & Wallpaper"
                 aria-haspopup="dialog"
                 data-testid="theme-trigger"

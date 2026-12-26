@@ -389,11 +389,7 @@ export default function HeroClock({ streak, todayCount, avgScore }: HeroClockPro
         </AnimatePresence>
       </motion.div>
 
-      <div className="absolute bottom-2 right-3 z-20">
-        <span className="text-[8px] font-bold text-muted-foreground/60 uppercase tracking-widest">
-          {CLOCK_LABEL[style]} · tap to choose
-        </span>
-      </div>
+      {/* Clock mode hint removed so date & dial remain unobstructed */}
       <PopupShell open={pickOpen} onClose={() => setPickOpen(false)} title="Clock style" subtitle="Pick how the clock looks" icon="🕒" testId="popup-clock">
         <ChoiceList label="Clock style" value={style} onSelect={v => { setPickOpen(false); switchTo(v); }} options={[
           { value: 'digital', label: 'Digital', hint: 'Large numbers, seconds ticking', icon: '🔢' },

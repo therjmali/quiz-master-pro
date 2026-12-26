@@ -599,6 +599,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                     disabled={filterMode && isFuture}
                     aria-current={isSelected ? 'date' : undefined}
                     aria-pressed={isSelected}
+                    aria-label={`${formatDateDMY(day.date)}${isToday ? ', Today' : ''}${isSelected ? ', Selected' : ''}${hasQ ? `, ${day.quizzes.length} quizzes, ${fmtHours(day.totalTime)}` : ''}`}
                     data-selected={isSelected ? 'true' : undefined}
                     title={`${formatDateDMY(day.date)}${hasQ ? ` · ${day.quizzes.length}q · ${fmtHours(day.totalTime)}` : ''}`}
                     className={`qmp-cal-day flex flex-col items-center justify-between py-1.5 px-0.5 rounded-xl sm:rounded-2xl border text-xs transition-all relative overflow-hidden active:scale-95
@@ -606,7 +607,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                       ${isDimmed ? 'opacity-45' : ''}
                       ${isPickStart || isPickEnd ? 'bg-primary text-primary-foreground ring-2 ring-primary/50 shadow-lg shadow-primary/20 z-10 border-primary' : ''}
                       ${inPickRange && !isPickStart && !isPickEnd ? 'bg-primary/20 border-primary/30' : ''}
-                      ${!isPickStart && !isPickEnd && !inPickRange && isSelected ? 'bg-gradient-to-br from-primary via-primary to-primary/90 text-primary-foreground border-primary shadow-lg shadow-primary/25 ring-[3px] ring-primary/45 ring-offset-2 ring-offset-card scale-[1.03] z-20' : ''}
+                      ${!isPickStart && !isPickEnd && !inPickRange && isSelected ? 'bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-600 text-white border-indigo-400 shadow-lg shadow-indigo-500/30 ring-[3px] ring-indigo-500/45 ring-offset-2 ring-offset-card scale-[1.03] z-20' : ''}
                       ${!isPickStart && !isPickEnd && !inPickRange && !isSelected && isToday ? 'ring-2 ring-primary bg-primary/12 border-primary/40 shadow-sm z-10' : ''}
                       ${!isPickStart && !isPickEnd && !inPickRange && !isSelected && day.isStreakDay && hasQ ? 'ring-1 ring-orange-500/30' : ''}
                       ${!isPickStart && !isPickEnd && !inPickRange && !isSelected ? (hasQ ? accBadge(day.avgAcc) : (isToday ? '' : 'border-border/35 bg-foreground/[0.02] text-foreground/50 hover:bg-foreground/5')) : ''}
@@ -615,7 +616,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                     <div className="flex flex-col items-center">
                       <span className={`leading-none ${
                         isPickStart || isPickEnd || isSelected
-                          ? 'font-black text-[17px] sm:text-[19px] text-primary-foreground'
+                          ? 'font-black text-[17px] sm:text-[19px] text-white'
                           : isToday
                             ? 'text-primary font-black text-[17px] sm:text-[19px]'
                             : hasQ
@@ -624,12 +625,8 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                       }`}>
                         {day.date.getDate()}
                       </span>
-                      {isToday && !isPickStart && !isPickEnd && (
-                        <span className={`text-[7px] font-black uppercase tracking-wider leading-none mt-0.5 px-1 py-[1px] rounded-sm ${
-                          isSelected ? 'bg-primary-foreground/22 text-primary-foreground' : 'bg-primary/15 text-primary'
-                        }`}>
-                          Today
-                        </span>
+                      {isToday && !isSelected && !isPickStart && !isPickEnd && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary mt-1" aria-hidden="true" />
                       )}
                     </div>
                     {/* Only show mood/activity indicators when NOT in filter picking mode */}
@@ -639,7 +636,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                           <div className="flex items-center gap-0.5 mt-0.5">
                             <span className="text-[9px] leading-none">{day.mood}</span>
                             <span className={`text-[8px] font-black leading-none rounded-full w-3.5 h-3.5 flex items-center justify-center ${
-                              isSelected ? 'bg-primary-foreground/25 text-primary-foreground' : 'bg-primary/30 text-primary'
+                              isSelected ? 'bg-white/25 text-white' : 'bg-primary/30 text-primary'
                             }`}>{day.quizzes.length}</span>
                           </div>
                         ) : hasMood ? (
@@ -649,20 +646,20 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                             {day.isStreakDay
                               ? <span className="text-[8px] leading-none">🔥</span>
                               : day.quizzes.slice(0, 3).map((_, qi) => (
-                                <span key={qi} className={`w-1.5 h-1.5 rounded-full opacity-85 ${isSelected ? 'bg-primary-foreground' : 'bg-current'}`} />
+                                <span key={qi} className={`w-1.5 h-1.5 rounded-full opacity-85 ${isSelected ? 'bg-white' : 'bg-current'}`} />
                               ))
                             }
                           </div>
                         ) : null}
                         {hasQ && (
                           <span className={`text-[8px] sm:text-[9px] font-extrabold leading-none mt-0.5 px-1 py-[1px] rounded whitespace-nowrap ${
-                            isSelected ? 'bg-primary-foreground/20 text-primary-foreground' : 'opacity-85'
+                            isSelected ? 'bg-white/20 text-white' : 'opacity-85'
                           }`}>
                             {day.quizzes.length}q·{roundedDur}
                           </span>
                         )}
                         {isSelected && (
-                          <div className="w-4 h-[3px] rounded-full bg-primary-foreground/90 mt-0.5" />
+                          <div className="w-4 h-[3px] rounded-full bg-white/90 mt-0.5" />
                         )}
                       </>
                     )}

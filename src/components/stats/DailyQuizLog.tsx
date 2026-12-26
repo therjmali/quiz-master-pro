@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
-  ChevronLeft, ChevronRight, Calendar, BookOpen, Clock, Target,
+  ChevronLeft, ChevronRight, Calendar, CalendarCheck, BookOpen, Clock, Target,
   SmilePlus, Save, ChevronRight as ArrowRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -72,22 +72,9 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
   }, [dateKey]);
 
   const now = new Date();
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   const isToday = isSameLocalDay(selectedDate.getTime(), now);
-  const isYesterday = isSameLocalDay(selectedDate.getTime(), yesterday);
 
-  const headingLabel = isToday
-    ? 'Today'
-    : isYesterday
-      ? 'Yesterday'
-      : selectedDate.toLocaleDateString('en-GB', { weekday: 'long' });
-
-  const fullDateLabel = selectedDate.toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  const headingLabel = selectedDate.toLocaleDateString('en-GB', { weekday: 'long' });
   const dmyLabel = formatDateDMY(selectedDate);
 
   const monthShort = selectedDate.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase();
@@ -183,38 +170,29 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
         </button>
 
         <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className={`flex flex-col items-center justify-center w-13 h-13 min-w-[52px] min-h-[52px] rounded-2xl border overflow-hidden flex-shrink-0 shadow-sm ${
-            isToday ? 'bg-primary text-primary-foreground border-primary/50' : 'bg-foreground/5 border-primary/25 text-foreground'
-          }`}>
-            <span className={`w-full text-center text-[9px] font-black tracking-wider py-0.5 ${
-              isToday ? 'bg-black/15 text-primary-foreground' : 'bg-primary/12 text-primary'
-            }`}>{monthShort}</span>
+          <div className="flex flex-col items-center justify-center w-13 h-13 min-w-[52px] min-h-[52px] rounded-2xl border border-indigo-500/45 bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-600 text-white overflow-hidden flex-shrink-0 shadow-sm">
+            <span className="w-full text-center text-[9px] font-black tracking-wider py-0.5 bg-black/20 text-white/95">{monthShort}</span>
             <span className="text-xl font-black leading-none py-1">{dayNum}</span>
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h3 className="text-base font-black text-foreground truncate">{headingLabel}</h3>
-              <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full ${
-                isToday ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary border border-primary/25'
-              }`}>
-                {isToday ? 'Today · Active' : 'Selected'}
-              </span>
-              {!isToday && (
-                <button
-                  type="button"
-                  onClick={() => onDateChange(new Date())}
-                  className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-primary/12 text-primary border border-primary/25 hover:bg-primary/20 transition-colors"
-                >
-                  Today
-                </button>
-              )}
-            </div>
+            <h3 className="text-base font-black text-foreground truncate">{headingLabel}</h3>
             <div className="flex items-center gap-2 flex-wrap mt-0.5">
-              <span className="text-[11px] font-mono font-bold text-primary/90 tabular-nums">{dmyLabel}</span>
-              <span className="text-[10px] font-semibold text-foreground/45 truncate">{fullDateLabel}</span>
+              <span className="text-[11px] font-mono font-bold text-primary tabular-nums">{dmyLabel}</span>
             </div>
           </div>
         </div>
+
+        {!isToday && (
+          <button
+            type="button"
+            onClick={() => onDateChange(new Date())}
+            aria-label="Jump to today"
+            title="Jump to today"
+            className="p-2 rounded-xl bg-indigo-500/12 border border-indigo-500/25 text-indigo-600 dark:text-indigo-400 transition-colors active:scale-95 shrink-0"
+          >
+            <CalendarCheck className="w-4 h-4" />
+          </button>
+        )}
 
         <button
           type="button"

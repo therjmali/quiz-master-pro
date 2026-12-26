@@ -13,6 +13,7 @@ import {
   Paintbrush,
   Plus,
   Search,
+  Shuffle,
   Sparkles,
   Sun,
   Trash2,
@@ -34,6 +35,7 @@ import {
 import {
   deleteCustomTheme,
   importCustomThemeFromJson,
+  rotateThemeOnOpen,
   saveCustomTheme,
   selectTheme,
   setColorMode,
@@ -511,8 +513,10 @@ export default function ThemeGallery({ compactWallpaper = false, onThemePicked }
         </div>
       </div>
 
-      {/* ── Light Theme Gallery ── */}
-      {lightThemes.length > 0 && (
+      {/* ── Theme & Skin Galleries ── */}
+      <div id="setting-quizSkin" data-setting-id="quizSkin" className="space-y-4 scroll-mt-24">
+        {/* ── Light Theme Gallery ── */}
+        {lightThemes.length > 0 && (
         <div className="space-y-2">
           <div>
             <p className="text-xs font-black text-foreground">Light theme</p>
@@ -569,9 +573,10 @@ export default function ThemeGallery({ compactWallpaper = false, onThemePicked }
           </p>
         </div>
       )}
+      </div>
 
       {/* ── Auto-Rotate on Launch ── */}
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/80 px-3.5 py-2.5">
+      <div id="setting-skinAutoRotate" data-setting-id="skinAutoRotate" className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/80 px-3.5 py-2.5 scroll-mt-24">
         <div className="min-w-0">
           <p className="text-xs font-black text-foreground flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
@@ -581,14 +586,27 @@ export default function ThemeGallery({ compactWallpaper = false, onThemePicked }
             Picks a fresh theme matching your Light/Dark mode each time you open the app
           </p>
         </div>
-        <Toggle
-          checked={autoRotate}
-          onChange={v => {
-            setThemeAutoRotate(v);
-            toast.success(v ? 'Auto-rotate enabled for next launch' : 'Auto-rotate disabled');
-          }}
-          label="Auto-change theme on launch"
-        />
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              rotateThemeOnOpen(Math.random, true);
+              toast.success('Switched to a fresh theme');
+            }}
+            className="inline-flex items-center gap-1 rounded-xl border border-border bg-background/70 px-2.5 py-1.5 text-[11px] font-bold text-primary hover:border-primary/40 active:scale-95 transition-all"
+            title="Switch to a random theme right now"
+          >
+            <Shuffle className="h-3 w-3" /> Change
+          </button>
+          <Toggle
+            checked={autoRotate}
+            onChange={v => {
+              setThemeAutoRotate(v);
+              toast.success(v ? 'Auto-rotate enabled for next launch' : 'Auto-rotate disabled');
+            }}
+            label="Auto-change theme on launch"
+          />
+        </div>
       </div>
 
       {/* ── Custom Theme Studio & AntiGem JSON Import/Export ── */}

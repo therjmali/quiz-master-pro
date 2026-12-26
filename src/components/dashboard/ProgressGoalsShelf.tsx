@@ -170,31 +170,31 @@ export default function ProgressGoalsShelf({
       aria-label="Progress and Goals Shelf"
       className="rounded-3xl overflow-hidden shadow-lg border border-border/40 bg-card transition-all"
     >
-      {/* ─── Emerald-tinted Hero Card matching RJ Tracker Pro's Progress & Goals Shelf ─── */}
+      {/* ─── Theme-adaptive Hero Card matching RJ Tracker Pro's Progress & Goals Shelf ─── */}
       <div
-        className="px-5 pt-4 pb-5 text-white relative overflow-hidden"
+        className="px-5 pt-4 pb-5 text-primary-foreground relative overflow-hidden"
         style={{
-          background: 'linear-gradient(135deg, #0E5A4C 0%, #136B59 55%, #0D4B41 100%)',
+          background: 'linear-gradient(135deg, color-mix(in srgb, hsl(var(--primary)) 84%, #000) 0%, hsl(var(--primary)) 55%, color-mix(in srgb, hsl(var(--accent)) 38%, hsl(var(--primary)) 62%) 100%)',
         }}
       >
         <div
-          className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full opacity-20"
-          style={{ background: 'radial-gradient(circle, #34D399 0%, transparent 70%)' }}
+          className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full opacity-25"
+          style={{ background: 'radial-gradient(circle, hsl(var(--accent)) 0%, transparent 70%)' }}
         />
 
         {/* Top header row: Label + Title + Graph toggle */}
         <div className="relative flex items-start justify-between gap-2 mb-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/75">Progress &amp; Goals Shelf</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary-foreground/80">Progress &amp; Goals Shelf</p>
             <p className="text-[16px] font-extrabold leading-tight truncate mt-0.5">{report.title}</p>
-            <p className="text-[11px] text-white/80 truncate">{report.subtitle}</p>
+            <p className="text-[11px] text-primary-foreground/80 truncate">{report.subtitle}</p>
           </div>
           <button
             type="button"
             onClick={() => setShowGraph(v => !v)}
             aria-pressed={showGraph}
             className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-all active:scale-95 shrink-0 ${
-              showGraph ? 'bg-white text-[#12392F] shadow-md' : 'bg-white/15 text-white hover:bg-white/25'
+              showGraph ? 'bg-primary-foreground text-primary shadow-md' : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
             }`}
           >
             <BarChart3 className="w-3.5 h-3.5" />
@@ -214,7 +214,7 @@ export default function ProgressGoalsShelf({
                 aria-selected={on}
                 onClick={() => setPeriod(p.id)}
                 className={`shrink-0 px-3 h-8 rounded-full text-[11px] font-bold transition-all active:scale-95 ${
-                  on ? 'bg-white text-[#12392F] shadow-md' : 'bg-white/15 text-white hover:bg-white/25'
+                  on ? 'bg-primary-foreground text-primary shadow-md' : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
                 }`}
               >
                 {p.label}
@@ -225,17 +225,17 @@ export default function ProgressGoalsShelf({
 
         {period === 'custom' && (
           <div className="relative grid grid-cols-2 gap-2 mb-3 rounded-2xl bg-black/20 p-2 backdrop-blur-sm">
-            <label className="text-[10px] text-white/80">
+            <label className="text-[10px] text-primary-foreground/85">
               From
               <input
                 type="date"
                 value={from || report.from}
                 max={to || today}
                 onChange={e => setFrom(e.target.value)}
-                className="mt-0.5 w-full rounded-xl bg-white/15 px-2.5 h-8 text-[11px] text-white font-semibold outline-none"
+                className="mt-0.5 w-full rounded-xl bg-primary-foreground/15 px-2.5 h-8 text-[11px] text-primary-foreground font-semibold outline-none"
               />
             </label>
-            <label className="text-[10px] text-white/80">
+            <label className="text-[10px] text-primary-foreground/85">
               To
               <input
                 type="date"
