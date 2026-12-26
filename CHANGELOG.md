@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [8.2.0] - 2026-12-26
+
+**Landscape split-pane calendar, larger current date boxes, rounded calendar hours, unmistakable active selection, and universal `DD/MM/YYYY` formatting.**
+
+### Changed & Fixed
+- **Responsive Landscape Split Calendar & Day Hero (`StatsScreen.tsx`, `StudyCalendar.tsx`, `DailyQuizLog.tsx`, `index.css`):**
+  - Added `.qmp-cal-split` responsive layout: keeps single-column vertical flow in portrait and switches to a 2-column split inspector on tablet and mobile landscape viewports with larger `.qmp-cal-day` tiles.
+  - Defaulted `StudyCalendar` active selection to Today with high-contrast solid `primary` fill, halo ring, active underline bar, `TODAY` micro-tag, and an editorial Day Hero header inside `DailyQuizLog`.
+  - Calendar day cells now display rounded hours (`3h`, `4h`, `<30m` exact) via `fmtRoundedHours` while keeping exact `fmtHours` / `fmtDuration` totals in weekly rows, KPI summary tiles, and daily logs.
+- **`DD/MM/YYYY` Date Consistency (`statsHelpers.ts`, `DmyDateInput.tsx`, `TimeFilterPills.tsx`, `DailyQuizLog.tsx`, `StudyCalendar.tsx`, `ResultsScreen.tsx`, `OverviewTab.tsx`, `EditQuizDialog.tsx`, `ProgressFilterSheet.tsx`, `QuizSwitcherSheet.tsx`, `RjChartsReport.tsx`, `StudyDataManager.tsx`, `ExamDatesManager.tsx`):**
+  - Included full `DD/MM/YYYY` (`13/12/2026`) on `Best Day` summary cards, standardized day-first `en-GB` date labels across stats/calendar views, and added `DmyDateInput` so date inputs visibly show `DD/MM/YYYY` regardless of device locale.
+
 ## [8.1.0] - 2026-12-26
 
 **Deep data-integrity, scoring & negative-marking parity, timezone-safe streak/calendar math, unambiguous filter-link controls, chart clarity, and safe-area polish.**

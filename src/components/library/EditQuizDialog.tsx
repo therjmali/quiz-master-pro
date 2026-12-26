@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, FolderOpen, Tag } from 'lucide-react';
 import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overlay';
+import { DmyDateInput } from '../ui/DmyDateInput';
 import type { QuizResult } from '../../types/quiz';
 import { getSubjectColors } from '../../utils/subjects';
 import type { FolderOption, FolderRef } from '../../utils/quizFolders';
@@ -151,7 +152,7 @@ export default function EditQuizDialog({ result, subjects, folders, current, foc
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelCls} htmlFor="edit-date">Date</label>
-              <input id="edit-date" type="date" value={date} onChange={e => setDate(e.target.value)} className={fieldCls} />
+              <DmyDateInput id="edit-date" value={date} onChange={e => setDate(e.target.value)} className={fieldCls} />
             </div>
             <div>
               <label className={labelCls} htmlFor="edit-time">Time</label>

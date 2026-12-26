@@ -1,6 +1,8 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { Calendar, Clock, Infinity as InfinityIcon, CalendarDays, CalendarRange, ChevronDown, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { DmyDateInput } from '../ui/DmyDateInput';
+import { formatDateDMY } from '../../utils/dateFormat';
 
 export type TimeRange = 'today' | 'week' | 'month' | 'all' | 'custom';
 
@@ -33,7 +35,7 @@ function generateWeekOptions(): { label: string; value: number }[] {
     const ws = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - diff);
     const we = new Date(ws);
     we.setDate(ws.getDate() + 6);
-    const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     const label = i === 0 ? `${fmt(ws)} – ${fmt(we)} (This Week)` : `${fmt(ws)} – ${fmt(we)}`;
     result.push({ label, value: i });
   }
@@ -68,9 +70,9 @@ function generateMonthOptions(earliestTs?: number): { label: string; value: stri
 /* ── Back-face label ── */
 function getBackLabel(key: TimeRange, weekIdx: number, month: string, totalCount?: number, cFrom?: string, cTo?: string): string {
   const now = new Date();
-  const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   switch (key) {
-    case 'today': return fmt(now);
+    case 'today': return formatDateDMY(now);
     case 'week': {
       const ref = new Date(now); ref.setDate(ref.getDate() - weekIdx * 7);
       const dow = ref.getDay(); const diff = dow === 0 ? 6 : dow - 1;
@@ -81,13 +83,13 @@ function getBackLabel(key: TimeRange, weekIdx: number, month: string, totalCount
     case 'month': {
       if (month && /^\d{4}-\d{2}$/.test(month)) {
         const [y, m] = month.split('-').map(Number);
-        return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
       }
-      return now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      return now.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
     }
     case 'all': return totalCount !== undefined ? `${totalCount} quizzes` : 'All data';
     case 'custom': {
-      if (cFrom && cTo) return `${fmt(new Date(cFrom + 'T00:00:00'))} – ${fmt(new Date(cTo + 'T00:00:00'))}`;
+      if (cFrom && cTo) return `${formatDateDMY(new Date(cFrom + 'T12:00:00'))} – ${formatDateDMY(new Date(cTo + 'T12:00:00'))}`;
       return 'Select dates';
     }
     default: return '';
@@ -368,8 +370,7 @@ export default function TimeFilterPills({
             <div className="flex gap-3 bg-card border border-border rounded-2xl p-4">
               <div className="flex-1">
                 <label className="text-[10px] font-black text-foreground/40 uppercase tracking-widest mb-1.5 block">From</label>
-                <input
-                  type="date"
+                <DmyDateInput
                   value={customFrom}
                   onChange={e => { onCustomFromChange(e.target.value); fireRangeChange('custom', undefined, undefined, e.target.value); }}
                   className="w-full bg-foreground/5 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all"
@@ -377,8 +378,7 @@ export default function TimeFilterPills({
               </div>
               <div className="flex-1">
                 <label className="text-[10px] font-black text-foreground/40 uppercase tracking-widest mb-1.5 block">To</label>
-                <input
-                  type="date"
+                <DmyDateInput
                   value={customTo}
                   onChange={e => onCustomToChange(e.target.value)}
                   className="w-full bg-foreground/5 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all"

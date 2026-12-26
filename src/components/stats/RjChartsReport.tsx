@@ -10,6 +10,7 @@ import { fmtDuration, formatTime, getScoreTextClass } from '../../utils/scoring'
 import { formatDateDMY, parseLocalDateInput, parseLocalDateInputEnd } from '../../utils/dateFormat';
 import { getLocalDateKey, normalizeTimestampMs, safeAccuracy, safeTimeTaken } from '../../utils/statsHelpers';
 import OverflowText from '../shared/OverflowText';
+import { DmyDateInput } from '../ui/DmyDateInput';
 
 type HubWindow = 'month' | '7d' | '15d' | '30d' | 'all' | 'custom';
 
@@ -153,15 +154,13 @@ export function DailyQuizHubCard({ history, onOpenStudyTime }: { history: QuizRe
         <>
       {win === 'custom' && (
         <div className="grid grid-cols-2 gap-2">
-          <input
-            type="date"
+          <DmyDateInput
             value={fromDate}
             onChange={e => setFromDate(e.target.value)}
             aria-label="Hub start date"
             className="rounded-xl bg-foreground/[0.04] border border-border px-2.5 py-1.5 text-xs text-foreground"
           />
-          <input
-            type="date"
+          <DmyDateInput
             value={toDate}
             onChange={e => setToDate(e.target.value)}
             aria-label="Hub end date"

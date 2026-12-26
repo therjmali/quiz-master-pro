@@ -200,7 +200,7 @@ export function computeMonthCalendarMetrics(
     bestDay = {
       timeSec: top.timeSec,
       quizzes: top.quizzes,
-      label: `${String(top.day).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}`,
+      label: `${String(top.day).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}/${year}`,
     };
   }
 

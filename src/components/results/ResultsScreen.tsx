@@ -14,6 +14,7 @@ import { loadReportPrefs } from '../../utils/reports/reportPrefs';
 import { announceSaved, exportMarkdownReport, exportReportDoc, friendlyError, openSavedReportToast, shareSavedReportToast } from '../../utils/reports/exportReport';
 import { applyNegativeMarking, removeNegativeMarking, getOriginalScore, getQuizKey } from '../../utils/negativeMarkingStore';
 import { toLocalDateISO } from '../../utils/dateFormat';
+import { DmyDateInput } from '../ui/DmyDateInput';
 import { useProfileStore } from '../../hooks/useProfileStore';
 import ScoreHero from './ScoreHero';
 import ReviewSection from './ReviewSection';
@@ -515,8 +516,7 @@ export default function ResultsScreen({
                 list="result-subjects"
                 className="w-full sm:w-36 bg-muted/30 border border-border focus:border-primary/50 rounded-xl px-3 py-2 text-sm text-foreground placeholder-foreground/30 focus:outline-none"
               />
-              <input
-                type="date"
+              <DmyDateInput
                 value={editDate}
                 onChange={e => setEditDate(e.target.value)}
                 className="w-full sm:w-36 bg-muted/30 border border-border focus:border-primary/50 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none [color-scheme:dark]"

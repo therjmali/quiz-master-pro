@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CalendarDays, Check, ListFilter, Search, SlidersHorizontal, X } from 'lucide-react';
 import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overlay';
+import { DmyDateInput } from '../ui/DmyDateInput';
 import type { QuizResult } from '../../types/quiz';
 import { derivePercentage } from '../../utils/scoring';
 import { getSubjectColors } from '../../utils/subjects';
@@ -21,7 +22,7 @@ const SORTS: { v: SwitchSort; label: string }[] = [{ v: 'new', label: 'Newest' }
 const PAGE = 60;
 
 const sameResult = (a: QuizResult, b: QuizResult) => (a.id && b.id ? a.id === b.id : a.timestamp === b.timestamp);
-const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDate = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /**
  * "Jump to a quiz": a premium popup (bottom sheet on phones, centred card on tablets) that filters every quiz you took by
@@ -86,7 +87,7 @@ export default function QuizSwitcherSheet({ list, current, onOpen, onClose }: Pr
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {([['from', 'From'], ['to', 'To']] as const).map(([k, label]) => (
                   <label key={k} className="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-foreground/50">{label}
-                    <input type="date" value={f[k]} onChange={e => set({ [k]: e.target.value } as Partial<SwitchFilters>)} data-testid={`switcher-${k}`}
+                    <DmyDateInput value={f[k]} onChange={e => set({ [k]: e.target.value } as Partial<SwitchFilters>)} data-testid={`switcher-${k}`}
                       className="rounded-xl border border-border bg-foreground/[0.04] px-2.5 py-2 text-sm font-semibold normal-case tracking-normal text-foreground outline-none focus:border-primary/50" />
                   </label>
                 ))}

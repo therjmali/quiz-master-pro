@@ -80,16 +80,17 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
     ? 'Today'
     : isYesterday
       ? 'Yesterday'
-      : selectedDate.toLocaleDateString('en-US', { weekday: 'short' });
+      : selectedDate.toLocaleDateString('en-GB', { weekday: 'long' });
 
-  const fullDateLabel = selectedDate.toLocaleDateString('en-US', {
+  const fullDateLabel = selectedDate.toLocaleDateString('en-GB', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   });
+  const dmyLabel = formatDateDMY(selectedDate);
 
-  const monthShort = selectedDate.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+  const monthShort = selectedDate.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase();
   const dayNum = selectedDate.getDate();
 
   const shiftDay = useCallback((delta: number) => {
@@ -170,25 +171,34 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
 
   return (
     <div className="space-y-3.5 animate-fade-in">
-      {/* ── Top Date Navigation Header (matches RJ Tracker Daily screen) ── */}
-      <div className="glass-card p-3 flex items-center gap-2.5">
+      {/* ── Top Date Navigation Header (Editorial Day Hero matching RJ Tracker & Landscape Inspector) ── */}
+      <div className="glass-card p-3 flex items-center gap-2.5 border-primary/20 bg-gradient-to-r from-primary/10 via-card/70 to-card">
         <button
           type="button"
           onClick={() => shiftDay(-1)}
           aria-label="Previous day"
-          className="p-2 rounded-xl bg-foreground/5 hover:bg-foreground/10 border border-border transition-colors active:scale-95"
+          className="p-2 rounded-xl bg-foreground/5 hover:bg-foreground/10 border border-border transition-colors active:scale-95 shrink-0"
         >
           <ChevronLeft className="w-4 h-4 text-foreground" />
         </button>
 
-        <div className="flex items-center gap-2.5 flex-1 min-w-0">
-          <div className="flex flex-col items-center justify-center w-11 h-11 rounded-xl bg-foreground/5 border border-border flex-shrink-0">
-            <span className="text-[8px] font-black text-primary tracking-wider">{monthShort}</span>
-            <span className="text-base font-black text-foreground leading-none">{dayNum}</span>
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <div className={`flex flex-col items-center justify-center w-13 h-13 min-w-[52px] min-h-[52px] rounded-2xl border overflow-hidden flex-shrink-0 shadow-sm ${
+            isToday ? 'bg-primary text-primary-foreground border-primary/50' : 'bg-foreground/5 border-primary/25 text-foreground'
+          }`}>
+            <span className={`w-full text-center text-[9px] font-black tracking-wider py-0.5 ${
+              isToday ? 'bg-black/15 text-primary-foreground' : 'bg-primary/12 text-primary'
+            }`}>{monthShort}</span>
+            <span className="text-xl font-black leading-none py-1">{dayNum}</span>
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <h3 className="text-base font-black text-foreground truncate">{headingLabel}</h3>
+              <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full ${
+                isToday ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary border border-primary/25'
+              }`}>
+                {isToday ? 'Today · Active' : 'Selected'}
+              </span>
               {!isToday && (
                 <button
                   type="button"
@@ -199,7 +209,10 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
                 </button>
               )}
             </div>
-            <p className="text-[11px] font-semibold text-foreground/45 truncate">{fullDateLabel}</p>
+            <div className="flex items-center gap-2 flex-wrap mt-0.5">
+              <span className="text-[11px] font-mono font-bold text-primary/90 tabular-nums">{dmyLabel}</span>
+              <span className="text-[10px] font-semibold text-foreground/45 truncate">{fullDateLabel}</span>
+            </div>
           </div>
         </div>
 

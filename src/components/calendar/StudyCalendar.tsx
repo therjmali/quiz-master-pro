@@ -2,7 +2,8 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, X, Flame, Save, CalendarRange, Calendar, Link2, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
-import { formatTime, getScoreTextClass } from '../../utils/scoring';
+import { formatTime, fmtRoundedHours, getScoreTextClass } from '../../utils/scoring';
+import { formatDateDMY } from '../../utils/dateFormat';
 import {
   computeMonthCalendarMetrics,
   getLocalDateKey,
@@ -135,7 +136,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
       setViewDate(new Date(externalViewDate.getFullYear(), externalViewDate.getMonth(), 1));
     }
   }, [externalViewDate]);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(() => getLocalDateKey(new Date()));
   const [editMood, setEditMood] = useState<string | undefined>();
   const [editNote, setEditNote] = useState('');
   const [moodRefreshKey, setMoodRefreshKey] = useState(0);
@@ -221,8 +222,10 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
     if (!activeFilter) return '';
     const s = activeFilter.from;
     const e = activeFilter.to;
-    if (isSameDateKey(s, e)) return `${MONTHS_SHORT[s.getMonth()]} ${s.getDate()}`;
-    return `${MONTHS_SHORT[s.getMonth()]} ${s.getDate()}–${s.getMonth() === e.getMonth() ? '' : MONTHS_SHORT[e.getMonth()] + ' '}${e.getDate()}`;
+    const sd = `${String(s.getDate()).padStart(2, '0')}/${String(s.getMonth() + 1).padStart(2, '0')}`;
+    const ed = `${String(e.getDate()).padStart(2, '0')}/${String(e.getMonth() + 1).padStart(2, '0')}/${e.getFullYear()}`;
+    if (isSameDateKey(s, e)) return formatDateDMY(s);
+    return `${sd}–${ed}`;
   }, [activeFilter]);
 
   const effectiveRange = useMemo(() => {
@@ -339,13 +342,12 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
   const jumpToToday = () => setViewDate(new Date());
   const isCurrentMonth = viewDate.getMonth() === new Date().getMonth() && viewDate.getFullYear() === new Date().getFullYear();
 
-  const handleSelectDay = useCallback((key: string, date: Date, isSelected: boolean) => {
+  const handleSelectDay = useCallback((key: string, date: Date, _isSelected: boolean) => {
     if (onSelectDateExternal) {
       onSelectDateExternal(date);
       setSelectedKey(key);
       return;
     }
-    if (isSelected) { setSelectedKey(null); return; }
     setSelectedKey(key);
     const md = getMoodData(key);
     setEditMood(md.mood);
@@ -377,8 +379,8 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
     return rows;
   }, [calendarDays]);
 
-  // Format a date for display chips
-  const fmtChip = (d: Date) => `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+  // Format a date for display chips (DD/MM)
+  const fmtChip = (d: Date) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 
   return (
     <div className="space-y-4">
@@ -558,14 +560,14 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
         </div>
 
         {/* Day grid */}
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
           {(() => {
             const elements: React.ReactNode[] = [];
             let cellIdx = 0;
             for (let i = 0; i < calendarDays.length; i++) {
               const day = calendarDays[i];
               if (!day) {
-                elements.push(<div key={`e-${i}`} />);
+                elements.push(<div key={`e-${i}`} className="qmp-cal-day" />);
               } else {
                 const isToday = day.key === today;
                 const isSelected = activeSelectedKey === day.key;
@@ -579,6 +581,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                 const isPickStart = filterMode && isSelectStart(day.date);
                 const isPickEnd = filterMode && isSelectEnd(day.date);
                 const isFuture = day.date > new Date();
+                const roundedDur = hasQ ? fmtRoundedHours(day.totalTime) : '';
 
                 const handleClick = () => {
                   if (filterMode) {
@@ -589,54 +592,77 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                 };
 
                 elements.push(
-                  <button key={day.key} onClick={handleClick}
+                  <button
+                    key={day.key}
+                    type="button"
+                    onClick={handleClick}
                     disabled={filterMode && isFuture}
-                    className={`aspect-square flex flex-col items-center justify-center rounded-xl border text-xs transition-all relative overflow-hidden
-                      ${filterMode && isFuture ? 'opacity-20 cursor-not-allowed' : ''}
+                    aria-current={isSelected ? 'date' : undefined}
+                    aria-pressed={isSelected}
+                    data-selected={isSelected ? 'true' : undefined}
+                    title={`${formatDateDMY(day.date)}${hasQ ? ` · ${day.quizzes.length}q · ${fmtHours(day.totalTime)}` : ''}`}
+                    className={`qmp-cal-day flex flex-col items-center justify-between py-1.5 px-0.5 rounded-xl sm:rounded-2xl border text-xs transition-all relative overflow-hidden active:scale-95
+                      ${filterMode && isFuture ? 'opacity-20 cursor-not-allowed' : 'cursor-pointer'}
                       ${isDimmed ? 'opacity-45' : ''}
-                      ${/* Filter mode range highlighting */''}
                       ${isPickStart || isPickEnd ? 'bg-primary text-primary-foreground ring-2 ring-primary/50 shadow-lg shadow-primary/20 z-10 border-primary' : ''}
                       ${inPickRange && !isPickStart && !isPickEnd ? 'bg-primary/20 border-primary/30' : ''}
-                      ${/* Normal mode styling (only when NOT filter-highlighted) */''}
-                      ${!filterMode && isSelected ? 'ring-2 ring-primary scale-105 z-10' : ''}
-                      ${!isPickStart && !isPickEnd && !inPickRange && isToday && !hasQ ? 'ring-1 ring-foreground/20' : ''}
-                      ${!isPickStart && !isPickEnd && !inPickRange && day.isStreakDay && hasQ ? 'ring-1 ring-orange-500/30' : ''}
-                      ${!isPickStart && !isPickEnd && !inPickRange ? (hasQ ? accBadge(day.avgAcc) : 'border-transparent text-foreground/35 hover:bg-foreground/5') : ''}
-                      ${!isPickStart && !isPickEnd && !inPickRange && hasQ ? 'shadow-sm' : ''}
-                      ${filterMode ? 'cursor-pointer active:scale-90' : ''}`}
-                    style={!isPickStart && !isPickEnd && !inPickRange && hasQ ? { textShadow: '0 0 8px rgba(255,255,255,0.15)' } : undefined}>
-                    <span className={`leading-none ${
-                      isPickStart || isPickEnd ? 'font-black text-[14px]'
-                      : isToday ? 'text-foreground font-black text-[14px]'
-                      : hasQ ? 'font-black text-[13px]'
-                      : 'font-semibold text-[12px]'
-                    }`}>
-                      {day.date.getDate()}
-                    </span>
+                      ${!isPickStart && !isPickEnd && !inPickRange && isSelected ? 'bg-gradient-to-br from-primary via-primary to-primary/90 text-primary-foreground border-primary shadow-lg shadow-primary/25 ring-[3px] ring-primary/45 ring-offset-2 ring-offset-card scale-[1.03] z-20' : ''}
+                      ${!isPickStart && !isPickEnd && !inPickRange && !isSelected && isToday ? 'ring-2 ring-primary bg-primary/12 border-primary/40 shadow-sm z-10' : ''}
+                      ${!isPickStart && !isPickEnd && !inPickRange && !isSelected && day.isStreakDay && hasQ ? 'ring-1 ring-orange-500/30' : ''}
+                      ${!isPickStart && !isPickEnd && !inPickRange && !isSelected ? (hasQ ? accBadge(day.avgAcc) : (isToday ? '' : 'border-border/35 bg-foreground/[0.02] text-foreground/50 hover:bg-foreground/5')) : ''}
+                      ${!isPickStart && !isPickEnd && !inPickRange && !isSelected && hasQ ? 'shadow-sm' : ''}
+                    `}>
+                    <div className="flex flex-col items-center">
+                      <span className={`leading-none ${
+                        isPickStart || isPickEnd || isSelected
+                          ? 'font-black text-[17px] sm:text-[19px] text-primary-foreground'
+                          : isToday
+                            ? 'text-primary font-black text-[17px] sm:text-[19px]'
+                            : hasQ
+                              ? 'font-black text-[15px] sm:text-[17px]'
+                              : 'font-bold text-[14px] sm:text-[16px]'
+                      }`}>
+                        {day.date.getDate()}
+                      </span>
+                      {isToday && !isPickStart && !isPickEnd && (
+                        <span className={`text-[7px] font-black uppercase tracking-wider leading-none mt-0.5 px-1 py-[1px] rounded-sm ${
+                          isSelected ? 'bg-primary-foreground/22 text-primary-foreground' : 'bg-primary/15 text-primary'
+                        }`}>
+                          Today
+                        </span>
+                      )}
+                    </div>
                     {/* Only show mood/activity indicators when NOT in filter picking mode */}
                     {!isPickStart && !isPickEnd && (
                       <>
                         {hasMood && hasQ ? (
                           <div className="flex items-center gap-0.5 mt-0.5">
-                            <span className="text-[8px] leading-none">{day.mood}</span>
-                            <span className="text-[7px] font-black leading-none bg-primary/30 text-primary rounded-full w-3.5 h-3.5 flex items-center justify-center">{day.quizzes.length}</span>
+                            <span className="text-[9px] leading-none">{day.mood}</span>
+                            <span className={`text-[8px] font-black leading-none rounded-full w-3.5 h-3.5 flex items-center justify-center ${
+                              isSelected ? 'bg-primary-foreground/25 text-primary-foreground' : 'bg-primary/30 text-primary'
+                            }`}>{day.quizzes.length}</span>
                           </div>
                         ) : hasMood ? (
-                          <span className="text-[8px] leading-none mt-0.5">{day.mood}</span>
+                          <span className="text-[9px] leading-none mt-0.5">{day.mood}</span>
                         ) : hasQ ? (
                           <div className="flex gap-0.5 mt-0.5">
                             {day.isStreakDay
-                              ? <span className="text-[7px] leading-none">🔥</span>
+                              ? <span className="text-[8px] leading-none">🔥</span>
                               : day.quizzes.slice(0, 3).map((_, qi) => (
-                                <span key={qi} className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
+                                <span key={qi} className={`w-1.5 h-1.5 rounded-full opacity-85 ${isSelected ? 'bg-primary-foreground' : 'bg-current'}`} />
                               ))
                             }
                           </div>
                         ) : null}
                         {hasQ && (
-                          <span className="text-[6px] font-bold opacity-75 leading-none mt-0.5 whitespace-nowrap">
-                            {day.quizzes.length}q·{fmtHours(day.totalTime)}
+                          <span className={`text-[8px] sm:text-[9px] font-extrabold leading-none mt-0.5 px-1 py-[1px] rounded whitespace-nowrap ${
+                            isSelected ? 'bg-primary-foreground/20 text-primary-foreground' : 'opacity-85'
+                          }`}>
+                            {day.quizzes.length}q·{roundedDur}
                           </span>
+                        )}
+                        {isSelected && (
+                          <div className="w-4 h-[3px] rounded-full bg-primary-foreground/90 mt-0.5" />
                         )}
                       </>
                     )}
@@ -719,7 +745,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
               <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
                 <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">🏆 Best Day</div>
                 <div className="text-sm font-black text-foreground mt-0.5">{monthBestDay ? fmtHours(monthBestDay.timeSec) : '—'}</div>
-                <div className="text-[10px] text-foreground/45">{monthBestDay ? `${monthBestDay.label} · ${monthBestDay.quizzes}q` : 'No data'}</div>
+                <div className="text-[10px] font-mono tabular-nums text-foreground/55 whitespace-nowrap">{monthBestDay ? `${monthBestDay.label} · ${monthBestDay.quizzes}q` : 'No data'}</div>
               </div>
             </>
           )}
@@ -740,13 +766,13 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
         <div className="glass-card p-5 animate-fade-in">
           <div className="flex items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-black text-foreground">
-              📅 {new Date(selectedKey).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+              📅 {new Date(`${selectedKey}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · {formatDateDMY(new Date(`${selectedKey}T12:00:00`))}
             </h3>
             <div className="flex items-center gap-1.5">
               {onOpenDailyDate && (
                 <button
                   type="button"
-                  onClick={() => onOpenDailyDate(new Date(selectedKey))}
+                  onClick={() => onOpenDailyDate(new Date(`${selectedKey}T12:00:00`))}
                   className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-primary/12 text-primary border border-primary/25 hover:bg-primary/20 transition-colors"
                 >
                   Daily Log →

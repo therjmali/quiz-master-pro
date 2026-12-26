@@ -16,6 +16,7 @@ import {
   calculateStreak,
   derivePercentage,
   fmtDuration,
+  fmtRoundedHours,
   getScoreBadgeClasses,
   getScoreSemanticTier,
   getScoreTextClass,
@@ -119,11 +120,18 @@ test('calculateStreak & calculateBestStreak handle current reset, longest histor
   assert.equal(calculateStreak([d(22), d(23), d(24)], ref), 3);
 });
 
-test('fmtDuration rounds cleanly to nearest minute without floor drift', () => {
+test('fmtDuration and fmtRoundedHours format durations cleanly without silent zeroing', () => {
   assert.equal(fmtDuration(0), '0m');
   assert.equal(fmtDuration(45), '<1m');
   assert.equal(fmtDuration(19 * 60 + 40), '20m');
   assert.equal(fmtDuration(5400), '1h 30m');
+
+  assert.equal(fmtRoundedHours(0), '0m');
+  assert.equal(fmtRoundedHours(45), '<1m');
+  assert.equal(fmtRoundedHours(20 * 60), '20m');
+  assert.equal(fmtRoundedHours(45 * 60), '1h');
+  assert.equal(fmtRoundedHours(150 * 60), '3h');
+  assert.equal(fmtRoundedHours(226 * 60), '4h');
 });
 
 test('semantic score tiers & colors are uniform across calendar, day log, and stats', () => {
@@ -146,6 +154,12 @@ test('UI & sync audit regressions stay resolved in QMP source', () => {
   const cal = read('src/components/calendar/StudyCalendar.tsx');
   assert.doesNotMatch(cal, /r\.percentage\s*>=\s*70/, 'Calendar day panel uses uniform 80/60 semantic tiers');
   assert.match(cal, /getLocalDateKey/, 'Calendar uses local calendar day keys');
+  assert.match(cal, /fmtRoundedHours/, 'Calendar cells use rounded hour display');
+  assert.match(cal, /qmp-cal-day/, 'Calendar uses responsive large date tiles');
+  assert.match(cal, /aria-pressed=\{isSelected\}/, 'Selected calendar date exposes clear active selection state');
+
+  const statsCss = read('src/index.css');
+  assert.match(statsCss, /\.qmp-cal-split/, 'Stats calendar defines landscape split layout');
 
   const css = read('src/index.css');
   assert.match(css, /\.qmp-shell\.qmp-has-nav[\s\S]*--bottom-nav-h/, 'Bottom navigation safe-area clearance accounts for --bottom-nav-h');

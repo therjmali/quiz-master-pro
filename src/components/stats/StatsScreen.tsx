@@ -965,43 +965,47 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
                 {calendarSync ? 'Filter linked' : 'Filter link: Off'}
               </button>
             </div>
-            <StudyCalendar
-              history={scopedHistory}
-              externalViewDate={calendarViewDate}
-              synced={calendarSync}
-              syncedRange={syncedRange}
-              subjectCountLabel={
-                subjectFilter !== 'all'
-                  ? subjectFilter
-                  : subjectOptions.length > 0
-                    ? `${subjectOptions.length} subject${subjectOptions.length === 1 ? '' : 's'}`
-                    : undefined
-              }
-              selectedDateExternal={dailyDate}
-              onSelectDateExternal={(d) => {
-                setDailyDate(d);
-                setCalendarViewDate(new Date(d.getFullYear(), d.getMonth(), 1));
-              }}
-              hideDayPanel
-              moodRefreshToken={moodRefreshToken}
-              onViewResult={onViewResult}
-            />
+            <div className="qmp-cal-split">
+              <div className="qmp-cal-grid-pane min-w-0">
+                <StudyCalendar
+                  history={scopedHistory}
+                  externalViewDate={calendarViewDate}
+                  synced={calendarSync}
+                  syncedRange={syncedRange}
+                  subjectCountLabel={
+                    subjectFilter !== 'all'
+                      ? subjectFilter
+                      : subjectOptions.length > 0
+                        ? `${subjectOptions.length} subject${subjectOptions.length === 1 ? '' : 's'}`
+                        : undefined
+                  }
+                  selectedDateExternal={dailyDate}
+                  onSelectDateExternal={(d) => {
+                    setDailyDate(d);
+                    setCalendarViewDate(new Date(d.getFullYear(), d.getMonth(), 1));
+                  }}
+                  hideDayPanel
+                  moodRefreshToken={moodRefreshToken}
+                  onViewResult={onViewResult}
+                />
+              </div>
 
-            {/* Daily Quiz Log directly below Progress Calendar (matching RJ Tracker layout) */}
-            <div id="qmp-daily-log" className="scroll-mt-20 pt-1">
-              <DailyQuizLog
-                history={scopedHistory}
-                selectedDate={dailyDate}
-                onDateChange={(d) => {
-                  setDailyDate(d);
-                  setCalendarViewDate(new Date(d.getFullYear(), d.getMonth(), 1));
-                }}
-                onOpenCalendar={() => {
-                  document.getElementById('qmp-study-calendar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-                onViewResult={onViewResult}
-                onMoodSaved={() => setMoodRefreshToken(t => t + 1)}
-              />
+              {/* Daily Quiz Log: right inspector in landscape, directly below calendar in portrait */}
+              <div id="qmp-daily-log" className="qmp-cal-detail-pane scroll-mt-20 pt-1 min-w-0">
+                <DailyQuizLog
+                  history={scopedHistory}
+                  selectedDate={dailyDate}
+                  onDateChange={(d) => {
+                    setDailyDate(d);
+                    setCalendarViewDate(new Date(d.getFullYear(), d.getMonth(), 1));
+                  }}
+                  onOpenCalendar={() => {
+                    document.getElementById('qmp-study-calendar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  onViewResult={onViewResult}
+                  onMoodSaved={() => setMoodRefreshToken(t => t + 1)}
+                />
+              </div>
             </div>
           </div>
 
@@ -1330,7 +1334,7 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, weekIndex = 0, 
 }) {
   // Compute the date range label for display
   const dateRangeLabel = useMemo(() => {
-    const fmt = (d: Date) => `${d.toLocaleDateString('en-US', { month: 'short' })} ${d.getDate()}`;
+    const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const now = new Date();
     if (range === 'today') return fmt(now);
     if (range === 'week') {

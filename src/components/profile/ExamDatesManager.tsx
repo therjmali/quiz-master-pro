@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, Calendar } from 'lucide-react';
 import { getExamDates, addExamDate, removeExamDate, ExamDate, getDaysRemaining } from '../../utils/examDates';
 import { toast } from 'sonner';
+import { DmyDateInput } from '../ui/DmyDateInput';
 
 export default function ExamDatesManager() {
   const [exams, setExams] = useState(getExamDates);
@@ -34,7 +35,7 @@ export default function ExamDatesManager() {
           <input value={subject} onChange={e => setSubject(e.target.value)} placeholder="Subject…"
             className="w-full bg-muted/30 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder-foreground/30 focus:outline-none focus:border-primary/40" />
           <div className="flex gap-2">
-            <input type="date" value={date} onChange={e => setDate(e.target.value)}
+            <DmyDateInput value={date} onChange={e => setDate(e.target.value)}
               className="flex-1 bg-muted/30 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none [color-scheme:dark]" />
             <input type="number" value={target} onChange={e => setTarget(+e.target.value)} min={0} max={100}
               placeholder="Target %" className="w-20 bg-muted/30 border border-border rounded-lg px-2 py-2 text-sm text-foreground focus:outline-none" />

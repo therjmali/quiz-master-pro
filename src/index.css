@@ -2807,6 +2807,67 @@ html:not(.app-dark) .text-destructive { color: color-mix(in srgb, hsl(var(--dest
   padding-bottom: calc(var(--bottom-nav-h, 72px) + 32px + var(--qmp-inset-bottom));
 }
 
+/* Native <input type="date"> mask so DD/MM/YYYY displays uniformly across locales */
+.dmy-date-native {
+  color: transparent !important;
+  caret-color: transparent;
+}
+.dmy-date-native::-webkit-datetime-edit,
+.dmy-date-native::-webkit-datetime-edit-fields-wrapper,
+.dmy-date-native::-webkit-datetime-edit-text,
+.dmy-date-native::-webkit-datetime-edit-month-field,
+.dmy-date-native::-webkit-datetime-edit-day-field,
+.dmy-date-native::-webkit-datetime-edit-year-field {
+  color: transparent !important;
+}
+.dmy-date-native::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.78;
+  position: relative;
+  z-index: 2;
+}
+
+/* Responsive Calendar Split Layout: stacked in Portrait, split 2-pane in Tablet/Mobile Landscape */
+.qmp-cal-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+}
+.qmp-cal-day {
+  min-height: 60px;
+}
+@media (min-width: 640px) {
+  .qmp-cal-day {
+    min-height: 68px;
+  }
+}
+@media (orientation: landscape) and (min-width: 640px) {
+  .qmp-cal-split {
+    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  .qmp-cal-day {
+    min-height: 70px;
+  }
+  .qmp-cal-detail-pane {
+    padding-top: 0 !important;
+  }
+}
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 540px) {
+  .qmp-cal-split {
+    grid-template-columns: minmax(0, 1.55fr) minmax(330px, 1fr);
+    gap: 1.25rem;
+  }
+  .qmp-cal-day {
+    min-height: 86px;
+  }
+  .qmp-cal-detail-pane {
+    position: sticky;
+    top: 0.75rem;
+  }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    FLOATING DOCK — glass pill navigation. Theme-aware (uses the active theme tokens).
    Selected tab lifts into a gradient tile; a glow glides between tabs on a spring.

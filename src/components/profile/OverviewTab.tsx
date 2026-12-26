@@ -13,6 +13,7 @@ import { storeQuizDetail } from '../../hooks/useHistorySync';
 import FolderPickerSheet from '../shared/FolderPickerSheet';
 import { formatTime, calculateStreak } from '../../utils/scoring';
 import { toLocalDateISO } from '../../utils/dateFormat';
+import { DmyDateInput } from '../ui/DmyDateInput';
 import { isAnswerCorrect } from '../../question/answers';
 import { studyStrategy } from 'zitejs/api';
 import AiRationaleText from '../AiRationaleText';
@@ -135,7 +136,7 @@ function RecentQuizList({ quizzes, onViewResult, onDeleteHistory }: {
             <div>
               <label className="text-xs font-bold text-foreground/50 mb-1 block">📅 Attempt Date & Time</label>
               <div className="flex gap-2">
-                <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)}
+                <DmyDateInput value={editDate} onChange={e => setEditDate(e.target.value)}
                   className="flex-1 bg-muted/30 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40" />
                 <input type="time" value={editTime} onChange={e => setEditTime(e.target.value)}
                   className="w-28 bg-muted/30 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40" />

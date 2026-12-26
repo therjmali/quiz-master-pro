@@ -130,6 +130,18 @@ export function fmtDuration(secs: number): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
+/**
+ * Rounded-hour duration for calendar day cells (e.g. 45m -> "1h", 2h 30m -> "3h").
+ * Active sessions under 30m keep exact minutes (e.g. "20m") so short study days stay visible.
+ */
+export function fmtRoundedHours(secs: number): string {
+  if (!Number.isFinite(secs) || secs <= 0) return '0m';
+  if (secs < 60) return '<1m';
+  const totalMins = Math.round(secs / 60);
+  if (totalMins < 30) return `${totalMins}m`;
+  return `${Math.round(totalMins / 60)}h`;
+}
+
 export function formatTimeColon(secs: number): string {
   const m = Math.floor(secs / 60).toString().padStart(2, '0');
   const s = (secs % 60).toString().padStart(2, '0');

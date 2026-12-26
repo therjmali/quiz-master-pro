@@ -53,7 +53,7 @@ test('calendar metrics remain populated for past month days even when Today filt
   assert.equal(metrics.monthSeconds, 559 + 409 + 366 + 796);
   assert.equal(metrics.bestStreak, 3); // Dec 2, 3, 4 consecutive
   assert.equal(metrics.weeklyConsistencyPct, Math.round((4 / 7) * 100));
-  assert.deepEqual(metrics.bestDay, { timeSec: 796, quizzes: 1, label: '02/12' });
+  assert.deepEqual(metrics.bestDay, { timeSec: 796, quizzes: 1, label: '02/12/2026' });
 });
 
 test('normalizeTimestampMs handles milliseconds, seconds, ISO strings, and invalid values', () => {

@@ -130,7 +130,7 @@ function dayLabel(date: string, todayStr: string): string {
   const d = new Date(date + 'T00:00:00');
   const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
   if (fmtDate(yesterday) === date) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 function fmtDMY(s: string) {

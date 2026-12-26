@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CalendarDays, Check, CheckCheck, ChevronRight, FolderOpen, ListChecks, Search, SlidersHorizontal, Target, X } from 'lucide-react';
 import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overlay';
+import { DmyDateInput } from '../ui/DmyDateInput';
 import type { QuizResult } from '../../types/quiz';
 import { derivePercentage } from '../../utils/scoring';
 import { getSubjectColors } from '../../utils/subjects';
@@ -141,7 +142,7 @@ export default function ProgressFilterSheet({ history, scope, onScopeChange, mem
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {([['from', 'From'], ['to', 'To']] as const).map(([k, label]) => (
                     <label key={k} className="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-foreground/50">{label}
-                      <input type="date" value={scope[k]} onChange={e => patch({ [k]: e.target.value } as Partial<ProgressScope>)} data-testid={`pf-${k}`}
+                      <DmyDateInput value={scope[k]} onChange={e => patch({ [k]: e.target.value } as Partial<ProgressScope>)} data-testid={`pf-${k}`}
                         className="rounded-xl border border-border bg-foreground/[0.04] px-2.5 py-2 text-sm font-semibold normal-case tracking-normal text-foreground outline-none focus:border-primary/50" />
                     </label>
                   ))}

@@ -8,6 +8,7 @@ import {
   getDailyLogs, upsertDailyLog, uid,
 } from '../../utils/studyTrackerStore';
 import { fmtDate } from '../../utils/studyAnalytics';
+import { DmyDateInput } from '../ui/DmyDateInput';
 
 interface Props { onDataChanged: () => void; }
 
@@ -248,7 +249,7 @@ export default function StudyDataManager({ onDataChanged }: Props) {
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="text-[9px] text-foreground/30 uppercase">Date</label>
-            <input type="date" value={logDate} onChange={e => setLogDate(e.target.value)}
+            <DmyDateInput value={logDate} onChange={e => setLogDate(e.target.value)}
               className="w-full bg-foreground/5 border border-border rounded-lg px-2 py-1.5 text-sm text-foreground focus:outline-none" />
           </div>
           <div>
