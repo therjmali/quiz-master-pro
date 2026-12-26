@@ -6,8 +6,8 @@ import { useClock } from '../../hooks/useClock';
 import { QuizResult } from '../../types/quiz';
 import TimeFilterPills from '../shared/TimeFilterPills';
 import { calculateStreak, formatTime } from '../../utils/scoring';
-import { formatDateDMY } from '../../utils/dateFormat';
-import { normalizeTimestampMs } from '../../utils/statsHelpers';
+import { formatDateDMY, toLocalDateISO } from '../../utils/dateFormat';
+import { getLocalDateKey, normalizeTimestampMs } from '../../utils/statsHelpers';
 
 // ═══════════════════════════════════════════
 //  Types
@@ -401,23 +401,24 @@ export default function AnalyticsTrends({ history, onViewResult }: Props) {
   //  instead of iterating every single calendar day in range
   // ═══════════════════════════════════════
   const bestMood = useMemo(() => {
-    // Get unique dates that had quiz activity in range
-    const activeDates = new Set<string>();
+    // Get unique dates that had quiz activity in range (supporting canonical YYYY-MM-DD and legacy toDateString mood keys)
+    const activeDateKeys = new Set<string>();
     filtered.forEach(r => {
-      const d = new Date(r.timestamp);
-      activeDates.add(d.toDateString());
+      const ts = normalizeTimestampMs(r.timestamp);
+      if (ts > 0) activeDateKeys.add(getLocalDateKey(ts));
     });
     // Also check a small window around today for mood even without quiz activity
     const today = new Date();
     for (let i = 0; i < 7; i++) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      activeDates.add(d.toDateString());
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      activeDateKeys.add(getLocalDateKey(d));
     }
 
     const moodCounts = new Map<string, number>();
-    activeDates.forEach(dateStr => {
-      const data = getMoodData(dateStr);
+    activeDateKeys.forEach(dateKey => {
+      const legacyKey = new Date(dateKey + 'T12:00:00').toDateString();
+      const canonical = getMoodData(dateKey);
+      const data = canonical.mood ? canonical : getMoodData(legacyKey);
       if (data.mood) moodCounts.set(data.mood, (moodCounts.get(data.mood) || 0) + 1);
     });
     if (moodCounts.size === 0) return undefined;
@@ -568,8 +569,9 @@ export default function AnalyticsTrends({ history, onViewResult }: Props) {
 
     const buildDay = (date: string): DayData => {
       const quizzes = byDate.get(date) || [];
-      const key = new Date(date + 'T00:00:00').toDateString();
-      const moodData = getMoodData(key);
+      const legacyKey = new Date(date + 'T12:00:00').toDateString();
+      const canonical = getMoodData(date);
+      const moodData = canonical.mood ? canonical : getMoodData(legacyKey);
       const secs = quizzes.reduce((s, r) => s + r.timeTaken, 0);
       const avg = quizzes.length > 0 ? Math.round(quizzes.reduce((s, r) => s + r.percentage, 0) / quizzes.length) : 0;
       return {

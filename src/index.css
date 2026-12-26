@@ -2804,7 +2804,7 @@ html:not(.app-dark) .text-destructive { color: color-mix(in srgb, hsl(var(--dest
 }
 /* Bottom-nav clearance: nav height + safe area, so the last card is never hidden underneath it */
 .qmp-shell.qmp-has-nav {
-  padding-bottom: calc(88px + var(--qmp-inset-bottom));
+  padding-bottom: calc(var(--bottom-nav-h, 72px) + 32px + var(--qmp-inset-bottom));
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

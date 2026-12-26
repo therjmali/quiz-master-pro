@@ -8,7 +8,8 @@ import SubjectFilterPopup from '../SubjectFilterPopup';
 import { SessionMode, filterBySession } from '../SessionSelector';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
 import { formatTime, calculateStreak } from '../../utils/scoring';
-import { formatDateShort } from '../../utils/dateFormat';
+import { formatDateShort, isSameLocalDay } from '../../utils/dateFormat';
+import { normalizeTimestampMs, safeTimeTaken } from '../../utils/statsHelpers';
 import { useProfileStore } from '../../hooks/useProfileStore';
 import WeakTopicsPanel from './WeakTopicsPanel';
 import SpacedRepetitionBanner from './SpacedRepetitionBanner';
@@ -258,18 +259,18 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
   // Streak counts ALL quiz attempts (main + practice) — any daily attempt keeps the streak alive
   const streak = useMemo(() => calculateStreak(history.map(r => r.timestamp)), [history]);
   const avgScore = useMemo(() => filteredHistory.length > 0 ? Math.round(filteredHistory.reduce((a, r) => a + r.percentage, 0) / filteredHistory.length) : 0, [filteredHistory]);
-  const totalTime = useMemo(() => filteredHistory.reduce((a, r) => a + r.timeTaken, 0), [filteredHistory]);
+  const totalTime = useMemo(() => filteredHistory.reduce((a, r) => a + safeTimeTaken(r), 0), [filteredHistory]);
 
   const todayCount = useMemo(() => {
-    const today = new Date().toDateString();
-    return filteredHistory.filter(r => new Date(r.timestamp).toDateString() === today).length;
+    const now = new Date();
+    return filteredHistory.filter(r => isSameLocalDay(normalizeTimestampMs(r.timestamp), now)).length;
   }, [filteredHistory]);
 
   const todayQuestionCount = useMemo(() => {
-    const today = new Date().toDateString();
+    const now = new Date();
     return filteredHistory
-      .filter(r => new Date(r.timestamp).toDateString() === today)
-      .reduce((sum, r) => sum + r.totalQuestions, 0);
+      .filter(r => isSameLocalDay(normalizeTimestampMs(r.timestamp), now))
+      .reduce((sum, r) => sum + (Number(r.totalQuestions) || 0), 0);
   }, [filteredHistory]);
 
   const ringData = useMemo(() => {
@@ -285,7 +286,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
   const questionDone = todayQuestionCount >= profile.dailyQuestionGoal;
 
   return (
-    <div className="animate-fade-in space-y-3.5 pb-4">
+    <div className="animate-fade-in space-y-3.5 pb-6">
 
       {/* Luxury Hero Clock & Motivation */}
       <HeroClock streak={streak} todayCount={todayCount} avgScore={avgScore} />

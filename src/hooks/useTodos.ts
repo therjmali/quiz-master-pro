@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import { toLocalDateISO } from '../utils/dateFormat';
 
 export interface TodoItem {
   id: string;
@@ -23,7 +24,7 @@ function loadTodos(): TodoItem[] {
         text: 'Practice 25 Medical-Surgical Nursing MCQs',
         completed: false,
         priority: 'high',
-        dueDate: new Date().toISOString().split('T')[0],
+        dueDate: toLocalDateISO(),
         category: 'Practice',
         createdAt: new Date().toISOString(),
       },
@@ -32,7 +33,7 @@ function loadTodos(): TodoItem[] {
         text: 'Review High-Yield Pharmacology Flashcards',
         completed: false,
         priority: 'medium',
-        dueDate: new Date().toISOString().split('T')[0],
+        dueDate: toLocalDateISO(),
         category: 'Review',
         createdAt: new Date().toISOString(),
       },

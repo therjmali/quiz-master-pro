@@ -13,6 +13,7 @@ import { buildQuestionDoc, reportFilename, styleFor } from '../../utils/reports/
 import { loadReportPrefs } from '../../utils/reports/reportPrefs';
 import { announceSaved, exportMarkdownReport, exportReportDoc, friendlyError, openSavedReportToast, shareSavedReportToast } from '../../utils/reports/exportReport';
 import { applyNegativeMarking, removeNegativeMarking, getOriginalScore, getQuizKey } from '../../utils/negativeMarkingStore';
+import { toLocalDateISO } from '../../utils/dateFormat';
 import { useProfileStore } from '../../hooks/useProfileStore';
 import ScoreHero from './ScoreHero';
 import ReviewSection from './ReviewSection';
@@ -88,7 +89,7 @@ export default function ResultsScreen({
   const [editTitle, setEditTitle] = useState(result.quizTitle || '');
   const [editSubject, setEditSubject] = useState(result.subject || '');
   const [editNotes, setEditNotes] = useState(result.notes || '');
-  const [editDate, setEditDate] = useState(() => new Date(result.timestamp).toISOString().split('T')[0]);
+  const [editDate, setEditDate] = useState(() => toLocalDateISO(result.timestamp));
   const [editTime, setEditTime] = useState(() => {
     const d = new Date(result.timestamp);
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -200,7 +201,7 @@ export default function ResultsScreen({
     setEditSubject(result.subject || '');
     setEditNotes(result.notes || '');
     const d = new Date(result.timestamp);
-    setEditDate(d.toISOString().split('T')[0]);
+    setEditDate(toLocalDateISO(d));
     setEditTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
   }, [resultKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -682,6 +683,7 @@ export default function ResultsScreen({
               percentage: originalScore.percentage,
               accuracy: originalScore.accuracy,
               score: originalScore.score,
+              ...(originalScore.scoring !== undefined ? { scoring: originalScore.scoring } : {}),
             });
           } else {
             setNmOverride(null);

@@ -11,6 +11,7 @@ import { loadFullResults } from '../../utils/reports/loadFull';
 import { generateNotes } from 'zitejs/api';
 import { useNotesConfig } from '../../hooks/useNotesConfig';
 import { toast } from 'sonner';
+import { toLocalDateISO } from '../../utils/dateFormat';
 
 interface Props { history: QuizResult[]; rationaleCache: Record<string, string>; }
 type NoteFilter = 'all' | 'wrong' | 'skipped';
@@ -18,7 +19,7 @@ type NoteFilter = 'all' | 'wrong' | 'skipped';
 function getFilename(subject?: string, ext = 'txt') {
   const d = new Date();
   const safeSubject = (subject || 'Notes').replace(/[<>:"/\\|?*]+/g, '').trim() || 'Notes';
-  return `RJQuiz_${safeSubject}_${d.toISOString().slice(0, 10)}.${ext}`;
+  return `RJQuiz_${safeSubject}_${toLocalDateISO(d)}.${ext}`;
 }
 
 function escHtml(s: string): string {

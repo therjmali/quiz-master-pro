@@ -19,6 +19,7 @@ import { ReportPreviewData } from '../reports/ReportPreviewPage';
 import { bookmarksToSession } from '../../utils/reports/bookmarkSession';
 import { hasBackend } from '../../platform/ai/caller';
 import { generateBookmarksPdf } from 'zitejs/api';
+import { toLocalDateISO } from '../../utils/dateFormat';
 
 interface Props {
   open: boolean;
@@ -66,7 +67,7 @@ export default function PdfControlsModal({ open, onClose, bookmarks, title, onOp
     if (loading) return;
     setLoading(true);
     try {
-      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const dateStr = toLocalDateISO().replace(/-/g, '');
       const fname = `QMP_Bookmarks_ExamPaper_${dateStr}`;
       const opts = currentOptsRef.current;
 

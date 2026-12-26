@@ -12,6 +12,7 @@ import { loadFullResults } from '../../utils/reports/loadFull';
 import { storeQuizDetail } from '../../hooks/useHistorySync';
 import FolderPickerSheet from '../shared/FolderPickerSheet';
 import { formatTime, calculateStreak } from '../../utils/scoring';
+import { toLocalDateISO } from '../../utils/dateFormat';
 import { isAnswerCorrect } from '../../question/answers';
 import { studyStrategy } from 'zitejs/api';
 import AiRationaleText from '../AiRationaleText';
@@ -82,7 +83,7 @@ function RecentQuizList({ quizzes, onViewResult, onDeleteHistory }: {
     setEditTitle(r.quizTitle || '');
     setEditSubject(r.subject || '');
     const d = new Date(r.timestamp);
-    setEditDate(d.toISOString().split('T')[0]);
+    setEditDate(toLocalDateISO(d));
     setEditTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
   };
 
@@ -487,7 +488,7 @@ const OverviewTab = React.memo(function OverviewTab({ history, filteredHistory, 
     const { results: hydrated } = await loadFullResults(history);
     const blob = new Blob([JSON.stringify(hydrated, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `RJQuiz_Backup_${new Date().toISOString().split('T')[0]}.json`; a.click();
+    a.download = `RJQuiz_Backup_${toLocalDateISO()}.json`; a.click();
     toast.success('📦 Backup downloaded!');
   };
 
@@ -495,14 +496,14 @@ const OverviewTab = React.memo(function OverviewTab({ history, filteredHistory, 
     if (!history.length) { toast.info('No history to export.'); return; }
     const header = 'Date,Title,Subject,Score,MaxScore,Percentage,Correct,Wrong,Skipped,Accuracy,TimeTaken,Difficulty';
     const rows = history.map(r => [
-      new Date(r.timestamp).toISOString().split('T')[0],
+      toLocalDateISO(r.timestamp),
       `"${r.quizTitle || ''}"`, `"${r.subject || ''}"`,
       r.netScore ?? r.score ?? 0, r.maxScore, r.percentage, r.correct, r.wrong, r.skipped, r.accuracy,
       formatTime(r.timeTaken), r.difficulty || 'Mixed'
     ].join(','));
     const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `RJQuiz_${new Date().toISOString().split('T')[0]}.csv`; a.click();
+    a.download = `RJQuiz_${toLocalDateISO()}.csv`; a.click();
     toast.success('📊 CSV exported!');
   };
 

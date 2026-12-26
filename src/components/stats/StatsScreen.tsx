@@ -7,7 +7,7 @@ import {
 } from 'recharts';
 import { TrendingUp, TrendingDown, Minus, Trophy, Zap, Target, Clock, Filter, X, ChevronRight, RotateCw, Link2, Unlink2 } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
-import { formatTime, calculateStreak, fmtDuration } from '../../utils/scoring';
+import { formatTime, calculateStreak, calculateBestStreak, fmtDuration } from '../../utils/scoring';
 import { getMistakeCount } from '../../utils/globalMistakes';
 import { formatDateTimeDMY, formatDateShort, isSameLocalDay, parseLocalDateInput, parseLocalDateInputEnd, startOfLocalDay } from '../../utils/dateFormat';
 import SessionSelector, { SessionMode, filterBySession } from '../SessionSelector';
@@ -64,9 +64,15 @@ const SECTION_META: { key: Section; icon: typeof TrendingUp; label: string }[] =
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  const heading = row?.fullTitle || label;
   return (
-    <div className="bg-card border border-border rounded-2xl px-4 py-3 text-xs shadow-2xl min-w-[140px]">
-      <p className="text-foreground/60 font-bold mb-2 text-[11px] border-b border-border pb-1.5 truncate max-w-[160px]">{label}</p>
+    <div className="bg-card border border-border rounded-2xl px-4 py-3 text-xs shadow-2xl min-w-[160px] max-w-[240px]">
+      <p className="text-foreground font-bold text-[11px] leading-snug">{heading}</p>
+      {row?.dateTime && (
+        <p className="text-[10px] text-foreground/45 mb-2 border-b border-border pb-1.5 mt-0.5">{row.dateTime}</p>
+      )}
+      {!row?.dateTime && <div className="border-b border-border mb-2 pb-1" />}
       {payload.map((p: any) => (
         <div key={p.dataKey} className="flex items-center justify-between gap-3 py-0.5">
           <div className="flex items-center gap-1.5">
@@ -194,20 +200,20 @@ function PersonalRecords({ history }: { history: QuizResult[] }) {
   const records = useMemo(() => {
     if (history.length === 0) return null;
     const bestScore = Math.max(...history.map(r => r.percentage));
-    const streak = calculateStreak(history.map(r => r.timestamp));
+    const bestStreak = calculateBestStreak(history.map(r => r.timestamp));
     const mostQs = Math.max(...history.map(r => r.totalQuestions));
     // Fastest perfect score
     const perfects = history.filter(r => r.percentage === 100 && r.timeTaken > 0);
     const fastestPerfect = perfects.length > 0 ? Math.min(...perfects.map(r => r.timeTaken)) : null;
 
-    return { bestScore, streak, mostQs, fastestPerfect };
+    return { bestScore, bestStreak, mostQs, fastestPerfect };
   }, [history]);
 
   if (!records) return null;
 
   const items = [
     { icon: <Trophy className="w-5 h-5 text-amber-400" />, label: 'Best Score', value: `${records.bestScore}%`, bg: 'from-amber-500/15 to-amber-900/5' },
-    { icon: <Zap className="w-5 h-5 text-orange-400" />, label: 'Best Streak', value: `${records.streak}d`, bg: 'from-orange-500/15 to-orange-900/5' },
+    { icon: <Zap className="w-5 h-5 text-orange-400" />, label: 'Best Streak', value: `${records.bestStreak}d`, bg: 'from-orange-500/15 to-orange-900/5' },
     { icon: <Target className="w-5 h-5 text-blue-400" />, label: 'Most Qs in 1 Quiz', value: `${records.mostQs}`, bg: 'from-blue-500/15 to-blue-900/5' },
     { icon: <Clock className="w-5 h-5 text-emerald-400" />, label: 'Fastest 100%', value: records.fastestPerfect ? formatTime(records.fastestPerfect) : '—', bg: 'from-emerald-500/15 to-emerald-900/5' },
   ];
@@ -498,12 +504,34 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
   const totSkipped = useMemo(() => filtered.reduce((a, r) => a + (Number(r.skipped) || 0), 0), [filtered]);
   const accuracy = (totCorrect + totWrong) > 0 ? Math.round((totCorrect / (totCorrect + totWrong)) * 100) : 0;
 
-  const chartData = useMemo(() =>
-    filtered.slice(0, 20).reverse().map((r, i) => ({
-      name: r.quizTitle ? r.quizTitle.slice(0, 10) : `#${i + 1}`,
-      Score: Number(r.percentage) || 0,
-      Accuracy: safeAccuracy(r),
-    })), [filtered]);
+  const chartData = useMemo(() => {
+    const slice = filtered.slice(0, 20).reverse();
+    const titleCounts = new Map<string, number>();
+    slice.forEach(r => {
+      const t = (r.quizTitle || 'Quiz').trim();
+      titleCounts.set(t, (titleCounts.get(t) || 0) + 1);
+    });
+    const seen = new Map<string, number>();
+    return slice.map((r, i) => {
+      const ts = normalizeTimestampMs(r.timestamp);
+      const rawTitle = (r.quizTitle || `Quiz #${i + 1}`).trim();
+      const dateTag = ts > 0 ? formatDateShort(ts) : '';
+      const isDuplicate = (titleCounts.get(rawTitle) || 0) > 1;
+      const occ = (seen.get(rawTitle) || 0) + 1;
+      seen.set(rawTitle, occ);
+      const base = rawTitle.length > 12 ? `${rawTitle.slice(0, 11)}…` : rawTitle;
+      const name = isDuplicate
+        ? (dateTag ? `${base} (${dateTag}${occ > 1 ? `·${occ}` : ''})` : `${base} #${occ}`)
+        : base;
+      return {
+        name,
+        fullTitle: rawTitle,
+        dateTime: ts > 0 ? formatDateTimeDMY(ts) : '',
+        Score: Number(r.percentage) || 0,
+        Accuracy: safeAccuracy(r),
+      };
+    });
+  }, [filtered]);
 
   const byDiff = useMemo(() => {
     const acc = { easy: { c: 0, t: 0 }, medium: { c: 0, t: 0 }, hard: { c: 0, t: 0 } };
@@ -522,13 +550,16 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
   const weeklyData = useMemo(() => {
     const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const counts = new Array(7).fill(0);
-    sessionHistory.forEach(r => { counts[new Date(r.timestamp).getDay()]++; });
+    sessionHistory.forEach(r => {
+      const ts = normalizeTimestampMs(r.timestamp);
+      if (ts > 0) counts[new Date(ts).getDay()]++;
+    });
     return days.map((d, i) => ({ day: d, count: counts[i] }));
   }, [sessionHistory]);
 
   if (sessionHistory.length === 0 && history.length === 0) {
     return (
-      <div className="animate-fade-in pt-2 pb-4">
+      <div className="animate-fade-in pt-2 pb-8">
         <div className="pt-2 px-1 mb-6">
           <p className="text-[10px] font-bold text-foreground/30 uppercase tracking-[0.12em] mb-0.5">Analytics</p>
           <h1 className="text-xl font-extrabold text-foreground">Statistics</h1>
@@ -545,7 +576,7 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
   }
 
   return (
-    <div className="animate-fade-in pb-4 space-y-4">
+    <div className="animate-fade-in pb-8 space-y-4">
       {/* ── Header ── */}
       <div className="pt-2 px-1 space-y-3">
         <div className="flex items-end justify-between">
@@ -870,8 +901,8 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
                   <div className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-emerald-500 rounded-full block" /><span className="text-[9px] text-foreground/40">Accuracy</span></div>
                 </div>
               </div>
-              <ResponsiveContainer width="100%" height={160}>
-                <AreaChart data={chartData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+              <ResponsiveContainer width="100%" height={175}>
+                <AreaChart data={chartData} margin={{ top: 4, right: 6, left: -20, bottom: chartData.length > 5 ? 18 : 2 }}>
                   <defs>
                     <linearGradient id="gScore2" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#F0A500" stopOpacity={0.4} />
@@ -883,7 +914,16 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="name" tick={{ fontSize: 9, fill: 'hsl(var(--foreground) / 0.35)' }} tickLine={false} axisLine={false} />
+                  <XAxis
+                    dataKey="name"
+                    interval={chartData.length <= 8 ? 0 : Math.ceil(chartData.length / 6) - 1}
+                    angle={chartData.length > 5 ? -22 : 0}
+                    textAnchor={chartData.length > 5 ? 'end' : 'middle'}
+                    height={chartData.length > 5 ? 42 : 24}
+                    tick={{ fontSize: 9, fill: 'hsl(var(--foreground) / 0.5)' }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
                   <YAxis domain={[0, 100]} tick={{ fontSize: 9, fill: 'hsl(var(--foreground) / 0.35)' }} tickLine={false} axisLine={false} />
                   <Tooltip content={<CustomTooltip />} />
                   <Area type="monotone" dataKey="Score" stroke="#F0A500" strokeWidth={2} fill="url(#gScore2)" dot={false} />
@@ -898,9 +938,12 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2">
                 <span className="text-sm">📅</span>
-                <span className="text-xs font-bold text-foreground/60">Study Calendar Sync</span>
+                <span className="text-xs font-bold text-foreground/60">Calendar Period Link</span>
               </div>
               <button
+                type="button"
+                title="Link calendar month and totals to the time period filter above (separate from Cloud Sync)"
+                aria-pressed={calendarSync}
                 onClick={() => {
                   const next = !calendarSync;
                   setCalendarSync(next);
@@ -915,11 +958,11 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
                 className={`flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 ${
                   calendarSync
                     ? 'bg-primary/15 border-primary/30 text-primary'
-                    : 'bg-card border-border text-foreground/40 hover:border-foreground/20'
+                    : 'bg-card border-border text-foreground/45 hover:border-foreground/20'
                 }`}
               >
                 {calendarSync ? <Link2 className="w-3 h-3" /> : <Unlink2 className="w-3 h-3" />}
-                {calendarSync ? 'Synced' : 'Sync off'}
+                {calendarSync ? 'Filter linked' : 'Filter link: Off'}
               </button>
             </div>
             <StudyCalendar
@@ -927,7 +970,13 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
               externalViewDate={calendarViewDate}
               synced={calendarSync}
               syncedRange={syncedRange}
-              subjectCountLabel={subjectFilter === 'all' ? `${subjectOptions.length}/${Math.max(subjectOptions.length, 1)} subjects` : subjectFilter}
+              subjectCountLabel={
+                subjectFilter !== 'all'
+                  ? subjectFilter
+                  : subjectOptions.length > 0
+                    ? `${subjectOptions.length} subject${subjectOptions.length === 1 ? '' : 's'}`
+                    : undefined
+              }
               selectedDateExternal={dailyDate}
               onSelectDateExternal={(d) => {
                 setDailyDate(d);

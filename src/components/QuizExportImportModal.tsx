@@ -20,6 +20,7 @@ import { AssetStorageService } from '../storage/AssetStorageService';
 import { parseJsonQuizImport } from '../visuals/importers';
 import VisualContent from './visuals/VisualContent';
 import ShareToAiSheet, { type ShareToAiPayload } from './ai/ShareToAiSheet';
+import { toLocalDateISO } from '../utils/dateFormat';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -337,7 +338,7 @@ function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLogged
           },
         };
 
-        const dateStr = new Date().toISOString().split('T')[0];
+        const dateStr = toLocalDateISO();
         const subjectSlug = selectedQuizzes.length === 1 && selectedQuizzes[0].subject
           ? `_${selectedQuizzes[0].subject.replace(/[^a-zA-Z0-9]/g, '')}`
           : '';
@@ -372,7 +373,7 @@ function ExportPanel({ history, selectedQuiz, onClose, fetchFullDetail, isLogged
     const title = hydratedSelected.length === 1
       ? hydratedSelected[0].quizTitle || 'Quiz Export'
       : `${hydratedSelected.length} Quizzes Export`;
-    const dateStr = new Date().toISOString().split('T')[0];
+    const dateStr = toLocalDateISO();
 
     if (format === 'quizpkg') {
       const files = hydratedSelected

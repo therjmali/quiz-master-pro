@@ -8,6 +8,7 @@ import { Markdown } from '@project/components/markdown';
 import GenerationProgressOverlay from '../GenerationProgressOverlay';
 import Overlay from '../ui/Overlay';
 import { formatNotesForReadability } from '../../utils/notesFormatter';
+import { toLocalDateISO } from '../../utils/dateFormat';
 
 interface Props {
   result: QuizResult;
@@ -80,7 +81,7 @@ export default function RevisionSheetModal({ result, onClose }: Props) {
     try {
       await exportMarkdownReport(content, 'pdf', {
         title: `Revision Sheet${result.quizTitle ? ` — ${result.quizTitle}` : ''}`,
-        filename: `Revision_${(result.quizTitle || 'Sheet').replace(/[^\w\-]+/g, '-').slice(0, 40)}_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.pdf`,
+        filename: `Revision_${(result.quizTitle || 'Sheet').replace(/[^\w\-]+/g, '-').slice(0, 40)}_${toLocalDateISO().replace(/-/g, '')}.pdf`,
         meta: [result.subject || '', result.quizTitle || ''].filter(Boolean),
       });
     } finally {

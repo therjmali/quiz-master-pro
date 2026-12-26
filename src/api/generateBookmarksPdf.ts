@@ -496,7 +496,8 @@ ${showAnswers ? `<div style="background:#fff;border:1.5px solid #e5e7eb;border-r
 </body>
 </html>`;
 
-    const dateSlug = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const _d = new Date();
+    const dateSlug = `${_d.getFullYear()}${String(_d.getMonth() + 1).padStart(2, '0')}${String(_d.getDate()).padStart(2, '0')}`;
     const { url } = await ZitePdf.renderHtml({
       html,
       filename: `QMP_Bookmarks_ExamPaper_${dateSlug}.pdf`,

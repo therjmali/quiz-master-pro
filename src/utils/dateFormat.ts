@@ -1,6 +1,52 @@
 /**
- * Centralized date formatting utility — DD/MM/YYYY format across the app.
+ * Centralized date formatting & local timezone utility — DD/MM/YYYY and YYYY-MM-DD
+ * without UTC off-by-one shifts around midnight (e.g. Asia/Kolkata 00:00–05:29 IST).
  */
+
+/** Return configured app timezone override if set, or the runtime IANA timezone (defaulting to Asia/Kolkata when unavailable). */
+export function getAppTimeZone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz) return tz;
+  } catch { /* ignore */ }
+  return 'Asia/Kolkata';
+}
+
+/** Normalize raw timestamp (ms, seconds, Date, or ISO string) into finite epoch ms, or 0 if invalid. */
+export function normalizeEpochMs(raw: unknown): number {
+  if (raw instanceof Date) {
+    const t = raw.getTime();
+    return Number.isFinite(t) && t > 0 ? t : 0;
+  }
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw < 1e12 ? raw * 1000 : raw;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const asNum = Number(raw);
+    if (Number.isFinite(asNum) && asNum > 0) return asNum < 1e12 ? asNum * 1000 : asNum;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+  return 0;
+}
+
+/**
+ * Format timestamp / Date to YYYY-MM-DD in LOCAL calendar time (never UTC `.toISOString().split('T')[0]`).
+ */
+export function toLocalDateISO(tsOrDate: number | Date | string = new Date()): string {
+  const ms = normalizeEpochMs(tsOrDate);
+  const d = ms > 0 ? new Date(ms) : new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/** Yesterday's YYYY-MM-DD in local calendar time. */
+export function yesterdayLocalDateISO(ref: Date = new Date()): string {
+  const d = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - 1, 12, 0, 0, 0);
+  return toLocalDateISO(d);
+}
 
 /** Format timestamp to DD/MM/YYYY */
 export function formatDateDMY(ts: number | Date): string {

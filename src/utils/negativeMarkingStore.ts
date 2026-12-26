@@ -6,6 +6,7 @@
 import { QuizResult } from '../types/quiz';
 import { getHistorySync, setHistory } from './historyStore';
 import { rescoreResult } from './questionFix';
+import { calculateScore } from './scoring';
 
 const ORIGINAL_KEY = 'qmp_original_scores';
 const NM_CONFIG_KEY = 'qmp_nm_config';
@@ -21,6 +22,7 @@ interface OriginalScore {
   percentage: number;
   accuracy: number;
   score: number;
+  scoring?: QuizResult['scoring'];
 }
 
 interface NMConfig {
@@ -67,21 +69,24 @@ function saveHistory(all: QuizResult[]): void {
 }
 
 function recalc(r: QuizResult, marksPerQ: number, negMarks: number): Partial<QuizResult> {
-  let correct = 0, wrong = 0, skipped = 0;
-  (r.quizData || []).forEach((q, i) => {
-    const ua = r.userAnswers?.[i];
-    if (ua === null || ua === undefined) skipped++;
-    else if (ua === q.correctAnswer) correct++;
-    else wrong++;
-  });
-  const gain = correct * marksPerQ;
-  const penalty = parseFloat((wrong * negMarks).toFixed(2));
-  const netScore = Math.max(0, parseFloat((gain - penalty).toFixed(2)));
-  const totalQ = r.totalQuestions || r.quizData?.length || 0;
-  const maxScore = totalQ * marksPerQ;
-  const percentage = maxScore > 0 ? Math.max(0, Math.min(100, Math.round((netScore / maxScore) * 100))) : 0;
-  const accuracy = (correct + wrong) > 0 ? Math.round((correct / (correct + wrong)) * 100) : 0;
-  return { correct, wrong, skipped, gain, penalty, netScore, maxScore, percentage, accuracy, score: netScore };
+  const scored = calculateScore(
+    r.quizData || [],
+    r.userAnswers || [],
+    marksPerQ,
+    negMarks > 0,
+    negMarks,
+    { partialMarking: !!r.scoring?.partialMarking },
+  );
+  return {
+    ...scored,
+    score: scored.netScore,
+    scoring: {
+      marksPerQuestion: marksPerQ,
+      negativeMarking: negMarks > 0,
+      negativeMarks: negMarks,
+      ...(r.scoring?.partialMarking ? { partialMarking: true } : {}),
+    },
+  };
 }
 
 /** Check if negative marking is currently applied to a quiz */
@@ -120,7 +125,7 @@ export function applyNegativeMarking(quizId: string, marksPerQ: number, negMarks
       correct: r.correct, wrong: r.wrong, skipped: r.skipped,
       gain: r.gain, penalty: r.penalty, netScore: r.netScore,
       maxScore: r.maxScore, percentage: r.percentage, accuracy: r.accuracy,
-      score: r.score,
+      score: r.score, scoring: r.scoring,
     };
     saveOriginals(originals);
   }
@@ -176,7 +181,7 @@ export function applyNegativeMarkingToAll(marksPerQ: number, negMarks: number): 
         correct: r.correct, wrong: r.wrong, skipped: r.skipped,
         gain: r.gain, penalty: r.penalty, netScore: r.netScore,
         maxScore: r.maxScore, percentage: r.percentage, accuracy: r.accuracy,
-        score: r.score,
+        score: r.score, scoring: r.scoring,
       };
     }
 
@@ -208,7 +213,7 @@ export function applyNegativeMarkingToFiltered(quizIds: string[], marksPerQ: num
         correct: r.correct, wrong: r.wrong, skipped: r.skipped,
         gain: r.gain, penalty: r.penalty, netScore: r.netScore,
         maxScore: r.maxScore, percentage: r.percentage, accuracy: r.accuracy,
-        score: r.score,
+        score: r.score, scoring: r.scoring,
       };
     }
 
@@ -281,7 +286,7 @@ export function reapplyStoredNegativeMarking(history: QuizResult[]): QuizResult[
         correct: r.correct, wrong: r.wrong, skipped: r.skipped,
         gain: r.gain, penalty: r.penalty, netScore: r.netScore,
         maxScore: r.maxScore, percentage: r.percentage, accuracy: r.accuracy,
-        score: r.score,
+        score: r.score, scoring: r.scoring,
       };
     }
 

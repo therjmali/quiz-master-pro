@@ -1,6 +1,7 @@
 import { QuestionKind, QuizQuestion, QuizResult, ScoreResult } from '../types/quiz';
 import { questionMarks } from '../question/answers';
 import { KIND_META, kindOf } from '../question/kinds';
+import { normalizeEpochMs, toLocalDateISO } from './dateFormat';
 
 /**
  * Derive the correct percentage from netScore and maxScore.
@@ -120,9 +121,11 @@ export function formatTime(secs: number, mode?: 'short' | 'hhmm'): string {
  * Use this anywhere a duration needs to be displayed without decimal hours.
  */
 export function fmtDuration(secs: number): string {
-  if (secs < 60) return secs > 0 ? '<1m' : '0m';
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
+  if (!Number.isFinite(secs) || secs <= 0) return '0m';
+  if (secs < 60) return '<1m';
+  const totalMins = Math.round(secs / 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
   if (h === 0) return `${m}m`;
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
@@ -133,27 +136,80 @@ export function formatTimeColon(secs: number): string {
   return `${m}:${s}`;
 }
 
-export function calculateStreak(timestamps: number[]): number {
+export function calculateStreak(timestamps: Array<number | string>, refNow: Date = new Date()): number {
   if (!timestamps.length) return 0;
-  const toDay = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const daySet = new Set(timestamps.map(ts => toDay(new Date(ts))));
+  const endOfToday = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate(), 23, 59, 59, 999).getTime();
+  const daySet = new Set<string>();
+  for (const raw of timestamps) {
+    const ms = normalizeEpochMs(raw);
+    if (ms <= 0 || ms > endOfToday) continue;
+    daySet.add(toLocalDateISO(ms));
+  }
+  if (daySet.size === 0) return 0;
 
   let streak = 0;
-  const check = new Date();
+  const check = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate(), 12, 0, 0, 0);
 
   // If no quiz today, allow starting from yesterday (grace period)
-  if (!daySet.has(toDay(check))) {
+  if (!daySet.has(toLocalDateISO(check))) {
     check.setDate(check.getDate() - 1);
   }
 
   // Count consecutive days backwards
-  while (daySet.has(toDay(check))) {
+  while (daySet.has(toLocalDateISO(check))) {
     streak++;
     check.setDate(check.getDate() - 1);
   }
 
   return streak;
+}
+
+/** Longest consecutive study day streak across all valid non-future timestamps. */
+export function calculateBestStreak(timestamps: Array<number | string>, refNow: Date = new Date()): number {
+  if (!timestamps.length) return 0;
+  const endOfToday = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate(), 23, 59, 59, 999).getTime();
+  const uniq = new Set<string>();
+  for (const raw of timestamps) {
+    const ms = normalizeEpochMs(raw);
+    if (ms <= 0 || ms > endOfToday) continue;
+    uniq.add(toLocalDateISO(ms));
+  }
+  const sorted = Array.from(uniq).sort();
+  let best = 0;
+  let cur = 0;
+  let prevMs: number | null = null;
+  for (const ds of sorted) {
+    const [y, m, d] = ds.split('-').map(Number);
+    const utcDay = Date.UTC(y, m - 1, d);
+    if (prevMs !== null && Math.round((utcDay - prevMs) / 86400000) === 1) cur++;
+    else cur = 1;
+    if (cur > best) best = cur;
+    prevMs = utcDay;
+  }
+  return best;
+}
+
+/** Canonical semantic performance tiers used consistently across Calendar, Day Log, Library, and Charts. */
+export type ScoreSemanticTier = 'strong' | 'fair' | 'needs_work';
+
+export function getScoreSemanticTier(pct: number): ScoreSemanticTier {
+  if (pct >= 80) return 'strong';
+  if (pct >= 60) return 'fair';
+  return 'needs_work';
+}
+
+export function getScoreTextClass(pct: number): string {
+  const tier = getScoreSemanticTier(pct);
+  if (tier === 'strong') return 'text-emerald-500 dark:text-emerald-400';
+  if (tier === 'fair') return 'text-amber-500 dark:text-amber-400';
+  return 'text-red-500 dark:text-red-400';
+}
+
+export function getScoreBadgeClasses(pct: number): string {
+  const tier = getScoreSemanticTier(pct);
+  if (tier === 'strong') return 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/25';
+  if (tier === 'fair') return 'bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/25';
+  return 'bg-red-500/12 text-red-600 dark:text-red-400 border-red-500/25';
 }
 
 export interface QuestionTypeBreakdownRow {

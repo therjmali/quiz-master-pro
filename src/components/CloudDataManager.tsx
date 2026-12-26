@@ -21,6 +21,7 @@ import {
   parseBackupFile, formatBytes, safeNum, ALL_APP_KEYS, BackupPreview,
 } from '../utils/backupUtils';
 import { AssetStorageService } from '../storage/AssetStorageService';
+import { toLocalDateISO } from '../utils/dateFormat';
 
 type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -306,7 +307,7 @@ export default function CloudDataManager({ open, onClose, onSync, isLoggedIn }: 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `qmp_${cat.key}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `qmp_${cat.key}_${toLocalDateISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success(`📦 Exported ${cat.label}`);
@@ -324,7 +325,7 @@ export default function CloudDataManager({ open, onClose, onSync, isLoggedIn }: 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `qmp_full_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `qmp_full_backup_${toLocalDateISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success('📦 Full backup exported!');

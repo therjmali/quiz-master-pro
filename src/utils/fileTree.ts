@@ -1,6 +1,7 @@
 import { QuizQuestion } from '../types/quiz';
 import { idbGet, idbSet } from './indexedDB';
 import type { QuestionVisualFields } from '../question/visualParse';
+import { toLocalDateISO } from './dateFormat';
 
 // ─── Unified File Tree Node ────────────────────────────────────────────────────
 
@@ -436,7 +437,7 @@ export function addBookmarkToTree(root: FileNode, data: BookmarkData): FileNode 
 function addBookmarkInPlace(root: FileNode, data: BookmarkData): FileNode {
   const subject = data.subject || 'General';
   const quizTitle = data.quizTitle || 'Untitled Quiz';
-  const date = new Date().toISOString().split('T')[0];
+  const date = toLocalDateISO();
   const now = Date.now();
 
   // 1. Find or create "📁 Bookmarks" folder under root

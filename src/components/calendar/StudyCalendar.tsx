@@ -2,9 +2,10 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, X, Flame, Save, CalendarRange, Calendar, Link2, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
-import { formatTime } from '../../utils/scoring';
+import { formatTime, getScoreTextClass } from '../../utils/scoring';
 import {
   computeMonthCalendarMetrics,
+  getLocalDateKey,
   normalizeTimestampMs,
   safeAccuracy,
   safeTimeTaken,
@@ -32,10 +33,17 @@ const MOODS = ['😢', '😴', '😐', '😄', '🔥'];
 const MOOD_LABELS: Record<string, string> = { '😢': 'Sad', '😴': 'Tired', '😐': 'Neutral', '😄': 'Happy', '🔥': 'Motivated' };
 
 function getMoodData(dateKey: string): { mood?: string; note?: string } {
-  try {
-    const raw = localStorage.getItem(`qmp_calendar_mood_${dateKey}`);
-    return raw ? JSON.parse(raw) : {};
-  } catch { return {}; }
+  const keys = [dateKey];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    keys.push(new Date(`${dateKey}T12:00:00`).toDateString());
+  }
+  for (const k of keys) {
+    try {
+      const raw = localStorage.getItem(`qmp_calendar_mood_${k}`);
+      if (raw) return JSON.parse(raw);
+    } catch { /* ignore */ }
+  }
+  return {};
 }
 function saveMoodData(dateKey: string, mood?: string, note?: string) {
   try {
@@ -52,8 +60,9 @@ function accBadge(acc: number) {
 function fmtHours(secs: number) {
   if (!Number.isFinite(secs) || secs <= 0) return '0m';
   if (secs < 60) return '<1m';
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
+  const totalMins = Math.round(secs / 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
   return h > 0 ? `${h}h${m > 0 ? m + 'm' : ''}` : `${m}m`;
 }
 
@@ -255,7 +264,8 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
     history.forEach(r => {
       const ts = normalizeTimestampMs(r.timestamp);
       if (ts <= 0) return;
-      const k = new Date(ts).toDateString();
+      const k = getLocalDateKey(ts);
+      if (!k) return;
       if (!map.has(k)) map.set(k, []);
       map.get(k)!.push(r);
     });
@@ -264,7 +274,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
 
   const streakDays = useMemo(() => {
     const set = new Set<string>();
-    const toKey = (d: Date) => d.toDateString();
+    const toKey = (d: Date) => getLocalDateKey(d);
     const daySet = new Set(Array.from(quizByDate.keys()));
     const check = new Date();
     if (!daySet.has(toKey(check))) check.setDate(check.getDate() - 1);
@@ -294,7 +304,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
     const month = viewDate.getMonth();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     for (let d = 1; d <= daysInMonth; d++) {
-      const key = new Date(year, month, d).toDateString();
+      const key = getLocalDateKey(new Date(year, month, d));
       const data = getMoodData(key);
       if (data.mood || data.note) map.set(key, data);
     }
@@ -310,7 +320,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
     for (let i = 0; i < firstDay; i++) result.push(null);
     for (let d = 1; d <= daysInMonth; d++) {
       const date = new Date(year, month, d);
-      const key = date.toDateString();
+      const key = getLocalDateKey(date);
       const quizzes = quizByDate.get(key) || [];
       const avgAcc = quizzes.length ? Math.round(quizzes.reduce((s, r) => s + safeAccuracy(r), 0) / quizzes.length) : 0;
       const isStreakDay = streakDays.has(key);
@@ -321,9 +331,9 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
     return result;
   }, [viewDate, quizByDate, streakDays, moodMap]);
 
-  const activeSelectedKey = selectedDateExternal ? selectedDateExternal.toDateString() : selectedKey;
+  const activeSelectedKey = selectedDateExternal ? getLocalDateKey(selectedDateExternal) : selectedKey;
   const selectedQuizzes = useMemo(() => activeSelectedKey ? (quizByDate.get(activeSelectedKey) || []) : [], [activeSelectedKey, quizByDate]);
-  const today = new Date().toDateString();
+  const today = getLocalDateKey(new Date());
   const totalDaysWithQuizzes = useMemo(() => quizByDate.size, [quizByDate]);
 
   const jumpToToday = () => setViewDate(new Date());
@@ -385,7 +395,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                 <h3 className="text-sm sm:text-base font-black text-foreground leading-tight">Progress Calendar</h3>
                 {synced && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/12 text-emerald-500 border border-emerald-500/25">
-                    <Link2 className="w-2.5 h-2.5" /> Synced
+                    <Link2 className="w-2.5 h-2.5" /> Filter linked
                   </span>
                 )}
               </div>
@@ -523,7 +533,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
           <div className="mb-3 flex items-center gap-2 flex-wrap px-2.5 py-2 rounded-xl bg-primary/8 border border-primary/20 animate-fade-in">
             <CalendarRange className="w-3 h-3 text-primary/60 flex-shrink-0" />
             <span className="text-[10px] font-black text-primary/80">
-              {effectiveRange.isManual ? effectiveRange.label : `Synced: ${effectiveRange.label}`}
+              {effectiveRange.isManual ? effectiveRange.label : `Linked: ${effectiveRange.label}`}
             </span>
             {filterStats && (
               <>
@@ -780,7 +790,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                       <span className="text-xs font-bold text-foreground line-clamp-1">
                         {r.quizTitle || r.quizData?.[0]?.question?.slice(0, 45) || 'Quiz'}
                       </span>
-                      <span className={`text-sm font-black shrink-0 ${r.percentage >= 70 ? 'text-emerald-500' : r.percentage >= 50 ? 'text-amber-500' : 'text-red-500'}`}>
+                      <span className={`text-sm font-black shrink-0 ${getScoreTextClass(r.percentage)}`}>
                         {r.percentage}%
                       </span>
                     </div>

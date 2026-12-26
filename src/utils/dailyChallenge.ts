@@ -1,4 +1,5 @@
 import { QuizQuestion, QuizResult } from '../types/quiz';
+import { toLocalDateISO, yesterdayLocalDateISO } from './dateFormat';
 
 
 const KEY = 'qmp_daily_challenge';
@@ -13,7 +14,7 @@ export interface DailyChallengeState {
 }
 
 function today(): string {
-  return new Date().toISOString().split('T')[0];
+  return toLocalDateISO();
 }
 
 export function loadChallenge(): DailyChallengeState {
@@ -62,9 +63,7 @@ export function generateDailyChallenge(history: QuizResult[]): DailyChallengeSta
   if (state.lastDate === d && state.todayQuestion) return state;
   
   // Check if yesterday was completed to maintain streak
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yStr = yesterday.toISOString().split('T')[0];
+  const yStr = yesterdayLocalDateISO();
   const wasYesterday = state.lastDate === yStr && state.todayResult;
   
   const question = pickChallengeQuestion(history);

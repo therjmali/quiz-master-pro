@@ -5,6 +5,7 @@
 
 import { idbGet, idbSet } from './indexedDB';
 import { generateUUID } from '../platform/cloud/uuid';
+import { toLocalDateISO } from './dateFormat';
 
 export interface BookmarkedQuestion {
   question: string;
@@ -77,7 +78,7 @@ export function getBookmarkStore(): BookmarkStore {
           name: 'Imported Bookmarks',
           subject: 'General',
           quizTitle: 'Imported',
-          date: new Date().toISOString().split('T')[0],
+          date: toLocalDateISO(),
           createdAt: Date.now(),
           questions: oldSet.map(q => ({
             question: q,
@@ -133,7 +134,7 @@ export function addBookmark(
   // Already bookmarked?
   if (isBookmarked(store, question.question)) return store;
 
-  const date = new Date().toISOString().split('T')[0];
+  const date = toLocalDateISO();
   const sub = subject || 'General';
   const title = quizTitle || 'Untitled Quiz';
   const key = folderKey(sub, title, date);

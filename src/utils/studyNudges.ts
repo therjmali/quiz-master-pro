@@ -1,5 +1,6 @@
 import { QuizResult } from '../types/quiz';
 import { calculateStreak } from './scoring';
+import { isSameLocalDay } from './dateFormat';
 import { getUpcomingExams } from './examDates';
 import { getDueItems } from './spacedRepetition';
 
@@ -33,8 +34,8 @@ export function generateNudge(history: QuizResult[]): NudgeData | null {
   if (history.length < 2) return null;
 
   const streak = calculateStreak(history.map(r => r.timestamp));
-  const todayStr = new Date().toDateString();
-  const todayCount = history.filter(r => new Date(r.timestamp).toDateString() === todayStr).length;
+  const now = new Date();
+  const todayCount = history.filter(r => isSameLocalDay(r.timestamp, now)).length;
 
   // Priority 1: Streak at risk
   if (streak > 0 && todayCount === 0 && !wasShownRecently('streak-risk')) {

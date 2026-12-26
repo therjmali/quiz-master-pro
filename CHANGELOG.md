@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-12-26
+
+**Deep data-integrity, scoring & negative-marking parity, timezone-safe streak/calendar math, unambiguous filter-link controls, chart clarity, and safe-area polish.**
+
+### Fixed
+- **Scoring & Negative Marking Parity (`negativeMarkingStore.ts`, `useHistorySync.ts`, `ResultsScreen.tsx`, `sections.ts`, `backupUtils.ts`):**
+  - Negative marking recalculation now delegates directly to `calculateScore` (using `questionMarks` for multi-answer/match/sequence/partial-marking questions) and preserves/restores original `scoring` metadata on toggle removal.
+  - Added `qmp_nm_config` to cloud sync (`sections.ts`) and full backup payloads (`backupUtils.ts`), and inferred missing `scoring` schemes on lightweight cloud summary records (`useHistorySync.ts`).
+- **Timezone & Midnight Calendar Accuracy (`dateFormat.ts`, `dailyChallenge.ts`, `StudyCalendar.tsx`, `DailyQuizLog.tsx`, `DashboardScreen.tsx`, `LibraryScreen.tsx`, `AnalyticsTrends.tsx`, `bookmarkStore.ts`, `fileTree.ts`, `useTodos.ts`, `useHistoryFilters.ts`, `studyNudges.ts`, `OverviewTab.tsx`, `CloudDataManager.tsx`, `BackupSection.tsx`, `QuizExportImportModal.tsx`, `NotesTab.tsx`, `RevisionNotesModal.tsx`, `PdfControlsModal.tsx`, `RevisionSheetModal.tsx`, `generateBookmarksPdf.ts`):**
+  - Eliminated UTC `.toISOString().split('T')[0]` / `.toDateString()` midnight shifts around `00:00–05:29 IST` in favor of local calendar date keys (`toLocalDateISO`, `getLocalDateKey`) while preserving backward-compatible mood lookups.
+- **Streak, Duration Rounding & Calendar Metrics (`scoring.ts`, `StatsScreen.tsx`, `StudyCalendar.tsx`):**
+  - `Personal Records → Best Streak` now computes `calculateBestStreak` instead of showing the active streak; both `calculateStreak` and `calculateBestStreak` normalize epoch seconds, ISO timestamps, and ignore future dates.
+  - Calendar weekly rows (`fmtHours`) and `fmtDuration` round to nearest minute rather than flooring seconds down per row.
+- **Clear Filter Link, Subject Labels, Semantic Colors & Chart Readability (`StatsScreen.tsx`, `StudyCalendar.tsx`, `RjChartsReport.tsx`, `DailyQuizLog.tsx`, `index.css`, `ProgressScreen.tsx`, `SettingsScreen.tsx`):**
+  - Renamed the ambiguous `Synced` / `Sync off` calendar period toggle to `Filter linked` / `Filter link: Off` (`Calendar Period Link`) so it never conflicts with Cloud Sync status.
+  - Removed misleading `0/1 subjects` fallback when quizzes lack subject tags (`StatsScreen.tsx`).
+  - Disambiguated repeated quiz titles on `Score Trend`, widened `Subject Report` axis labels with an explicit color legend, unified `>=80%` / `60–79%` / `<60%` semantic colors across calendar tiles and day panels, and increased bottom-nav safe-area clearance across screens.
+- **Tests:** Added `tests/auditIntegrity.test.ts` validating timezone safety, multi-answer negative marking round-trips, best/current streak logic, duration rounding, unified semantic color thresholds, sync coverage, and bottom-nav clearance.
+
 ## [8.0.0] - 2026-12-25
 
 **Badge-free 1×1 Home-Screen Photo App Icon Widget with automatic gallery photo sync.**

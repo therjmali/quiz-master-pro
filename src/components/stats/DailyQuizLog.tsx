@@ -5,9 +5,10 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
-import { fmtDuration, formatTime } from '../../utils/scoring';
-import { formatDateDMY, isSameLocalDay } from '../../utils/dateFormat';
-import { normalizeTimestampMs, safeTimeTaken } from '../../utils/statsHelpers';
+import { fmtDuration, formatTime, getScoreBadgeClasses } from '../../utils/scoring';
+import { formatDateDMY, isSameLocalDay, toLocalDateISO } from '../../utils/dateFormat';
+import { getLocalDateKey, normalizeTimestampMs, safeTimeTaken } from '../../utils/statsHelpers';
+import OverflowText from '../shared/OverflowText';
 
 interface Props {
   history: QuizResult[];
@@ -28,20 +29,24 @@ const MOODS = [
 
 const SUBJ_DOT_COLORS = ['#0ea5e9', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#f97316'];
 
-function loadDayMood(dateKey: string): { mood?: string; note: string } {
-  try {
-    const raw = localStorage.getItem(`qmp_calendar_mood_${dateKey}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return { mood: parsed.mood, note: parsed.note || '' };
-    }
-  } catch { /* ignore */ }
+function loadDayMood(date: Date): { mood?: string; note: string } {
+  const keys = [getLocalDateKey(date) || toLocalDateISO(date), date.toDateString()];
+  for (const key of keys) {
+    try {
+      const raw = localStorage.getItem(`qmp_calendar_mood_${key}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return { mood: parsed.mood, note: parsed.note || '' };
+      }
+    } catch { /* ignore */ }
+  }
   return { mood: undefined, note: '' };
 }
 
-function saveDayMood(dateKey: string, mood: string | undefined, note: string) {
+function saveDayMood(date: Date, mood: string | undefined, note: string) {
+  const key = getLocalDateKey(date) || toLocalDateISO(date);
   try {
-    localStorage.setItem(`qmp_calendar_mood_${dateKey}`, JSON.stringify({ mood, note }));
+    localStorage.setItem(`qmp_calendar_mood_${key}`, JSON.stringify({ mood, note }));
   } catch { /* ignore */ }
 }
 
@@ -56,12 +61,12 @@ function formatClockTime(ts: number): string {
 
 export default function DailyQuizLog({ history, selectedDate, onDateChange, onOpenCalendar, onViewResult, onMoodSaved }: Props) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'high' | 'review'>('all');
-  const dateKey = selectedDate.toDateString();
-  const [mood, setMood] = useState<string | undefined>(() => loadDayMood(dateKey).mood);
-  const [note, setNote] = useState<string>(() => loadDayMood(dateKey).note);
+  const dateKey = getLocalDateKey(selectedDate) || toLocalDateISO(selectedDate);
+  const [mood, setMood] = useState<string | undefined>(() => loadDayMood(selectedDate).mood);
+  const [note, setNote] = useState<string>(() => loadDayMood(selectedDate).note);
 
   useEffect(() => {
-    const loaded = loadDayMood(dateKey);
+    const loaded = loadDayMood(selectedDate);
     setMood(loaded.mood);
     setNote(loaded.note);
   }, [dateKey]);
@@ -116,8 +121,8 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
   );
   const dayTotalCorrect = useMemo(() => dayQuizzes.reduce((s, r) => s + (Number(r.correct) || 0), 0), [dayQuizzes]);
 
-  const highQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage >= 75), [dayQuizzes]);
-  const reviewQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage < 75), [dayQuizzes]);
+  const highQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage >= 80), [dayQuizzes]);
+  const reviewQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage < 80), [dayQuizzes]);
 
   const visibleQuizzes = useMemo(() => {
     if (statusFilter === 'high') return highQuizzes;
@@ -158,7 +163,7 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
   }, [dayQuizzes, dayTotalSec]);
 
   const handleSaveMood = () => {
-    saveDayMood(dateKey, mood, note);
+    saveDayMood(selectedDate, mood, note);
     onMoodSaved?.();
     toast.success('✓ Reflection & mood saved');
   };
@@ -335,9 +340,9 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
                         className="w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-foreground/[0.03] hover:bg-foreground/[0.06] border border-border/60 transition-colors active:scale-[0.99] group"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-foreground truncate group-hover:text-primary transition-colors">
+                          <OverflowText as="div" text={r.quizTitle || `Quiz · ${r.totalQuestions} Qs`} className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">
                             {r.quizTitle || `Quiz · ${r.totalQuestions} Qs`}
-                          </div>
+                          </OverflowText>
                           <div className="flex items-center gap-2 mt-0.5 text-[10px] font-semibold text-foreground/45">
                             <span>{r.correct}/{r.totalQuestions} correct</span>
                             <span>·</span>
@@ -347,13 +352,7 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <span className={`text-xs font-black px-2 py-0.5 rounded-lg border ${
-                            r.percentage >= 80
-                              ? 'bg-emerald-500/12 text-emerald-500 border-emerald-500/25'
-                              : r.percentage >= 60
-                                ? 'bg-amber-500/12 text-amber-500 border-amber-500/25'
-                                : 'bg-red-500/12 text-red-500 border-red-500/25'
-                          }`}>
+                          <span className={`text-xs font-black px-2 py-0.5 rounded-lg border ${getScoreBadgeClasses(r.percentage)}`}>
                             {r.percentage}%
                           </span>
                           <ArrowRight className="w-3.5 h-3.5 text-foreground/25 group-hover:text-foreground/60 transition-colors" />

@@ -90,7 +90,7 @@ export default function SettingsScreen({ history, rationaleCache, theme, onTheme
 
   if (view !== 'main') {
     return (
-      <div className="w-full pb-4 animate-fade-in" data-screen="settings-sub">
+      <div className="w-full pb-8 animate-fade-in" data-screen="settings-sub">
         <div className="flex items-center gap-3 mb-4 px-1">
           <button type="button" onClick={() => setView('main')} aria-label="Back to settings" className="grid place-items-center w-10 h-10 rounded-2xl border border-border bg-card/60 text-foreground/70 active:scale-95 transition-transform">
             <ArrowLeft className="w-4 h-4" />
@@ -111,7 +111,7 @@ export default function SettingsScreen({ history, rationaleCache, theme, onTheme
   }
 
   return (
-    <div className="w-full pb-4 animate-fade-in" data-screen="settings">
+    <div className="w-full pb-8 animate-fade-in" data-screen="settings">
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => void onPhoto(e)} aria-label="Choose profile photo" />
 
       <div className="flex items-center gap-3 mb-4 px-1">

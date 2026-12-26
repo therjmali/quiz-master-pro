@@ -9,6 +9,7 @@ import { Markdown } from '@project/components/markdown';
 import { buildRevisionSheetHtml, buildRevisionSheetText } from '../../utils/reports/revisionHtmlBuilder';
 import { exportSmartReport, exportTextReport, wrapHtmlForWord } from '../../utils/reports/htmlReportBuilder';
 import GenerationProgressOverlay from '../GenerationProgressOverlay';
+import { toLocalDateISO } from '../../utils/dateFormat';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
@@ -66,7 +67,7 @@ export default function RevisionNotesModal({ open, onClose, bookmarks, subject, 
     setDownloading(fmt);
     try {
       const title = quizTitle || 'Revision Notes';
-      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const dateStr = toLocalDateISO().replace(/-/g, '');
       const subSuffix = subject ? `_${subject.replace(/[<>:"/\\|?*]/g, '')}` : '';
       const fname = `RevisionNotes${subSuffix}_${dateStr}`;
 

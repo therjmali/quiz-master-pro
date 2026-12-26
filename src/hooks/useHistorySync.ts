@@ -25,13 +25,22 @@ export function parseSummaryRecord(r: any): QuizResult {
   const totalQuestions = r.totalQuestions || correct + wrong + skipped;
   // Always derive percentage from score/maxScore — never trust stored value
   const percentage = maxScore > 0 ? Math.max(0, Math.min(100, Math.round((score / maxScore) * 100))) : (r.percentage || 0);
+  const wrongCount = r.wrongCount || 0;
+  const penalty = r.penalty ?? 0;
+  const inferredScoring = r.scoring ?? (totalQuestions > 0 && maxScore > 0
+    ? {
+        marksPerQuestion: Math.round((maxScore / totalQuestions) * 100) / 100,
+        negativeMarking: penalty > 0,
+        negativeMarks: wrongCount > 0 && penalty > 0 ? Math.round((penalty / wrongCount) * 100) / 100 : 0,
+      }
+    : undefined);
   return {
     id: r.id, totalQuestions,
     quizData: [], userAnswers: [],
     score, maxScore, percentage,
     correct, wrong, skipped,
     gain: r.gain ?? correct,
-    penalty: r.penalty ?? 0,
+    penalty,
     netScore: score,
     accuracy,
     timeTaken: r.timeTakenSeconds || 0,
@@ -45,6 +54,7 @@ export function parseSummaryRecord(r: any): QuizResult {
     parentQuizId: r.parentQuizId || undefined,
     parentQuizTimestamp: undefined,
     notes: r.notes || undefined,
+    scoring: inferredScoring,
   };
 }
 

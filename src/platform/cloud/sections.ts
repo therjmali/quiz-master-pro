@@ -52,6 +52,7 @@ const LS_SECTIONS: SectionInfo[] = [
   { key: 'qmp_disputes', label: 'Question disputes', group: 'progress' },
   { key: 'qmp_mistake_patterns', label: 'Mistake patterns', group: 'progress' },
   { key: 'qmp_negative_marking', label: 'Negative marking', group: 'progress' },
+  { key: 'qmp_nm_config', label: 'Negative marking rules', group: 'progress' },
   { key: 'qmp_study_tracker', label: 'Study tracker', group: 'progress' },
   { key: 'qmp_study_plan', label: 'Study plan', group: 'progress' },
   { key: 'qmp_streak_targets', label: 'Streak targets', group: 'progress' },

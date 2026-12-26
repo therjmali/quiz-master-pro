@@ -279,7 +279,7 @@ export default function ProgressScreen({
   ];
 
   return (
-    <div className="w-full pb-4 animate-fade-in" data-screen="progress">
+    <div className="w-full pb-8 animate-fade-in" data-screen="progress">
       {/* Top bar */}
       <div className="flex items-center justify-between mb-4 px-1 gap-2">
         <div className="min-w-0">

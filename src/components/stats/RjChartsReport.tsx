@@ -6,9 +6,10 @@ import {
   ChevronDown, ChevronRight, Clock, HelpCircle, CalendarDays, Target, TrendingUp,
 } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
-import { fmtDuration, formatTime } from '../../utils/scoring';
+import { fmtDuration, formatTime, getScoreTextClass } from '../../utils/scoring';
 import { formatDateDMY, parseLocalDateInput, parseLocalDateInputEnd } from '../../utils/dateFormat';
 import { getLocalDateKey, normalizeTimestampMs, safeAccuracy, safeTimeTaken } from '../../utils/statsHelpers';
+import OverflowText from '../shared/OverflowText';
 
 type HubWindow = 'month' | '7d' | '15d' | '30d' | 'all' | 'custom';
 
@@ -259,7 +260,7 @@ export function SubjectReportSection({
         ...s,
         color: SUBJECT_PALETTE[idx % SUBJECT_PALETTE.length],
         avgPct: Math.round(s.pctSum / Math.max(s.quizzes.length, 1)),
-        shortName: s.subject.length > 10 ? s.subject.slice(0, 9) + '…' : s.subject,
+        shortName: s.subject.length > 14 ? s.subject.slice(0, 12) + '…' : s.subject,
         timeMins: Math.max(1, Math.round(s.totalSec / 60)),
       }))
       .sort((a, b) => b.quizzes.length - a.quizzes.length || b.avgPct - a.avgPct);
@@ -280,10 +281,22 @@ export function SubjectReportSection({
       </div>
 
       {/* BarChart matching RJ Study Tracker Subjects Progress */}
-      <div className="h-[190px] w-full">
+      <div className="h-[210px] w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={subjectRows} margin={{ top: 6, right: 6, left: -20, bottom: 0 }}>
-            <XAxis dataKey="shortName" tick={{ fontSize: 10, fill: 'hsl(var(--foreground) / 0.55)' }} axisLine={false} tickLine={false} />
+          <BarChart
+            data={subjectRows}
+            margin={{ top: 6, right: 8, left: -18, bottom: subjectRows.length > 4 ? 18 : 4 }}
+          >
+            <XAxis
+              dataKey="shortName"
+              interval={subjectRows.length <= 8 ? 0 : Math.ceil(subjectRows.length / 6) - 1}
+              angle={subjectRows.length > 4 ? -22 : 0}
+              textAnchor={subjectRows.length > 4 ? 'end' : 'middle'}
+              height={subjectRows.length > 4 ? 46 : 26}
+              tick={{ fontSize: 10, fill: 'hsl(var(--foreground) / 0.65)' }}
+              axisLine={false}
+              tickLine={false}
+            />
             <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: 'hsl(var(--foreground) / 0.45)' }} axisLine={false} tickLine={false} />
             <Tooltip
               contentStyle={CHART_TOOLTIP_STYLE}
@@ -297,6 +310,17 @@ export function SubjectReportSection({
             </Bar>
           </BarChart>
         </ResponsiveContainer>
+      </div>
+
+      {/* Explicit Color Legend Strip */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 border-t border-border/40">
+        {subjectRows.map(s => (
+          <span key={`legend-${s.subject}`} className="inline-flex items-center gap-1.5 text-[10px] font-bold text-foreground/75 max-w-full">
+            <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
+            <span className="truncate max-w-[130px]">{s.subject}</span>
+            <span className="text-foreground/45 tabular-nums">{s.avgPct}%</span>
+          </span>
+        ))}
       </div>
 
       {/* Expandable Detailed Breakdown Accordion */}
@@ -313,7 +337,7 @@ export function SubjectReportSection({
                 <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-foreground truncate">{s.subject}</span>
+                    <OverflowText as="span" text={s.subject} className="text-xs font-black text-foreground flex-1 min-w-0">{s.subject}</OverflowText>
                     <span className="text-xs font-black" style={{ color: s.color }}>{s.avgPct}%</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-foreground/10 mt-1.5 overflow-hidden">
@@ -347,7 +371,7 @@ export function SubjectReportSection({
                           {formatDateDMY(q.timestamp)} · {q.correct}/{q.totalQuestions} · {formatTime(q.timeTaken)}
                         </div>
                       </div>
-                      <span className={`text-[11px] font-black ${q.percentage >= 80 ? 'text-emerald-500' : q.percentage >= 60 ? 'text-amber-500' : 'text-red-500'}`}>
+                      <span className={`text-[11px] font-black ${getScoreTextClass(q.percentage)}`}>
                         {q.percentage}%
                       </span>
                     </button>

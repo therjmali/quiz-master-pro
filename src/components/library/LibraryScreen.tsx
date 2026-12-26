@@ -24,7 +24,8 @@ import OverflowText from '../shared/OverflowText';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
 import { usePinnedQuizzes } from '../../hooks/usePinnedQuizzes';
 import { formatTime } from '../../utils/scoring';
-import { formatDateDMY, formatDateShort } from '../../utils/dateFormat';
+import { formatDateDMY, formatDateShort, isSameLocalDay } from '../../utils/dateFormat';
+import { normalizeTimestampMs } from '../../utils/statsHelpers';
 import { toast } from 'sonner';
 import { getHistorySync, setHistory } from '../../utils/historyStore';
 import FileManager from './FileManager';
@@ -810,7 +811,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
 
   const filtered = useMemo(() => {
     const now = Date.now();
-    const todayStr = new Date().toDateString();
+    const refNow = new Date();
     const cutoffs: Record<TimeFilter, number> = { all: 0, today: 0, week: now - 7 * 86400000, month: now - 30 * 86400000 };
     const q = debouncedSearch.toLowerCase();
     let res = sessionHistory.filter(r => {
@@ -818,7 +819,8 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
       const matchFolderSearch = fRefs.some(f => f.name.toLowerCase().includes(q) || f.path.join(' / ').toLowerCase().includes(q));
       const matchSearch = !q || r.quizTitle?.toLowerCase().includes(q) || r.subject?.toLowerCase().includes(q) || r.notes?.toLowerCase().includes(q) || matchFolderSearch || r.quizData?.some(qItem => qItem.question?.toLowerCase().includes(q));
       const matchDiff = diffFilter === 'all' || r.difficulty === diffFilter;
-      const matchTime = timeFilter === 'all' || (timeFilter === 'today' ? new Date(r.timestamp).toDateString() === todayStr : r.timestamp >= cutoffs[timeFilter]);
+      const ts = normalizeTimestampMs(r.timestamp);
+      const matchTime = timeFilter === 'all' || (timeFilter === 'today' ? isSameLocalDay(ts, refNow) : ts >= cutoffs[timeFilter]);
       const matchSubject = effectiveSubjectFilter === 'all' || r.subject === effectiveSubjectFilter;
       const matchFolder = !folderResultIds || folderResultIds.has(r.id || '') || folderResultIds.has(String(r.timestamp));
       return matchSearch && matchDiff && matchTime && matchSubject && matchFolder;
@@ -1021,7 +1023,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
         </DialogContent>
       </Dialog>
 
-      <div className="animate-fade-in pb-4">
+      <div className="animate-fade-in pb-6">
         {/* Header */}
         <div className="pt-1 px-1 mb-3 flex items-center justify-between">
           <div>

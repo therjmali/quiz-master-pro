@@ -23,6 +23,7 @@ import {
 } from '../../utils/backupUtils';
 import { idbGet, idbSet } from '../../utils/indexedDB';
 import { wipeAllLocalStores } from '../../utils/dataReset';
+import { toLocalDateISO } from '../../utils/dateFormat';
 import { getHistorySync, getHistory, setHistory } from '../../utils/historyStore';
 import { getQuizDetailsFromIDB, storeQuizDetail } from '../../hooks/useHistorySync';
 import { AssetStorageService } from '../../storage/AssetStorageService';
@@ -131,7 +132,7 @@ export default function BackupSection({ isLoggedIn, history }: Props) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `quiz-master-pro-backup-${new Date().toISOString().split('T')[0]}.json`;
+      a.download = `quiz-master-pro-backup-${toLocalDateISO()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       localStorage.setItem('qmp_last_local_backup', String(Date.now()));
@@ -275,7 +276,7 @@ export default function BackupSection({ isLoggedIn, history }: Props) {
       });
       backupData._meta.backupScope = 'local-only';
       const jsonStr = JSON.stringify(backupData, null, 2);
-      const fname = `quiz-master-pro-backup-${new Date().toISOString().split('T')[0]}.json`;
+      const fname = `quiz-master-pro-backup-${toLocalDateISO()}.json`;
       await saveBlobFile(fname, new Blob([jsonStr], { type: 'application/json' }));
       localStorage.setItem('qmp_last_local_backup', String(Date.now()));
       toast.success(`Shared backup file (${merged.length} quizzes)`);

@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { usePersistedState } from './usePersistedState';
 import { QuizResult } from '../types/quiz';
+import { isSameLocalDay } from '../utils/dateFormat';
+import { normalizeTimestampMs } from '../utils/statsHelpers';
 
 export type SortOption = 'newest' | 'oldest' | 'highest' | 'lowest' | 'most_questions' | 'fastest';
 export type TimeRange = 'any' | 'today' | 'week' | 'month';
@@ -88,9 +90,10 @@ export function useHistoryFilters(history: QuizResult[]): HistoryFilters {
 
       // Time range
       if (timeFilter !== 'any') {
-        if (timeFilter === 'today' && new Date().toDateString() !== new Date(r.timestamp).toDateString()) return false;
-        if (timeFilter === 'week' && (now - r.timestamp) > 7 * dayMs) return false;
-        if (timeFilter === 'month' && (now - r.timestamp) > 30 * dayMs) return false;
+        const ts = normalizeTimestampMs(r.timestamp);
+        if (timeFilter === 'today' && !isSameLocalDay(ts)) return false;
+        if (timeFilter === 'week' && (now - ts) > 7 * dayMs) return false;
+        if (timeFilter === 'month' && (now - ts) > 30 * dayMs) return false;
       }
 
       return true;
