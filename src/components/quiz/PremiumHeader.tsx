@@ -31,6 +31,9 @@ interface Props {
   // Bookmark & layout mode
   isBookmarked: boolean;
   onToggleBookmark: () => void;
+  bookmarked?: readonly boolean[];
+  correctnessMap?: (boolean | null)[] | null;
+  bookmarkNotice?: { action: 'added' | 'removed'; nonce: number } | null;
   viewMode?: 'card' | 'paper';
   onViewModeChange?: (mode: 'card' | 'paper') => void;
   allowPaperMode?: boolean;
@@ -80,6 +83,7 @@ export default function PremiumHeader({
   totalTimeLeft, totalTimerColor, totalTimerBg, totalTimerPct,
   isFlagged, onToggleFlag,
   isBookmarked, onToggleBookmark,
+  bookmarked, correctnessMap, bookmarkNotice,
   viewMode = 'card', onViewModeChange, allowPaperMode = true,
   isPaused, onTogglePause,
   onPause, onExit, onEditSettings, onEditQuestion,
@@ -132,6 +136,15 @@ export default function PremiumHeader({
               Q{currentIndex + 1}<span className="qh-of">/{totalQuestions}</span>
               <span className="qh-dot" title={currentDifficulty || 'medium'} aria-hidden="true">{diffDot(currentDifficulty)}</span>
               {showSaved && <span className="qh-saved" aria-hidden="true">💾</span>}
+              {bookmarkNotice && (
+                <span
+                  key={bookmarkNotice.nonce}
+                  data-testid="top-bookmark-status"
+                  className={`qh-bm-status ${bookmarkNotice.action === 'added' ? 'is-added' : 'is-removed'}`}
+                >
+                  {bookmarkNotice.action === 'added' ? '🔖 Bookmarked' : 'Bookmark removed'}
+                </span>
+              )}
             </span>
             <span className="qh-sub"><span className="qh-s-wide">{answeredCount} answered · {left} left</span><span className="qh-s-narrow">{answeredCount}✓ · {left} left</span></span>
           </span>
@@ -212,8 +225,14 @@ export default function PremiumHeader({
         </div>
       </div>
 
-      {/* ── Segmented progress: one block per question, primary = attempted, ring = where you are ── */}
-      <SegmentedProgress answered={answered} currentIndex={currentIndex} />
+      {/* ── Segmented progress: top horizontal bar with mode-aware fills + bookmark pips ── */}
+      <SegmentedProgress
+        answered={answered}
+        currentIndex={currentIndex}
+        mode={settings.mode}
+        correctnessMap={correctnessMap}
+        bookmarked={bookmarked}
+      />
     </div>
   );
 }

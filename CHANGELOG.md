@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-27
+
+**Horizontal Auto-Scrolling Footer Navigator, Non-Blocking Top Bookmark Status, Modal Quiz Preview, Redesigned Create Flow & Uncollapsed Categorized Settings, and 2,000-Quiz / 10,000-Question Scale Hardening.**
+
+### Added & Changed
+- **Always-Visible Horizontal Footer Navigator & Mode-Aware Status (`PremiumFooter.tsx`, `PremiumQuestionNav.tsx`, `SegmentedProgress.tsx`, `quizNav.ts`):**
+  - Replaced collapsed-only footer bar with an always-open horizontal scrolling numbered question strip right above `Previous | Submit All | Next`, paired with a live progress track that smoothly auto-scrolls to keep the active question centered.
+  - Enforced mode-aware status indicators: Instant Feedback (`live`) displays emerald ✅ correct and crimson ❌ wrong results per question, while Classic Exam (`submit`) shows neutral primary attempted vs unattempted indicators with zero premature answer leak.
+  - Virtualized horizontal pill windows (`getVisiblePillWindow`) and grid pagination (`100` per page) keep navigation instantaneous even on 10,000-question quizzes.
+- **Non-Blocking Bookmark Feedback on Top Chrome (`QuizScreen.tsx`, `PremiumHeader.tsx`, `SegmentedProgress.tsx`, `index.css`):**
+  - Removed question-covering top-center Bookmark toast popups during quizzes and surfaced bookmark state directly on the top header badge, top horizontal `SegmentedProgress` bar, and footer question pills.
+- **Create Quiz Layout, Auto-Clear & Separate Preview Modal (`SetupScreen.tsx`, `QuizPreview.tsx`, `App.tsx`):**
+  - Added a direct `✕` clear button on the Quiz Name field and preserved `Quiz Name` after attempting/finishing a quiz while automatically clearing the pasted/uploaded questions box (`qmp_input`).
+  - Placed `Preview` directly alongside `Upload · Editor · Paste · Clear`; tapping `Preview` now opens a dedicated `Overlay` modal window with incremental 25-item paging and Q# jump instead of cluttering the form inline.
+  - Organized the Create flow cleanly: `Quiz Name` -> `Upload · Preview · Editor · Paste · Clear` -> `Questions Paste Box + Image/URL/Visual` -> `More options` -> `Settings & Rules`.
+- **Redesigned Uncollapsed Settings & Rules (`SettingsPanel.tsx`, `SetupScreen.tsx`):**
+  - Removed the redundant outer `[Hide]` toggle and accordion friction; all categories (`Mode & Difficulty` on top as most used, `Timer & Pacing`, `Scoring & Marks`, `Theme & Wallpaper`) render uncollapsed by default with 1-tap segmented controls.
+- **Big-Data Scale (`2,000 quizzes` & `10,000+ questions`) (`SetupScreen.tsx`, `QuizPreview.tsx`, `AppGlobalSearch.tsx`, `loadFull.ts`, `CloudDataManager.tsx`, `OverviewTab.tsx`):**
+  - Removed 200-record truncation caps on history import/restore paths, indexed `AppGlobalSearch` once per snapshot with lowercase fast-paths, added concurrency batching in `loadFullResults`, added IndexedDB overflow persistence for massive drafts, and verified 10,000-MCQ parsing & 2,000-quiz history metrics in automated tests.
+
 ## [9.0.0] - 2026-12-26
 
 **Full AntiGem Theme & Auto-Rotate fix across cards/text/buttons, Category Settings navigation, working Search redirect, Navbar brand visibility fix, clean Calendar selection contrast & unobstructed Hero Clock.**

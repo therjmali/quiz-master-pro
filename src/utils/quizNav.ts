@@ -38,3 +38,71 @@ export function tickSeconds(now: number, last: number, maxSeconds = 3600): numbe
   if (!Number.isFinite(d) || d < 0) return 0;
   return Math.min(d, maxSeconds);
 }
+
+export type QuestionNavStatus = 'current' | 'correct' | 'wrong' | 'attempted' | 'skipped' | 'unanswered';
+
+/**
+ * Resolve visual/semantic status of a question pill from quiz mode:
+ *  - `live` (Instant feedback): reveals ✅ correct vs ❌ wrong immediately once answered.
+ *  - `submit` (End submit / Exam): NEVER leaks correctness; only distinguishes attempted vs not attempted.
+ */
+export function resolveQuestionNavStatus(
+  index: number,
+  currentIndex: number,
+  isAnswered: boolean,
+  mode: 'live' | 'submit',
+  correctness?: boolean | null,
+  wasVisited?: boolean,
+): QuestionNavStatus {
+  if (index === currentIndex) return 'current';
+  if (isAnswered) {
+    if (mode === 'live') {
+      if (correctness === true) return 'correct';
+      if (correctness === false) return 'wrong';
+    }
+    return 'attempted';
+  }
+  return wasVisited ? 'skipped' : 'unanswered';
+}
+
+export interface HorizontalPillWindow {
+  start: number;
+  end: number;
+  leftPadPx: number;
+  rightPadPx: number;
+}
+
+/**
+ * Compute an O(1)-DOM window of visible question pills for horizontal scroll strips so
+ * quizzes with 10,000+ questions stay completely lag-free.
+ */
+export function getVisiblePillWindow(
+  total: number,
+  scrollLeft: number,
+  viewportWidth: number,
+  currentIndex: number,
+  itemStride = 42,
+  overscan = 24,
+): HorizontalPillWindow {
+  if (total <= 0) return { start: 0, end: -1, leftPadPx: 0, rightPadPx: 0 };
+  if (total <= 120) return { start: 0, end: total - 1, leftPadPx: 0, rightPadPx: 0 };
+
+  let start: number;
+  let end: number;
+  if (viewportWidth <= 0) {
+    start = Math.max(0, currentIndex - overscan);
+    end = Math.min(total - 1, currentIndex + overscan + 20);
+  } else {
+    const firstVisible = Math.floor(Math.max(0, scrollLeft) / itemStride);
+    const visibleCount = Math.max(8, Math.ceil(viewportWidth / itemStride));
+    start = Math.max(0, firstVisible - overscan);
+    end = Math.min(total - 1, firstVisible + visibleCount + overscan);
+  }
+
+  return {
+    start,
+    end,
+    leftPadPx: start * itemStride,
+    rightPadPx: Math.max(0, (total - 1 - end) * itemStride),
+  };
+}

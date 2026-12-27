@@ -1,11 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { ChevronDown, ChevronUp, Target, Zap, Info, Clock, Timer, AlarmClock, BookOpen, Sparkles } from 'lucide-react';
+import { Target, Zap, Info, Clock, Timer, AlarmClock, BookOpen, Sparkles } from 'lucide-react';
 import { QuizSettings } from '../../types/quiz';
 import SkinPicker from '../quiz/SkinPicker';
 import { skinDef, useQuizSkin } from '../../utils/quizSkinStore';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@project/components/ui/select';
 
 interface SettingsPanelProps {
   settings: QuizSettings;
@@ -84,8 +81,8 @@ function Presets({ values, current, onSelect, isCustom, onCustom, format = (v: n
         <button key={v} onClick={() => onSelect(v)}
           className={`px-3 py-1.5 rounded-lg text-xs font-black border transition-all ${
             !isCustom && current === v
-              ? 'bg-primary/20 border-primary/40 text-primary-foreground shadow-md scale-105'
-              : 'bg-foreground/[0.04] border-foreground/10 text-foreground/60 hover:border-foreground/25 hover:text-foreground hover:bg-foreground/[0.08]'
+              ? 'bg-primary border-primary text-primary-foreground shadow-sm scale-[1.03]'
+              : 'bg-foreground/[0.04] border-foreground/10 text-foreground/65 hover:border-foreground/25 hover:text-foreground hover:bg-foreground/[0.08]'
           }`}
         >{format(v)}</button>
       ))}
@@ -145,27 +142,6 @@ function ScorePreview({ settings }: { settings: QuizSettings }) {
         </span>
       </div>
     </div>
-  );
-}
-
-// ─── Styled Select ────────────────────────────────────────────────────────────
-function DarkSelect({ value, onValueChange, options, compact }: {
-  value: string; onValueChange: (v: string) => void;
-  options: { value: string; label: string }[]; compact?: boolean;
-}) {
-  return (
-    <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger className={`${compact ? 'flex-1 min-w-0' : 'w-full'} h-auto ${compact ? 'py-2.5 px-3' : 'py-3.5 px-4'} bg-foreground/[0.06] border-foreground/[0.08] text-foreground text-sm rounded-xl focus:ring-primary focus:ring-1 focus:border-primary hover:bg-foreground/[0.08] transition-colors`}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="bg-card border-border text-foreground shadow-2xl">
-        {options.map(o => (
-          <SelectItem key={o.value} value={o.value} className="text-foreground/80 hover:text-foreground focus:bg-foreground/10 focus:text-foreground cursor-pointer py-2.5">
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }
 
@@ -336,37 +312,14 @@ function TrainingFeedbackCard({
 const MARKS_PRESETS = [1, 2, 3, 4];
 const NEG_PRESETS = [0.25, 0.5, 0.75, 1.0];
 
-function CollapsibleSection({ title, icon, badge, children, defaultOpen = false, collapsible = false }: {
-  title: string; icon: React.ReactNode; badge?: string; children: React.ReactNode; defaultOpen?: boolean; collapsible?: boolean;
-}) {
-  const [open, setOpen] = useState(!collapsible || defaultOpen);
-  if (!collapsible) return <>{children}</>;
-  return (
-    <div className="border border-foreground/[0.07] rounded-xl overflow-hidden">
-      <button
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center gap-2.5 px-4 py-3.5 text-sm font-black text-foreground/80 hover:bg-foreground/[0.03] transition-colors"
-      >
-        {icon}
-        <span className="flex-1 text-left">{title}</span>
-        {badge && (
-          <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
-            {badge}
-          </span>
-        )}
-        <ChevronDown className={`w-4 h-4 text-foreground/30 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div className="px-4 pb-4 pt-2 border-t border-foreground/[0.05]">
-          {children}
-        </div>
-      )}
-    </div>
-  );
-}
+const DIFFICULTY_PILLS: { value: QuizSettings['difficulty']; emoji: string; label: string }[] = [
+  { value: 'all', emoji: '🎲', label: 'Mixed' },
+  { value: 'easy', emoji: '🟢', label: 'Easy' },
+  { value: 'medium', emoji: '🟡', label: 'Medium' },
+  { value: 'hard', emoji: '🔴', label: 'Hard' },
+];
 
-export default function SettingsPanel({ settings, onChange, collapsible = false }: SettingsPanelProps) {
-  const [scoringOpen, setScoringOpen] = useState(false);
+export default function SettingsPanel({ settings, onChange, collapsible: _collapsible = false }: SettingsPanelProps) {
   const [customMarks, setCustomMarks] = useState(!MARKS_PRESETS.includes(settings.marksPerQuestion));
   const [customNeg, setCustomNeg] = useState(!NEG_PRESETS.includes(settings.negativeMarks));
   const skinInfo = skinDef(useQuizSkin());
@@ -388,343 +341,373 @@ export default function SettingsPanel({ settings, onChange, collapsible = false 
     ? settings.totalTimerValue * (settings.totalTimerUnit === 'min' ? 60 : 1)
     : 0;
 
-  const difficultyOptions = [
-    { value: 'all',    label: '🎲 Mixed (Auto-detect)' },
-    { value: 'easy',   label: '🟢 Easy Only' },
-    { value: 'medium', label: '🟡 Medium Only' },
-    { value: 'hard',   label: '🔴 Hard Only' },
-  ];
-
-  const modeOptions = [
-    { value: 'submit', label: '📋 Classic Exam (Submit at end)' },
-    { value: 'live',   label: '⚡ Instant Feedback (Training)' },
-  ];
-
-  // Adaptive CAT mode (separate from quiz mode)
   const isAdaptive = settings.adaptiveMode === true;
 
-  const timerUnitOptions = [
-    { value: 'sec', label: 'Seconds' },
-    { value: 'min', label: 'Minutes' },
-  ];
-
   return (
-    <div className="space-y-5">
-      {!collapsible && (
-        <div className="flex items-center gap-2">
-          <Zap className="w-3.5 h-3.5 text-primary" />
-          <span className="text-[10px] font-black text-foreground/35 uppercase tracking-[0.12em]">Settings &amp; Rules</span>
-        </div>
-      )}
-
+    <div className="space-y-4" data-testid="settings-panel-uncollapsed">
       {/* ── Live Mode Active Banner ── */}
       {settings.mode === 'live' && (
-        <div className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-3">
+        <div className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/25 rounded-2xl px-4 py-3">
           <span className="text-lg leading-none flex-shrink-0">⚡</span>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-black text-amber-300 leading-tight">LIVE MODE</p>
-            <p className="text-[10px] text-amber-400/60 mt-0.5">Instant Feedback active — answers revealed per question</p>
+            <p className="text-xs font-black text-amber-500 dark:text-amber-300 leading-tight">INSTANT FEEDBACK ACTIVE</p>
+            <p className="text-[10.5px] text-foreground/60 mt-0.5">Shows ✅/❌ &amp; explanation right after every answer</p>
           </div>
-          <span className="text-[9px] font-black px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300 flex-shrink-0 whitespace-nowrap">
-            ON
+          <span className="text-[9px] font-black px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/35 text-amber-600 dark:text-amber-300 flex-shrink-0">
+            LIVE
           </span>
         </div>
       )}
 
-      <div className={collapsible ? 'space-y-2.5' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
-        {/* ── Left column ── */}
-        <CollapsibleSection title="Mode & Difficulty" icon={<Sparkles className="w-3.5 h-3.5 text-primary" />} badge={`${settings.mode === 'live' ? '⚡ Live' : '📋 Exam'} · ${settings.difficulty}`} collapsible={collapsible} defaultOpen>
-        <div className="space-y-4">
-          <div>
-            <label className="block text-[10px] font-black text-foreground/35 mb-2 uppercase tracking-widest">Difficulty</label>
-            <DarkSelect value={settings.difficulty} onValueChange={v => set({ difficulty: v as QuizSettings['difficulty'] })} options={difficultyOptions} />
+      {/* ══ CATEGORY 1 (TOP — MOST FREQUENT): MODE, DIFFICULTY & BEHAVIOR ══ */}
+      <section className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.025] p-4 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-black text-foreground">Mode &amp; Difficulty</h3>
           </div>
+          <span className="text-[10px] font-extrabold text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-full">
+            Most Used
+          </span>
+        </div>
 
-          <div>
-            <label className="block text-[10px] font-black text-foreground/35 mb-2 uppercase tracking-widest">Quiz Mode</label>
-            <DarkSelect value={settings.mode} onValueChange={v => set({ mode: v as QuizSettings['mode'] })} options={modeOptions} />
+        {/* Quiz Mode — Direct 2-Card Picker (no dropdown) */}
+        <div>
+          <span className="block text-[10px] font-black text-foreground/45 mb-2 uppercase tracking-widest">Quiz Mode</span>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Quiz Mode">
+            {[
+              { val: 'live' as const, emoji: '⚡', title: 'Instant Feedback', desc: 'Live ✅/❌ & rationale' },
+              { val: 'submit' as const, emoji: '📋', title: 'Classic Exam', desc: 'Submit all at the end' },
+            ].map(opt => {
+              const active = settings.mode === opt.val;
+              return (
+                <button
+                  key={opt.val}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => set({ mode: opt.val })}
+                  className={`flex flex-col items-start gap-0.5 rounded-2xl border p-3 text-left transition-all active:scale-[0.98] ${
+                    active
+                      ? 'bg-primary/12 border-primary text-foreground shadow-sm ring-1 ring-primary/25'
+                      : 'bg-foreground/[0.03] border-foreground/[0.08] text-foreground/65 hover:border-foreground/20'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 w-full">
+                    <span className="text-base leading-none">{opt.emoji}</span>
+                    <span className="text-xs font-black truncate">{opt.title}</span>
+                  </div>
+                  <span className="text-[10px] font-medium text-foreground/50 leading-tight">{opt.desc}</span>
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          {/* ── Adaptive CAT Mode ── */}
-          <div className="bg-purple-500/5 border border-purple-500/15 rounded-xl p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-base">🧠</span>
-                <div>
-                  <span className="text-xs font-black text-purple-300">Adaptive (CAT)</span>
-                  <p className="text-[9px] text-foreground/30 mt-0.5">AI adjusts difficulty based on your answers</p>
-                </div>
-              </div>
-              <Toggle checked={isAdaptive} onChange={v => set({ adaptiveMode: v })} />
+        {/* Difficulty — Single-tap 4-Pill Segment */}
+        <div>
+          <span className="block text-[10px] font-black text-foreground/45 mb-2 uppercase tracking-widest">Difficulty Filter</span>
+          <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Difficulty filter">
+            {DIFFICULTY_PILLS.map(d => {
+              const active = settings.difficulty === d.value;
+              return (
+                <button
+                  key={d.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => set({ difficulty: d.value })}
+                  className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] font-black border transition-all active:scale-95 ${
+                    active
+                      ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                      : 'bg-foreground/[0.04] border-foreground/[0.08] text-foreground/65 hover:bg-foreground/[0.08]'
+                  }`}
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >
+                  <span>{d.emoji}</span>
+                  <span className="truncate">{d.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Quick Behavior Switches (Shuffle, Adaptive CAT, Mock Exam) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-foreground/[0.07] bg-background/40 px-3 py-2.5">
+            <div className="min-w-0">
+              <span className="block text-xs font-black text-foreground">🔀 Shuffle Questions</span>
+              <span className="block text-[9.5px] text-foreground/45">Randomize question order</span>
             </div>
-            {isAdaptive && (
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {['📈 Escalates on correct streak', '📉 Drops on wrong streak', '🎯 Calibrates skill level'].map(r => (
-                  <span key={r} className="text-[9px] font-bold text-purple-400/60 bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 rounded-md">{r}</span>
+            <Toggle checked={!!settings.shuffleQuestions} onChange={v => set({ shuffleQuestions: v })} label="Shuffle Questions" />
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-foreground/[0.07] bg-background/40 px-3 py-2.5">
+            <div className="min-w-0">
+              <span className="block text-xs font-black text-foreground">🔃 Shuffle Options</span>
+              <span className="block text-[9.5px] text-foreground/45">Randomize choice order</span>
+            </div>
+            <Toggle checked={!!settings.shuffleOptions} onChange={v => set({ shuffleOptions: v })} label="Shuffle Options" />
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-purple-500/20 bg-purple-500/[0.06] px-3 py-2.5">
+            <div className="min-w-0">
+              <span className="block text-xs font-black text-purple-600 dark:text-purple-300">🧠 Adaptive (CAT)</span>
+              <span className="block text-[9.5px] text-foreground/45">Adapts difficulty dynamically</span>
+            </div>
+            <Toggle checked={isAdaptive} onChange={v => set({ adaptiveMode: v })} label="Adaptive Mode" />
+          </div>
+
+          {settings.mode === 'submit' && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-500/20 bg-blue-500/[0.06] px-3 py-2.5">
+              <div className="min-w-0">
+                <span className="block text-xs font-black text-blue-600 dark:text-blue-300">🏛️ Mock Exam</span>
+                <span className="block text-[9.5px] text-foreground/45">No going back · strict</span>
+              </div>
+              <Toggle checked={settings.mockExamMode === true} onChange={v => set({ mockExamMode: v })} label="Mock Exam Mode" />
+            </div>
+          )}
+        </div>
+
+        {/* Feedback Popup Rules — shown automatically when Instant Feedback mode is active */}
+        {settings.mode === 'live' && <TrainingFeedbackCard settings={settings} set={set} />}
+      </section>
+
+      {/* ══ CATEGORY 2: TIMER & PACING (UNCOLLAPSED) ══ */}
+      <section className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.025] p-4 space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-black text-foreground">Timer &amp; Pacing</h3>
+          </div>
+          <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
+            {settings.timerMode === 'off' ? 'No timer' : settings.timerMode === 'per-question' ? `${settings.timerValue}${settings.timerUnit}/Q` : autoTotal ? `${settings.totalMinutesPerQuestion}m × Q` : `${settings.totalTimerValue}${settings.totalTimerUnit ?? 'min'} total`}
+          </span>
+        </div>
+
+        <TimerModeSegment value={settings.timerMode ?? 'off'} onChange={handleTimerMode} />
+
+        {settings.timerMode === 'per-question' && (
+          <div className="space-y-2.5 pl-2.5 border-l-2 border-primary/35">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black text-foreground/50 uppercase tracking-wider">
+                ⏱ Time per question{' '}
+                {perQSecs > 0 && (
+                  <span className="text-emerald-500 ml-1 normal-case">
+                    ({perQSecs >= 60 ? `${Math.floor(perQSecs / 60)}m ${perQSecs % 60 > 0 ? `${perQSecs % 60}s` : ''}` : `${perQSecs}s`})
+                  </span>
+                )}
+              </span>
+              <div className="inline-flex rounded-lg border border-border bg-foreground/[0.04] p-0.5">
+                {(['sec', 'min'] as const).map(u => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => set({ timerUnit: u })}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-all ${settings.timerUnit === u ? 'bg-primary text-primary-foreground' : 'text-foreground/55'}`}
+                    style={{ minHeight: 0, minWidth: 0 }}
+                  >
+                    {u === 'sec' ? 'Sec' : 'Min'}
+                  </button>
                 ))}
               </div>
-            )}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                type="number" min="5" max="600" value={settings.timerValue}
+                onChange={e => set({ timerValue: Math.max(1, Math.min(600, +e.target.value)) })}
+                className="bg-foreground/[0.06] border border-foreground/15 rounded-xl px-3 py-1.5 text-sm text-center focus:border-primary focus:outline-none text-foreground font-black w-20"
+              />
+              {(settings.timerUnit === 'sec' ? [15, 30, 45, 60, 90] : [1, 2, 3, 5]).map(v => (
+                <button key={v} type="button" onClick={() => set({ timerValue: v })}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black border transition-all ${
+                    settings.timerValue === v
+                      ? 'bg-primary border-primary text-primary-foreground'
+                      : 'bg-foreground/[0.04] border-foreground/10 text-foreground/65 hover:border-foreground/25'
+                  }`}
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >{v}{settings.timerUnit === 'sec' ? 's' : 'm'}</button>
+              ))}
+            </div>
           </div>
+        )}
 
-          {/* ── Mock Exam Mode ── */}
-          {settings.mode === 'submit' && (
-            <div className="bg-blue-500/5 border border-blue-500/15 rounded-xl p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-base">🏛️</span>
-                  <div>
-                    <span className="text-xs font-black text-blue-300">Mock Exam Mode</span>
-                    <p className="text-[9px] text-foreground/30 mt-0.5">Strict exam simulation — no going back, no rationale</p>
-                  </div>
-                </div>
-                <Toggle checked={settings.mockExamMode === true} onChange={v => set({ mockExamMode: v })} />
+        {autoTotal && (
+          <div className="space-y-1.5 pl-2.5 border-l-2 border-amber-500/40">
+            <p className="text-[11px] font-black text-amber-500">
+              ⏳ Exam clock: {settings.totalMinutesPerQuestion} min × number of questions
+            </p>
+            <p className="text-[10.5px] text-foreground/55 leading-relaxed">
+              Calculates total duration automatically from question count when starting.
+            </p>
+            <button
+              type="button"
+              onClick={() => set({ totalMinutesPerQuestion: undefined })}
+              className="text-[11px] font-bold text-primary hover:underline"
+              style={{ minHeight: 0, minWidth: 0 }}
+            >
+              Switch to fixed minutes
+            </button>
+          </div>
+        )}
+
+        {settings.timerMode === 'total' && !autoTotal && (
+          <div className="space-y-2.5 pl-2.5 border-l-2 border-amber-500/40">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black text-foreground/50 uppercase tracking-wider">
+                ⏳ Total quiz time{' '}
+                {totalSecs > 0 && (
+                  <span className="text-amber-500 ml-1 normal-case">
+                    ({totalSecs >= 60 ? `${Math.floor(totalSecs / 60)}m ${totalSecs % 60 > 0 ? `${totalSecs % 60}s` : ''}` : `${totalSecs}s`})
+                  </span>
+                )}
+              </span>
+              <div className="inline-flex rounded-lg border border-border bg-foreground/[0.04] p-0.5">
+                {(['min', 'sec'] as const).map(u => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => set({ totalTimerUnit: u })}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-black transition-all ${(settings.totalTimerUnit ?? 'min') === u ? 'bg-amber-500 text-white' : 'text-foreground/55'}`}
+                    style={{ minHeight: 0, minWidth: 0 }}
+                  >
+                    {u === 'min' ? 'Min' : 'Sec'}
+                  </button>
+                ))}
               </div>
-              {settings.mockExamMode && (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {['🔒 No back navigation', '🙈 No rationale', '⏰ Auto-submit on timeout'].map(r => (
-                    <span key={r} className="text-[9px] font-bold text-blue-400/60 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-md">{r}</span>
-                  ))}
-                </div>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                type="number" min="1" max="300" value={settings.totalTimerValue ?? 30}
+                onChange={e => set({ totalTimerValue: Math.max(1, Math.min(300, +e.target.value)) })}
+                className="bg-foreground/[0.06] border border-amber-500/25 rounded-xl px-3 py-1.5 text-sm text-center focus:border-amber-500/60 focus:outline-none text-foreground font-black w-20"
+              />
+              {(settings.totalTimerUnit === 'min' ? [10, 15, 20, 30, 45, 60] : [60, 120, 180, 300]).map(v => (
+                <button key={v} type="button" onClick={() => set({ totalTimerValue: v })}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black border transition-all ${
+                    settings.totalTimerValue === v
+                      ? 'bg-amber-500 border-amber-500 text-white'
+                      : 'bg-foreground/[0.04] border-foreground/10 text-foreground/65 hover:border-amber-500/35'
+                  }`}
+                  style={{ minHeight: 0, minWidth: 0 }}
+                >{v}{(settings.totalTimerUnit ?? 'min') === 'min' ? 'm' : 's'}</button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {settings.timerMode === 'off' && (
+          <p className="text-[11px] text-foreground/45 font-medium">No timer — practice at your own pace.</p>
+        )}
+      </section>
+
+      {/* ══ CATEGORY 3: SCORING & MARKS (UNCOLLAPSED) ══ */}
+      <section className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.025] p-4 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Target className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-black text-foreground">Scoring &amp; Marks</h3>
+          </div>
+          <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
+            +{settings.marksPerQuestion}/Q {settings.negativeMarking ? `· −${settings.negativeMarks}` : '· No neg'}
+          </span>
+        </div>
+
+        {/* Marks per question */}
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs font-black text-foreground/75">Marks per Question</span>
+            <span className="text-base font-black text-primary tabular-nums">{settings.marksPerQuestion}</span>
+          </div>
+          <Presets
+            values={MARKS_PRESETS} current={settings.marksPerQuestion}
+            onSelect={v => { set({ marksPerQuestion: v }); setCustomMarks(false); }}
+            isCustom={customMarks} onCustom={() => setCustomMarks(true)}
+          />
+          {customMarks ? (
+            <input type="number" min="0.5" max="50" step="0.5" value={settings.marksPerQuestion}
+              onChange={e => set({ marksPerQuestion: parseFloat(e.target.value) || 1 })}
+              className="mt-2 w-full bg-foreground/[0.06] border border-purple-500/40 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-purple-400 font-bold"
+              placeholder="e.g. 2.5" autoFocus />
+          ) : (
+            <PremiumSlider value={Math.min(settings.marksPerQuestion, 4)} min={1} max={4} step={0.5}
+              onChange={v => { set({ marksPerQuestion: v }); setCustomMarks(false); }} />
+          )}
+        </div>
+
+        {/* Negative marking */}
+        <div className="border-t border-foreground/[0.07] pt-3.5">
+          <div className="flex items-center justify-between">
+            <div>
+              <span className="block text-xs font-black text-foreground/75">Negative Marking</span>
+              <span className="block text-[10px] text-foreground/45">Deduct marks for wrong answers</span>
+            </div>
+            <Toggle checked={settings.negativeMarking} onChange={v => set({ negativeMarking: v })} label="Negative Marking" />
+          </div>
+          {settings.negativeMarking && (
+            <div className="mt-3 pl-3 border-l-2 border-destructive/40 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-foreground/55 font-bold uppercase tracking-wider">Deduction per wrong</span>
+                <span className="text-base font-black text-rose-500 tabular-nums">−{settings.negativeMarks}</span>
+              </div>
+              <Presets values={NEG_PRESETS} current={settings.negativeMarks}
+                onSelect={v => { set({ negativeMarks: v }); setCustomNeg(false); }}
+                isCustom={customNeg} onCustom={() => setCustomNeg(true)} format={v => `${v}`} />
+              {customNeg ? (
+                <input type="number" min="0.05" max="20" step="0.05" value={settings.negativeMarks}
+                  onChange={e => set({ negativeMarks: parseFloat(e.target.value) || 0.25 })}
+                  className="w-full bg-foreground/[0.06] border border-destructive/40 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-destructive font-bold"
+                  placeholder="e.g. 0.33" autoFocus />
+              ) : (
+                <PremiumSlider value={Math.min(settings.negativeMarks, 1)} min={0.25} max={1} step={0.25}
+                  onChange={v => { set({ negativeMarks: v }); setCustomNeg(false); }}
+                  accentClass="bg-destructive" />
               )}
             </div>
           )}
-
-          {/* ── Instant Feedback Popup — shown only in 'live' mode ── */}
-          {settings.mode === 'live' && (
-            <TrainingFeedbackCard settings={settings} set={set} />
-          )}
         </div>
-        </CollapsibleSection>
 
-        {/* ── Right column ── */}
-        <CollapsibleSection title="Timer" icon={<Clock className="w-3.5 h-3.5 text-primary" />} badge={settings.timerMode === 'off' ? 'Off' : settings.timerMode === 'per-question' ? `Per Q` : autoTotal ? `${settings.totalMinutesPerQuestion}m × Q` : 'Total'} collapsible={collapsible}>
-        <div className="space-y-4">
-
-          {/* ══ TIMER SECTION — Two modes: Per Question & Total Quiz ══ */}
-          <div className={collapsible ? '' : 'bg-foreground/[0.03] rounded-xl border border-foreground/[0.07] p-4'}>
-            <div className="flex items-center gap-2 mb-3">
-              <Clock className="w-3.5 h-3.5 text-primary" />
-              <span className="text-sm font-black text-foreground/80">Quiz Timer</span>
-            </div>
-
-            {/* 3-way mode selector */}
-            <TimerModeSegment value={settings.timerMode ?? 'off'} onChange={handleTimerMode} />
-
-            {/* ─ Per Question settings ─ */}
-            {settings.timerMode === 'per-question' && (
-              <div className="mt-3 space-y-2 pl-1 border-l-2 border-primary/30">
-                <p className="text-[9px] font-black text-foreground/35 uppercase tracking-widest px-2">
-                  ⏱ Time per question
-                  {perQSecs > 0 && (
-                    <span className="text-emerald-400 ml-2 normal-case font-bold">
-                      {perQSecs >= 60
-                        ? `${Math.floor(perQSecs / 60)}m ${perQSecs % 60 > 0 ? `${perQSecs % 60}s` : ''}`
-                        : `${perQSecs}s`}
-                    </span>
-                  )}
-                </p>
-                <div className="flex gap-2 px-2">
-                  <input
-                    type="number" min="5" max="600" value={settings.timerValue}
-                    onChange={e => set({ timerValue: Math.max(1, Math.min(600, +e.target.value)) })}
-                    className="bg-foreground/[0.06] border border-foreground/10 rounded-lg px-3 py-2.5 text-sm text-center focus:border-primary focus:outline-none text-foreground font-black w-20"
-                  />
-                  <DarkSelect value={settings.timerUnit} onValueChange={v => set({ timerUnit: v as QuizSettings['timerUnit'] })} options={timerUnitOptions} compact />
-                </div>
-                <div className="flex gap-1.5 flex-wrap px-2">
-                  {(settings.timerUnit === 'sec' ? [15, 30, 45, 60, 90] : [1, 2, 3, 5]).map(v => (
-                    <button key={v} onClick={() => set({ timerValue: v })}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition-all ${
-                        settings.timerValue === v
-                          ? 'bg-primary/20 border-primary/40 text-primary-foreground'
-                          : 'bg-foreground/[0.04] border-foreground/10 text-foreground/50 hover:border-foreground/20 hover:text-foreground'
-                      }`}
-                    >{v}{settings.timerUnit === 'sec' ? 's' : 'm'}</button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* ─ Total Quiz settings ─ */}
-            {autoTotal && (
-              <div className="mt-3 space-y-2 pl-1 border-l-2 border-amber-500/40">
-                <p className="text-[9px] font-black text-foreground/35 uppercase tracking-widest px-2">
-                  ⏳ Exam clock
-                  <span className="text-amber-400 ml-2 normal-case font-bold">{settings.totalMinutesPerQuestion} min × number of questions</span>
-                </p>
-                <p className="text-[10px] text-foreground/50 px-2 leading-relaxed">
-                  One timer for the whole quiz, calculated from the question count when you start. Free navigation between questions.
-                </p>
-                <p className="text-[9px] text-amber-400/60 px-2 font-medium leading-relaxed">
-                  ⚠️ Quiz auto-submits when the time expires. Answers, rationales and score are shown after submission.
-                </p>
-                <button
-                  onClick={() => set({ totalMinutesPerQuestion: undefined })}
-                  className="mx-2 text-[10px] font-bold text-amber-300/80 hover:text-amber-300 underline underline-offset-2"
-                >
-                  Use a fixed total time instead
-                </button>
-              </div>
-            )}
-
-            {settings.timerMode === 'total' && !autoTotal && (
-              <div className="mt-3 space-y-2 pl-1 border-l-2 border-amber-500/40">
-                <p className="text-[9px] font-black text-foreground/35 uppercase tracking-widest px-2">
-                  ⏳ Total quiz time
-                  {totalSecs > 0 && (
-                    <span className="text-amber-400 ml-2 normal-case font-bold">
-                      {totalSecs >= 60
-                        ? `${Math.floor(totalSecs / 60)}m ${totalSecs % 60 > 0 ? `${totalSecs % 60}s` : ''}`
-                        : `${totalSecs}s`}
-                    </span>
-                  )}
-                </p>
-                <div className="flex gap-2 px-2">
-                  <input
-                    type="number" min="1" max="300" value={settings.totalTimerValue ?? 30}
-                    onChange={e => set({ totalTimerValue: Math.max(1, Math.min(300, +e.target.value)) })}
-                    className="bg-foreground/[0.06] border border-amber-500/20 rounded-lg px-3 py-2.5 text-sm text-center focus:border-amber-500/50 focus:outline-none text-foreground font-black w-20"
-                  />
-                  <DarkSelect
-                    value={settings.totalTimerUnit ?? 'min'}
-                    onValueChange={v => set({ totalTimerUnit: v as QuizSettings['totalTimerUnit'] })}
-                    options={timerUnitOptions}
-                    compact
-                  />
-                </div>
-                <div className="flex gap-1.5 flex-wrap px-2">
-                  {(settings.totalTimerUnit === 'min' ? [10, 15, 20, 30, 45, 60] : [60, 120, 180, 300]).map(v => (
-                    <button key={v} onClick={() => set({ totalTimerValue: v })}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition-all ${
-                        settings.totalTimerValue === v
-                          ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
-                          : 'bg-foreground/[0.04] border-foreground/10 text-foreground/50 hover:border-amber-500/20 hover:text-amber-300'
-                      }`}
-                    >{v}{settings.totalTimerUnit === 'min' ? 'm' : 's'}</button>
-                  ))}
-                </div>
-                <p className="text-[9px] text-amber-400/60 px-2 font-medium leading-relaxed">
-                  ⚠️ Quiz auto-submits when total time expires
-                </p>
-              </div>
-            )}
-
-            {settings.timerMode === 'off' && (
-              <p className="text-[9px] text-foreground/25 mt-2 font-medium">No timer — attempt at your own pace</p>
-            )}
+        {/* Part marks (multiple answer / match / sequence) */}
+        <div className="border-t border-foreground/[0.07] pt-3.5" data-testid="partial-marking-row">
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0">
+              <span className="block text-xs font-black text-foreground/75">Part marks</span>
+              <span className="block text-[10px] leading-snug text-foreground/45">Multiple-answer, match and sequence questions earn a share of the marks.</span>
+            </span>
+            <Toggle checked={!!settings.partialMarking} onChange={v => set({ partialMarking: v })} label="Part marks" />
           </div>
-
         </div>
-        </CollapsibleSection>
 
-          {/* Scoring Accordion */}
-          <CollapsibleSection title="Scoring & Marks" icon={<Target className="w-3.5 h-3.5 text-primary" />} badge={`${settings.marksPerQuestion}/Q${settings.negativeMarking ? ` · -${settings.negativeMarks}` : ''}`} collapsible={collapsible}>
-          <div className={collapsible ? '' : 'bg-foreground/[0.03] rounded-xl border border-foreground/[0.07] overflow-hidden'}>
-            {/* In accordion mode the outer section already is the header — no second one. */}
-            {!collapsible && <button onClick={() => setScoringOpen(o => !o)}
-              className="w-full flex items-center justify-between p-4 text-sm text-foreground/80 font-black focus:outline-none hover:bg-foreground/[0.04] transition-colors">
-              <span className="flex items-center gap-2">
-                <Target className="w-3.5 h-3.5 text-primary" /> Scoring &amp; Marks
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-primary font-bold bg-primary/10 px-2 py-0.5 rounded-md border border-primary/20">
-                  {settings.marksPerQuestion}/Q {settings.negativeMarking ? `· -${settings.negativeMarks} pen` : ''}
-                </span>
-                {scoringOpen ? <ChevronUp className="w-4 h-4 text-foreground/40" /> : <ChevronDown className="w-4 h-4 text-foreground/40" />}
-              </div>
-            </button>}
-
-            {(scoringOpen || collapsible) && (
-              <div className={`px-4 pb-5 pt-4 space-y-5 ${collapsible ? '' : 'border-t border-foreground/[0.05]'}`}>
-                {/* Marks per question */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-black text-foreground/60">Marks per Question</span>
-                    <span className="text-lg font-black text-primary tabular-nums">{settings.marksPerQuestion}</span>
-                  </div>
-                  <Presets
-                    values={MARKS_PRESETS} current={settings.marksPerQuestion}
-                    onSelect={v => { set({ marksPerQuestion: v }); setCustomMarks(false); }}
-                    isCustom={customMarks} onCustom={() => setCustomMarks(true)}
-                  />
-                  {customMarks ? (
-                    <input type="number" min="0.5" max="50" step="0.5" value={settings.marksPerQuestion}
-                      onChange={e => set({ marksPerQuestion: parseFloat(e.target.value) || 1 })}
-                      className="mt-2 w-full bg-foreground/[0.06] border border-purple-500/40 rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-purple-400 font-bold"
-                      placeholder="e.g. 2.5" autoFocus />
-                  ) : (
-                    <PremiumSlider value={Math.min(settings.marksPerQuestion, 4)} min={1} max={4} step={0.5}
-                      onChange={v => { set({ marksPerQuestion: v }); setCustomMarks(false); }} />
-                  )}
-                </div>
-
-                {/* Negative marking */}
-                <div className="border-t border-foreground/[0.05] pt-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-foreground/60">Negative Marking</span>
-                    <Toggle checked={settings.negativeMarking} onChange={v => set({ negativeMarking: v })} />
-                  </div>
-                  {settings.negativeMarking && (
-                    <div className="mt-3 pl-3 border-l-2 border-destructive/40 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] text-foreground/50 font-bold uppercase tracking-wider">Deduction per wrong</span>
-                        <span className="text-lg font-black text-red-400 tabular-nums">−{settings.negativeMarks}</span>
-                      </div>
-                      <Presets values={NEG_PRESETS} current={settings.negativeMarks}
-                        onSelect={v => { set({ negativeMarks: v }); setCustomNeg(false); }}
-                        isCustom={customNeg} onCustom={() => setCustomNeg(true)} format={v => `${v}`} />
-                      {customNeg ? (
-                        <input type="number" min="0.05" max="20" step="0.05" value={settings.negativeMarks}
-                          onChange={e => set({ negativeMarks: parseFloat(e.target.value) || 0.25 })}
-                          className="w-full bg-foreground/[0.06] border border-destructive/40 rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-destructive font-bold"
-                          placeholder="e.g. 0.33" autoFocus />
-                      ) : (
-                        <PremiumSlider value={Math.min(settings.negativeMarks, 1)} min={0.25} max={1} step={0.25}
-                          onChange={v => { set({ negativeMarks: v }); setCustomNeg(false); }}
-                          accentClass="bg-destructive" />
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Part marks (multiple answer / match / sequence) */}
-                <div className="border-t border-foreground/[0.05] pt-4" data-testid="partial-marking-row">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="min-w-0">
-                      <span className="block text-xs font-black text-foreground/60">Part marks</span>
-                      <span className="block text-[10px] leading-snug text-foreground/40">Multiple-answer, match and sequence questions earn a share of the marks. Off = all or nothing.</span>
-                    </span>
-                    <Toggle checked={!!settings.partialMarking} onChange={v => set({ partialMarking: v })} />
-                  </div>
-                </div>
-
-                {/* Pass Mark */}
-                <div className="border-t border-foreground/[0.05] pt-4">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-black text-foreground/60">Pass Mark</span>
-                    <span className={`text-lg font-black tabular-nums ${settings.passMark >= 75 ? 'text-red-400' : settings.passMark >= 50 ? 'text-amber-400' : 'text-emerald-400'}`}>{settings.passMark}%</span>
-                  </div>
-                  <Presets values={[33, 40, 50, 60, 75]} current={settings.passMark}
-                    onSelect={v => set({ passMark: v })} isCustom={false} onCustom={() => {}}
-                    format={v => `${v}%`} hideCustom />
-                  <PremiumSlider value={settings.passMark} min={0} max={100} step={5}
-                    onChange={v => set({ passMark: v })} />
-                </div>
-
-                <ScorePreview settings={settings} />
-              </div>
-            )}
+        {/* Pass Mark */}
+        <div className="border-t border-foreground/[0.07] pt-3.5">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs font-black text-foreground/75">Pass Mark</span>
+            <span className={`text-base font-black tabular-nums ${settings.passMark >= 75 ? 'text-rose-500' : settings.passMark >= 50 ? 'text-amber-500' : 'text-emerald-500'}`}>{settings.passMark}%</span>
           </div>
-      </CollapsibleSection>
+          <Presets values={[33, 40, 50, 60, 75]} current={settings.passMark}
+            onSelect={v => set({ passMark: v })} isCustom={false} onCustom={() => {}}
+            format={v => `${v}%`} hideCustom />
+          <PremiumSlider value={settings.passMark} min={0} max={100} step={5}
+            onChange={v => set({ passMark: v })} />
+        </div>
 
-          {/* App & Quiz Theme */}
-          <CollapsibleSection title="Theme & Wallpaper" icon={<Sparkles className="w-3.5 h-3.5 text-primary" />} badge={`${skinInfo.emoji} ${skinInfo.name}`} collapsible={collapsible}>
-          <div className={collapsible ? '' : 'md:col-span-2 bg-foreground/[0.03] rounded-xl border border-foreground/[0.07] p-4'} data-testid="setup-skin">
-            <p className="mb-3 text-[11px] font-medium leading-snug text-foreground/45">Choose from 44+ themes &amp; 18 scenic wallpapers. Works across the app &amp; during quizzes.</p>
-            <SkinPicker />
+        <ScorePreview settings={settings} />
+      </section>
+
+      {/* ══ CATEGORY 4: THEME & APPEARANCE (UNCOLLAPSED) ══ */}
+      <section className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.025] p-4 space-y-2.5" data-testid="setup-skin">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-black text-foreground">Theme &amp; Wallpaper</h3>
           </div>
-          </CollapsibleSection>
-      </div>
+          <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
+            {skinInfo.emoji} {skinInfo.name}
+          </span>
+        </div>
+        <p className="text-[11px] font-medium leading-snug text-foreground/50">Choose from 44+ themes &amp; 18 scenic wallpapers across app &amp; quizzes.</p>
+        <SkinPicker />
+      </section>
     </div>
   );
 }

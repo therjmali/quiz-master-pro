@@ -469,14 +469,14 @@ const OverviewTab = React.memo(function OverviewTab({ history, filteredHistory, 
         ]),
     );
     if (mode === 'fresh') {
-      setHistory(importPending.items.slice(0, 200));
+      setHistory(importPending.items);
     } else {
       let existing: QuizResult[] = [];
       try { existing = getHistorySync(); } catch {}
       const map = new Map<number, QuizResult>();
       for (const r of existing) map.set(r.timestamp, r);
       for (const r of importPending.items) map.set(r.timestamp, r);
-      const merged = Array.from(map.values()).sort((a, b) => b.timestamp - a.timestamp).slice(0, 200);
+      const merged = Array.from(map.values()).sort((a, b) => b.timestamp - a.timestamp);
       setHistory(merged);
     }
     toast.success(`✅ ${mode === 'fresh' ? 'Fresh' : 'Overlap'} import: ${importPending.items.length} quizzes! Reloading…`);

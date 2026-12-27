@@ -375,14 +375,14 @@ export default function CloudDataManager({ open, onClose, onSync, isLoggedIn }: 
 
       if (historyItems.length > 0) {
         if (mode === 'fresh') {
-          setHistory(historyItems.slice(0, 200));
+          setHistory(historyItems);
         } else {
           let existing: any[] = [];
           try { existing = getHistorySync(); } catch { /* */ }
           const merged = new Map<number, any>();
           for (const r of existing) merged.set(r.timestamp, r);
           for (const r of historyItems) merged.set(r.timestamp, r);
-          const mergedArr = Array.from(merged.values()).sort((a, b) => b.timestamp - a.timestamp).slice(0, 200);
+          const mergedArr = Array.from(merged.values()).sort((a, b) => b.timestamp - a.timestamp);
           setHistory(mergedArr);
         }
         syncSubjectsFromHistory(historyItems);

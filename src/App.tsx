@@ -1594,7 +1594,9 @@ function AppContent() {
       onSaveResult={historySync.saveResult}
       onResultReady={handleResultReady}
       screen={screen}
-      onCreateFormReset={() => setSettings(s => ({ ...s, quizTitle: '' }))}
+      onCreateFormReset={() => {
+        try { localStorage.removeItem('qmp_input'); } catch {}
+      }}
     >
       <AppScreens
         history={historySync.history} setHistory={historySync.setHistory}

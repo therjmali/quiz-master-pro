@@ -3,7 +3,8 @@ import QuizPreview from './QuizPreview';
 import ImageAttachPanel from './ImageAttachPanel';
 import { KIND_META, COPY_PROMPT_ALL_TYPES, COPY_PROMPT_IMAGE_ONLY, COPY_PROMPT_TEXT_ONLY, questionImageVersion, subscribeQuestionImages } from '../../question';
 import { scanBookImagePlaceholders } from '../../question/visualParse';
-import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle, Maximize2, Minimize2, FileCode, RotateCcw, Wand2, Trash2, Pencil } from 'lucide-react';
+import { Clipboard, Upload, X, Rocket, Play, BookOpen, Loader2, FileText, FileSpreadsheet, ChevronDown, ChevronRight, Camera, Check, Sparkles, ArrowRight, SlidersHorizontal, Image as ImageIcon, Link2, Scissors, AlertTriangle, Maximize2, Minimize2, FileCode, RotateCcw, Wand2, Trash2, Pencil, Eye } from 'lucide-react';
+import { idbGet, idbSet, idbDelete } from '../../utils/indexedDB';
 import { toast } from 'sonner';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { hapticTap } from '../../utils/haptics';
@@ -297,12 +298,20 @@ export default function SetupScreen({
   isEditingActiveQuiz, onReturnToQuiz, featureVisibility, onOpenApiKeys,
   onOpenTemplates,
 }: Props) {
-  const [text, setText] = useState(() => localStorage.getItem('qmp_input') || '');
-  const hasSavedDraft = !text.trim() && !!(localStorage.getItem('qmp_input')?.trim());
+  const [text, setText] = useState(() => {
+    try {
+      const saved = localStorage.getItem('qmp_input') || '';
+      return saved === '__IDB__' ? '' : saved;
+    } catch { return ''; }
+  });
+  const hasSavedDraft = !text.trim() && (() => {
+    try { const raw = localStorage.getItem('qmp_input'); return !!raw && raw !== '__IDB__' && !!raw.trim(); } catch { return false; }
+  })();
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [showPhotoQuiz, setShowPhotoQuiz] = useState(false);
   const [showExportImport, setShowExportImport] = useState(false);
@@ -333,13 +342,22 @@ export default function SetupScreen({
   const visualFileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const zenTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const quizTitleInputRef = useRef<HTMLInputElement>(null);
 
-  // Tablet / desktop: the settings column is visible by default; phones keep it tucked away.
-  const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 1024px)').matches);
-
-  // Suggest "Daily Practice" as default quiz name if not set
+  // Hydrate oversized (10k-question) draft from IndexedDB if stored there
   useEffect(() => {
-    if (!settings.quizTitle && !isEditingActiveQuiz) {
+    try {
+      if (localStorage.getItem('qmp_input') === '__IDB__') {
+        idbGet<string>('qmp_input_idb').then(v => { if (v) setText(v); }).catch(() => {});
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  // Suggest "Daily Practice" only on fresh initial creation if user didn't explicitly clear Quiz Name
+  useEffect(() => {
+    let cleared = false;
+    try { cleared = sessionStorage.getItem('qmp_title_cleared') === '1'; } catch {}
+    if (!settings.quizTitle && !isEditingActiveQuiz && !cleared) {
       onSettingsChange({ ...settings, quizTitle: 'Daily Practice' });
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -352,7 +370,37 @@ export default function SetupScreen({
     }
   }, []); // eslint-disable-line
 
-  useEffect(() => { localStorage.setItem('qmp_input', text); }, [text]);
+  useEffect(() => {
+    try {
+      if (!text) {
+        localStorage.removeItem('qmp_input');
+        idbDelete('qmp_input_idb').catch(() => {});
+      } else if (text.length > 400_000) {
+        localStorage.setItem('qmp_input', '__IDB__');
+        idbSet('qmp_input_idb', text).catch(() => {});
+      } else {
+        localStorage.setItem('qmp_input', text);
+      }
+    } catch {
+      idbSet('qmp_input_idb', text).catch(() => {});
+    }
+  }, [text]);
+
+  const clearQuestionsOnly = useCallback((recordUndo = false) => {
+    if (recordUndo && text) setUndoStack(s => [...s.slice(-9), text]);
+    setText('');
+    setFiles([]);
+    setAttachedBookItems({});
+    setError('');
+    setShowPreviewModal(false);
+    try { localStorage.removeItem('qmp_input'); } catch {}
+    idbDelete('qmp_input_idb').catch(() => {});
+  }, [text]);
+
+  const launchCreatedQuiz = useCallback((questions: QuizQuestion[], folderId?: string | null) => {
+    clearQuestionsOnly(false);
+    onStartQuiz(questions, folderId);
+  }, [clearQuestionsOnly, onStartQuiz]);
 
   // ── Sync subjects from history on mount ──
   useEffect(() => {
@@ -430,10 +478,11 @@ export default function SetupScreen({
     }
   }, [settings.quizTitle]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Live "how many questions were detected" while pasting (debounced, parse-only, no AI) ──
+  // ── Live "how many questions were detected" while pasting (adaptive debounce for up to 10k Qs) ──
   const [debouncedText, setDebouncedText] = useState(text);
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedText(text), 300);
+    const delay = text.length > 80_000 ? 600 : 280;
+    const t = setTimeout(() => setDebouncedText(text), delay);
     return () => clearTimeout(t);
   }, [text]);
   // A question that names a picture waits for it: attaching the picture re-reads the text.
@@ -663,7 +712,10 @@ export default function SetupScreen({
     if (visualFileRef.current) visualFileRef.current.value = '';
   };
 
-  const visualTargets = useMemo(() => scanEditorVisualTargets(debouncedText), [debouncedText]);
+  const visualTargets = useMemo(
+    () => (debouncedText.length > 600_000 ? [] : scanEditorVisualTargets(debouncedText)),
+    [debouncedText],
+  );
 
   const pendingJumpLineRef = useRef<number | null>(null);
 
@@ -780,7 +832,7 @@ export default function SetupScreen({
   }, [expandedEditor]);
 
   const bookQueueItems: BookQueueItem[] = useMemo(() => {
-    const liveMatches = scanBookImagePlaceholders(text);
+    const liveMatches = text.includes('[IMG_NEEDED') ? scanBookImagePlaceholders(text) : [];
     const merged: BookQueueItem[] = [];
     // Include previously attached items whose asset tag still lives in the editor text
     for (const attached of Object.values(attachedBookItems)) {
@@ -963,9 +1015,9 @@ export default function SetupScreen({
       const filtered = settings.difficulty === 'all' ? questions : questions.filter(q => q.difficulty === settings.difficulty);
       if (filtered.length === 0 && questions.length > 0) {
         toast('No questions matched that difficulty. Using all.');
-        onStartQuiz(questions, targetFolderId);
+        launchCreatedQuiz(questions, targetFolderId);
       } else {
-        onStartQuiz(filtered.length > 0 ? filtered : questions, targetFolderId);
+        launchCreatedQuiz(filtered.length > 0 ? filtered : questions, targetFolderId);
       }
     } catch (e: any) {
       // ── Offline fallback: try local parser when AI fails ──
@@ -975,7 +1027,7 @@ export default function SetupScreen({
           if (fallbackQs.length > 0) {
             toast.success(`⚡ AI unavailable — parsed ${fallbackQs.length} questions offline!`);
             const filtered = settings.difficulty === 'all' ? fallbackQs : fallbackQs.filter(q => q.difficulty === settings.difficulty);
-            onStartQuiz(filtered.length > 0 ? filtered : fallbackQs, targetFolderId);
+            launchCreatedQuiz(filtered.length > 0 ? filtered : fallbackQs, targetFolderId);
             setLoading(false);
             return;
           }
@@ -1363,7 +1415,7 @@ export default function SetupScreen({
               {text && (
                 <button
                   type="button"
-                  onClick={() => { setUndoStack(s => [...s.slice(-9), text]); setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                  onClick={() => clearQuestionsOnly(true)}
                   className="flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/14 px-2.5 py-1.5 text-[11px] font-black text-rose-600 dark:text-rose-400"
                   style={{ minHeight: 0, minWidth: 0 }}
                 >
@@ -1395,7 +1447,7 @@ export default function SetupScreen({
           {visualTargets.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-border/40 px-4 py-2 shrink-0">
               <span className="text-[10px] font-black uppercase tracking-wider text-foreground/40 shrink-0 mr-1">Jump:</span>
-              {visualTargets.map(t => (
+              {visualTargets.slice(0, 120).map(t => (
                 <button
                   key={t.id}
                   type="button"
@@ -1595,102 +1647,107 @@ export default function SetupScreen({
           const merged = new Map<number, QuizResult>();
           for (const r of existing) merged.set(r.timestamp, r);
           for (const r of records) merged.set(r.timestamp, r);
-          const arr = Array.from(merged.values()).sort((a, b) => b.timestamp - a.timestamp).slice(0, 200);
+          const arr = Array.from(merged.values()).sort((a, b) => b.timestamp - a.timestamp);
           setHistory(arr);
         }}
       />
 
-      {/* ── Refined Studio Command Header ── */}
-      <div className="rounded-3xl border border-foreground/[0.08] bg-card/70 p-2.5 sm:p-3 space-y-2 backdrop-blur-md shadow-sm">
-        <AISourceControls prefs={aiPrefs} onChange={(p) => { onAiPrefsChange(p); if (p.reportHelper !== aiPrefs.reportHelper) onReportHelperChange(p.reportHelper); }} onAddKey={onOpenApiKeys} />
-        <div className="cq-rail flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          <ShuffleControlsButton
-            shuffleQuestions={settings.shuffleQuestions}
-            shuffleOptions={settings.shuffleOptions}
-            onToggleQuestions={v => set({ shuffleQuestions: v })}
-            onToggleOptions={v => set({ shuffleOptions: v })}
-            onSetBoth={(q, o) => set({ shuffleQuestions: q, shuffleOptions: o })}
+      {/* Separate Preview Window Modal — opens on Preview tap without cluttering Create */}
+      <Overlay
+        open={showPreviewModal}
+        onClose={() => setShowPreviewModal(false)}
+        kind="sheet"
+        layer="sheet"
+        className="max-w-2xl"
+        label="Quiz Preview"
+      >
+        <OverlayHeader
+          title="Quiz Preview"
+          subtitle={settings.quizTitle?.trim() || 'Inspect parsed questions & answer check'}
+          icon={<Eye className="w-4 h-4 text-primary" />}
+          onClose={() => setShowPreviewModal(false)}
+        />
+        <OverlayBody>
+          <QuizPreview
+            questions={detection?.questions ?? []}
+            issues={detection?.issues.length ?? 0}
+            duplicates={detection?.duplicates.length ?? 0}
+            words={detection?.words ?? 0}
+            text={debouncedText}
+            fileNames={files.map(f => f.name)}
+            pending={detection?.pending}
+            quizTitle={settings.quizTitle}
+            subject={settings.subject}
+            inModal
           />
-          {featureVisibility?.photoQuiz !== false && (
+        </OverlayBody>
+        <OverlayFooter>
+          <div className="flex w-full items-center gap-2">
             <button
-              onClick={() => setShowPhotoQuiz(true)}
-              className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
-              style={{ minHeight: 0, minWidth: 0 }}
-              title="Quick quiz from photo (OCR)"
+              type="button"
+              onClick={() => setShowPreviewModal(false)}
+              className="flex-1 rounded-xl border border-border bg-foreground/5 py-3 text-sm font-bold text-foreground/70 hover:bg-foreground/10"
             >
-              📷 <span>Photo</span>
+              Close
             </button>
-          )}
-          {featureVisibility?.highlighter !== false && (
             <button
-              onClick={() => { if (text.trim().length > 10) setShowHighlighter(true); else toast('📖 Paste at least 10 characters first', { duration: 2000 }); }}
-              className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap ${
-                text.trim().length > 10
-                  ? 'text-amber-600 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25'
-                  : 'text-foreground/35 bg-foreground/[0.03] border border-foreground/8'
-              }`}
-              style={{ minHeight: 0, minWidth: 0 }}
-              title="Highlight text to create targeted quiz"
+              type="button"
+              disabled={loading || !hasContent}
+              onClick={() => { setShowPreviewModal(false); handleGenerate(); }}
+              className="flex-[1.6] rounded-xl bg-primary py-3 text-sm font-black text-primary-foreground active:scale-[0.98] disabled:opacity-40"
             >
-              📖 <span>Highlight</span>
+              {ctaTitle}
             </button>
-          )}
-          <CopyPromptButton />
-          <button
-            onClick={() => { setFormatGuideSection('types'); setShowFormatGuide(true); }}
-            className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
-            style={{ minHeight: 0, minWidth: 0 }}
-            title="15 Supported MCQ formats & templates"
-          >
-            📋 <span>15 Formats</span>
-          </button>
+          </div>
+        </OverlayFooter>
+      </Overlay>
 
-          <div className="flex-shrink-0 w-px h-5 bg-border/60 mx-0.5" />
-
-          {featureVisibility?.csvImport !== false && (
-            <button
-              onClick={() => setShowBulkImport(true)}
-              className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
-              style={{ minHeight: 0, minWidth: 0 }}
-              title="Bulk import from CSV"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" /> <span>CSV</span>
-            </button>
-          )}
-          <button
-            onClick={() => setShowExportImport(true)}
-            className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
-            style={{ minHeight: 0, minWidth: 0 }}
-            title="Export & Import quizzes"
-          >
-            ↔️ <span>Transfer</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Main Form Card ── */}
+      {/* ── Main Form Grid: Quiz Name + Content + Preview/Tools -> More Options -> Settings & Rules ── */}
       <div className="cq-grid">
       <div className="cq-main">
 
-        {/* Section 2: Content */}
+        {/* Section 1: Quiz Name & Questions Box */}
         <section className="cq-card">
-        <CardHead icon={<FileText className="w-4 h-4" />} title="Quiz name & content" sub="Name it, then paste MCQs or notes, or upload a file" />
+        <CardHead icon={<FileText className="w-4 h-4" />} title="Quiz name & content" sub="Name it, upload or paste MCQs, then configure rules below" />
         <div className="cq-card-body space-y-3">
-          {/* Quiz Name */}
+          {/* Quiz Name with cross (✕) clear button */}
           <div>
-            <SectionLabel><BookOpen className="w-3 h-3" /> Quiz Name <span className="text-foreground/20 normal-case font-normal tracking-normal">— optional</span></SectionLabel>
+            <SectionLabel><BookOpen className="w-3 h-3" /> Quiz Name <span className="text-foreground/25 normal-case font-normal tracking-normal">— stays after quiz</span></SectionLabel>
             <div className="relative">
               <input
+                ref={quizTitleInputRef}
                 type="text"
+                data-testid="quiz-title-input"
                 value={settings.quizTitle}
-                onChange={e => set({ quizTitle: e.target.value.slice(0, 60) })}
+                onChange={e => {
+                  try { sessionStorage.removeItem('qmp_title_cleared'); } catch {}
+                  set({ quizTitle: e.target.value.slice(0, 60) });
+                }}
                 placeholder="e.g. Chapter 5 · Mock Exam 1 · Daily Practice"
                 maxLength={60}
-                className="w-full bg-foreground/[0.04] border border-foreground/[0.08] hover:border-foreground/15 focus:border-primary/50 rounded-xl px-4 py-3.5 text-sm text-foreground placeholder-foreground/25 focus:outline-none transition-colors pr-14"
+                className="w-full bg-foreground/[0.04] border border-foreground/[0.08] hover:border-foreground/15 focus:border-primary/50 rounded-xl px-4 py-3.5 text-sm text-foreground placeholder-foreground/25 focus:outline-none transition-colors pr-24"
               />
-              <span className={`absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-bold tabular-nums pointer-events-none ${settings.quizTitle.length > 50 ? 'text-amber-400' : 'text-foreground/20'}`}>
-                {settings.quizTitle.length}/60
-              </span>
+              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                <span className={`text-[10px] font-bold tabular-nums pointer-events-none ${settings.quizTitle.length > 50 ? 'text-amber-400' : 'text-foreground/25'}`}>
+                  {settings.quizTitle.length}/60
+                </span>
+                {settings.quizTitle.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="clear-quiz-name"
+                    aria-label="Clear quiz name"
+                    onClick={() => {
+                      try { sessionStorage.setItem('qmp_title_cleared', '1'); } catch {}
+                      set({ quizTitle: '' });
+                      quizTitleInputRef.current?.focus();
+                    }}
+                    className="grid place-items-center w-7 h-7 rounded-full bg-foreground/[0.07] hover:bg-rose-500/15 text-foreground/60 hover:text-rose-500 transition-colors active:scale-90 cursor-pointer"
+                    style={{ minHeight: 0, minWidth: 0 }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
             {/* Quiz type chips — Horizontal Swipe Row */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 -mx-1 px-1 scroll-smooth mt-3">
@@ -1700,7 +1757,15 @@ export default function SetupScreen({
                 return (
                   <button
                     key={s.label}
-                    onClick={() => set({ quizTitle: isActive ? '' : full })}
+                    onClick={() => {
+                      if (isActive) {
+                        try { sessionStorage.setItem('qmp_title_cleared', '1'); } catch {}
+                        set({ quizTitle: '' });
+                      } else {
+                        try { sessionStorage.removeItem('qmp_title_cleared'); } catch {}
+                        set({ quizTitle: full });
+                      }
+                    }}
                     className={`flex-shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold border px-3 py-2 rounded-xl transition-all active:scale-95 ${
                       isActive
                         ? 'bg-primary/20 border-primary/40 text-foreground shadow-sm'
@@ -1760,16 +1825,48 @@ export default function SetupScreen({
             onChange={handleFileAdd}
           />
 
-          {/* Top Header Bar of Paste Box: Upload · Green Paste · Red Clear (side-by-side) · Undo · Editor */}
+          {/* Primary Action Bar: Upload · Preview · Editor · Paste · Clear */}
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
               disabled={loading}
-              className="flex items-center gap-1.5 bg-foreground/[0.05] border border-foreground/12 text-foreground/80 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+              className="flex items-center gap-1.5 bg-foreground/[0.05] border border-foreground/12 text-foreground/85 text-xs font-bold py-2 px-2.5 rounded-xl transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
               style={{ minHeight: 0, minWidth: 0 }}
             >
-              <Upload className="w-3.5 h-3.5" /> <span>Upload</span>
+              <Upload className="w-3.5 h-3.5 text-primary" /> <span>Upload</span>
+            </button>
+            <button
+              type="button"
+              data-testid="open-preview-btn"
+              onClick={() => setShowPreviewModal(true)}
+              disabled={loading}
+              className={`flex items-center gap-1.5 border text-xs font-black py-2 px-2.5 rounded-xl transition-all active:scale-95 cursor-pointer ${
+                hasContent
+                  ? 'bg-primary/12 border-primary/35 text-primary hover:bg-primary/18'
+                  : 'bg-foreground/[0.04] border-foreground/12 text-foreground/60 hover:text-foreground'
+              }`}
+              style={{ minHeight: 0, minWidth: 0 }}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Preview</span>
+              {detection && detection.total > 0 && (
+                <span className="rounded-full bg-primary text-primary-foreground px-1.5 py-0.2 text-[10px] font-black tabular-nums leading-tight">
+                  {detection.total}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setExpandedEditor(true);
+                window.requestAnimationFrame(() => zenTextareaRef.current?.focus());
+              }}
+              className="flex items-center gap-1 rounded-xl border border-primary/25 bg-primary/[0.08] px-2.5 py-2 text-xs font-black text-primary transition-all active:scale-95 cursor-pointer"
+              title="Open focused keyboard editor"
+              style={{ minHeight: 0, minWidth: 0 }}
+            >
+              <Maximize2 className="w-3.5 h-3.5" /> <span>Editor</span>
             </button>
             <button
               type="button"
@@ -1783,11 +1880,12 @@ export default function SetupScreen({
             {(text || files.length > 0) && (
               <button
                 type="button"
-                onClick={() => { setUndoStack(s => [...s.slice(-9), text]); setText(''); setFiles([]); setAttachedBookItems({}); setError(''); localStorage.removeItem('qmp_input'); }}
+                data-testid="clear-questions-btn"
+                onClick={() => clearQuestionsOnly(true)}
                 className="flex items-center gap-1 bg-rose-500/14 border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/22 text-xs font-black py-2 px-2.5 rounded-xl transition-all active:scale-95 cursor-pointer"
                 style={{ minHeight: 0, minWidth: 0 }}
               >
-                <span>🗑️</span> <span>Clear</span>
+                <Trash2 className="w-3.5 h-3.5" /> <span>Clear</span>
               </button>
             )}
             {undoStack.length > 0 && (
@@ -1811,20 +1909,6 @@ export default function SetupScreen({
                 ↻ Draft
               </button>
             )}
-            <div className="ml-auto flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setExpandedEditor(true);
-                  window.requestAnimationFrame(() => zenTextareaRef.current?.focus());
-                }}
-                className="flex items-center gap-1 rounded-xl border border-primary/25 bg-primary/[0.08] px-2.5 py-2 text-xs font-black text-primary transition-all active:scale-95"
-                title="Open focused keyboard editor"
-                style={{ minHeight: 0, minWidth: 0 }}
-              >
-                <Maximize2 className="w-3.5 h-3.5" /> <span>Editor</span>
-              </button>
-            </div>
           </div>
 
           {hasWrapperCode && (
@@ -2095,7 +2179,7 @@ export default function SetupScreen({
                 try {
                   const qs = localOfflineParser(text);
                   toast.success(`⚡ Parsed ${qs.length} questions offline!`);
-                  onStartQuiz(qs, targetFolderId);
+                  launchCreatedQuiz(qs, targetFolderId);
                 } catch (err: any) {
                   setError(`Could not load questions — ${err?.message || 'check the required format.'}`);
                 }
@@ -2106,24 +2190,76 @@ export default function SetupScreen({
 
         </section>
 
-        {/* Preview — what will be created */}
-        <QuizPreview
-          questions={detection?.questions ?? []}
-          issues={detection?.issues.length ?? 0}
-          duplicates={detection?.duplicates.length ?? 0}
-          words={detection?.words ?? 0}
-          text={debouncedText}
-          fileNames={files.map(f => f.name)}
-          pending={detection?.pending}
-          quizTitle={settings.quizTitle}
-          subject={settings.subject}
-        />
-
-        {/* Section 1: Identity */}
+        {/* Section 2: More Options & Quick Studio Tools */}
         <section className="cq-card">
-        <CardHead icon={<SlidersHorizontal className="w-4 h-4" />} title="More options" sub="Quick mode, subject and where to save" />
+        <CardHead icon={<SlidersHorizontal className="w-4 h-4" />} title="More options" sub="Subject, folder, AI source & quick creation tools" />
         <div className="cq-card-body space-y-4">
-          {/* Quick Templates — Collapsible + Horizontal Slider */}
+          {/* Quick Creation & AI Controls (compact single dock) */}
+          <div className="space-y-2 rounded-2xl border border-foreground/[0.07] bg-foreground/[0.025] p-2.5">
+            <AISourceControls prefs={aiPrefs} onChange={(p) => { onAiPrefsChange(p); if (p.reportHelper !== aiPrefs.reportHelper) onReportHelperChange(p.reportHelper); }} onAddKey={onOpenApiKeys} />
+            <div className="cq-rail flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <ShuffleControlsButton
+                shuffleQuestions={settings.shuffleQuestions}
+                shuffleOptions={settings.shuffleOptions}
+                onToggleQuestions={v => set({ shuffleQuestions: v })}
+                onToggleOptions={v => set({ shuffleOptions: v })}
+                onSetBoth={(q, o) => set({ shuffleQuestions: q, shuffleOptions: o })}
+              />
+              {featureVisibility?.photoQuiz !== false && (
+                <button
+                  onClick={() => setShowPhotoQuiz(true)}
+                  className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+                  style={{ minHeight: 0, minWidth: 0 }}
+                  title="Quick quiz from photo (OCR)"
+                >
+                  📷 <span>Photo</span>
+                </button>
+              )}
+              {featureVisibility?.highlighter !== false && (
+                <button
+                  onClick={() => { if (text.trim().length > 10) setShowHighlighter(true); else toast('📖 Paste at least 10 characters first', { duration: 2000 }); }}
+                  className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap ${
+                    text.trim().length > 10
+                      ? 'text-amber-600 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25'
+                      : 'text-foreground/35 bg-foreground/[0.03] border border-foreground/8'
+                  }`}
+                  style={{ minHeight: 0, minWidth: 0 }}
+                  title="Highlight text to create targeted quiz"
+                >
+                  📖 <span>Highlight</span>
+                </button>
+              )}
+              <CopyPromptButton />
+              <button
+                onClick={() => { setFormatGuideSection('types'); setShowFormatGuide(true); }}
+                className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+                style={{ minHeight: 0, minWidth: 0 }}
+                title="15 Supported MCQ formats & templates"
+              >
+                📋 <span>15 Formats</span>
+              </button>
+              {featureVisibility?.csvImport !== false && (
+                <button
+                  onClick={() => setShowBulkImport(true)}
+                  className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+                  style={{ minHeight: 0, minWidth: 0 }}
+                  title="Bulk import from CSV"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" /> <span>CSV</span>
+                </button>
+              )}
+              <button
+                onClick={() => setShowExportImport(true)}
+                className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold text-foreground/65 hover:text-foreground bg-foreground/[0.05] border border-foreground/10 px-2.5 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+                style={{ minHeight: 0, minWidth: 0 }}
+                title="Export & Import quizzes"
+              >
+                ↔️ <span>Transfer</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Templates — Horizontal Slider */}
           {featureVisibility?.templates !== false && (
             <>
             <TemplateSlider
@@ -2161,45 +2297,15 @@ export default function SetupScreen({
         </section>
       </div>
 
-        {/* Section 4: Settings & Rules — Ultra-premium Refined Toggle */}
-        <aside className="cq-side cq-card">
+        {/* Section 3: Settings & Rules — Categorized & Uncollapsed by Default (no Hide annoyance) */}
+        <aside className="cq-side cq-card" data-testid="settings-rules-card">
+        <CardHead
+          icon={<SlidersHorizontal className="w-4 h-4" />}
+          title="Settings & Rules"
+          sub={`${settings.mode === 'live' ? '⚡ Instant' : '📋 Exam'} · ${settings.difficulty === 'all' ? 'Mixed' : settings.difficulty} · ${settings.timerMode === 'off' ? 'No timer' : settings.timerMode === 'per-question' ? `${settings.timerValue}${settings.timerUnit}/Q` : 'Total timer'} · ${settings.marksPerQuestion}/Q${settings.negativeMarking ? ` (−${settings.negativeMarks})` : ''}`}
+        />
         <div className="cq-card-body">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setAdvancedSettingsOpen(p => !p)}
-              className="flex items-center gap-2.5 text-left group flex-1 min-w-0"
-            >
-              <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary group-hover:scale-105 transition-all shrink-0">
-                <SlidersHorizontal className="w-4 h-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs sm:text-sm font-black text-foreground">Settings &amp; Rules</span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/20 shrink-0">
-                    {advancedSettingsOpen ? 'Hide' : 'Customize'}
-                  </span>
-                </div>
-                <p className="text-[10px] text-foreground/45 mt-0.5 font-medium truncate">
-                  {settings.mode === 'live' ? '⚡ Instant' : '📋 Exam'} • {settings.difficulty === 'all' ? 'Mixed' : settings.difficulty} • {settings.timerMode === 'off' ? 'No timer' : settings.timerMode === 'per-question' ? `${settings.timerValue}${settings.timerUnit}/Q` : 'Total timer'} • {settings.marksPerQuestion}/Q{settings.negativeMarking ? ` (-${settings.negativeMarks})` : ''}
-                </p>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setAdvancedSettingsOpen(p => !p)}
-              className="h-8 w-8 rounded-full border border-border/70 bg-card/60 flex items-center justify-center text-foreground/50 hover:text-foreground transition-all active:scale-95 shrink-0 ml-2"
-              aria-label="Toggle settings"
-            >
-              <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${advancedSettingsOpen ? 'rotate-180' : ''}`} />
-            </button>
-          </div>
-
-          {advancedSettingsOpen && (
-            <div className="pt-3 animate-fade-in border-t border-border/40 mt-3">
-              <SettingsPanel settings={settings} onChange={userSettingsChange} collapsible={true} />
-            </div>
-          )}
+          <SettingsPanel settings={settings} onChange={userSettingsChange} />
         </div>
         </aside>
       </div>

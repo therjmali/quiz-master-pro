@@ -251,6 +251,8 @@ export default function QuizScreen({
   const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
   const [rippleTarget, setRippleTarget] = useState<{ qIdx: number; optIdx: number } | null>(null);
   const [fileTree, setFileTree] = useState<FileNode>(() => loadFileTree());
+  const [bookmarkNotice, setBookmarkNotice] = useState<{ action: 'added' | 'removed'; nonce: number } | null>(null);
+  const bookmarkTimerRef = useRef<number | null>(null);
   const paused = externalPaused ?? isPaused;
 
   const canUsePaperMode = settings.timerMode !== 'per-question' && !settings.mockExamMode;
@@ -293,6 +295,16 @@ export default function QuizScreen({
     return isQuestionBookmarked(fileTree, q.question);
   }, [fileTree, q]);
 
+  const showTopBookmarkFeedback = useCallback((action: 'added' | 'removed') => {
+    setBookmarkNotice({ action, nonce: Date.now() });
+    if (bookmarkTimerRef.current) window.clearTimeout(bookmarkTimerRef.current);
+    bookmarkTimerRef.current = window.setTimeout(() => setBookmarkNotice(null), 1600);
+  }, []);
+
+  useEffect(() => () => {
+    if (bookmarkTimerRef.current) window.clearTimeout(bookmarkTimerRef.current);
+  }, []);
+
   const handleToggleBookmarkFor = useCallback((targetIdx: number) => {
     const targetQ = quizData[targetIdx];
     if (!targetQ) return;
@@ -301,7 +313,7 @@ export default function QuizScreen({
       const target = getAllBookmarks(fileTree).find(b => b.bookmarkData?.question === targetQ.question);
       if (!target) return;
       setFileTree(removeBookmarkNode(fileTree, target.id));
-      toast('🔖 Bookmark removed');
+      showTopBookmarkFeedback('removed');
       return;
     }
     setFileTree(addBookmarkToTree(fileTree, {
@@ -317,8 +329,8 @@ export default function QuizScreen({
       subject: settings.subject || 'General',
       bookmarkedAt: Date.now(),
     }));
-    toast.success('🔖 Bookmarked!');
-  }, [quizData, userAnswers, settings, fileTree]);
+    showTopBookmarkFeedback('added');
+  }, [quizData, userAnswers, settings, fileTree, showTopBookmarkFeedback]);
 
   const handleToggleBookmark = useCallback(() => {
     handleToggleBookmarkFor(currentIndex);
@@ -1028,6 +1040,9 @@ export default function QuizScreen({
           onToggleFlag={() => onToggleFlag(currentIndex)}
           isBookmarked={currentBookmarked}
           onToggleBookmark={handleToggleBookmark}
+          bookmarked={bookmarkedMap}
+          correctnessMap={correctnessMap}
+          bookmarkNotice={bookmarkNotice}
           viewMode={effectiveViewMode}
           onViewModeChange={handleViewModeChange}
           allowPaperMode={canUsePaperMode}
@@ -1117,6 +1132,18 @@ export default function QuizScreen({
           onPrev={handleHeaderPrev}
           onNext={handleHeaderNext}
           onFinish={handleSubmitAll}
+          userAnswers={userAnswers}
+          flaggedQuestions={flaggedQuestions}
+          visited={visited}
+          bookmarked={bookmarkedMap}
+          correctnessMap={correctnessMap}
+          expired={forcedNext}
+          canJump={canJump}
+          onJump={idx => {
+            if (isLiveMode && feedbackState) setFeedbackState(null);
+            onJump(idx);
+            if (isPaperMode) scrollToPaperQuestion(idx);
+          }}
         />
       </div>
 

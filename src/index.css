@@ -3183,6 +3183,18 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
 .qh-of { font-size: 12px; font-weight: 700; color: hsl(var(--foreground) / 0.3); }
 .qh-dot { margin-left: 5px; font-size: 10px; line-height: 1; }
 .qh-saved { margin-left: 4px; font-size: 10px; animation: qmp-pop-in 0.2s ease-out; }
+.qh-bm-status {
+  display: inline-flex; align-items: center; gap: 3px;
+  margin-left: 6px; padding: 2px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; line-height: 1.1; letter-spacing: 0;
+  animation: qmp-pop-in 0.18s ease-out; white-space: nowrap; flex-shrink: 0;
+}
+.qh-bm-status.is-added {
+  background: rgb(59 130 246 / 0.16); color: #3b82f6; border: 1px solid rgb(59 130 246 / 0.35);
+}
+.qh-bm-status.is-removed {
+  background: hsl(var(--foreground) / 0.08); color: hsl(var(--foreground) / 0.65); border: 1px solid hsl(var(--border));
+}
 .qh-sub { font-size: 11px; font-weight: 600; line-height: 1.1; color: hsl(var(--foreground) / 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .qh-chev { width: 16px; height: 16px; flex-shrink: 0; margin-left: auto; color: hsl(var(--foreground) / 0.35); transition: transform 0.25s ease; }
 .qh-chev.is-open { transform: rotate(180deg); }
@@ -3265,10 +3277,20 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
 /* Segmented progress: one block per question. Neutral = not attempted, primary = attempted, outlined = where you are. */
 .qh-seg-track { display: flex; gap: 3px; padding: 4px 3px; height: 14px; align-items: stretch; background: transparent; }
 .qh-seg-track.is-dense { gap: 1px; }
-.qh-seg { flex: 1 1 0; min-width: 0; border-radius: 3px; background: hsl(var(--foreground) / 0.14); transition: background-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease; }
+.qh-seg { position: relative; flex: 1 1 0; min-width: 0; border-radius: 3px; background: hsl(var(--foreground) / 0.14); transition: background-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease; }
 .qh-seg.is-done { background: hsl(var(--primary)); }
+.qh-seg.is-correct { background: #10b981; }
+.qh-seg.is-wrong { background: #ef4444; }
+.qh-seg.is-mixed { background: linear-gradient(90deg, #10b981 50%, #ef4444 50%); }
 .qh-seg.is-part { background: linear-gradient(90deg, hsl(var(--primary)) var(--fill, 50%), hsl(var(--foreground) / 0.14) var(--fill, 50%)); }
+.qh-seg.is-part.is-correct { background: linear-gradient(90deg, #10b981 var(--fill, 50%), hsl(var(--foreground) / 0.14) var(--fill, 50%)); }
+.qh-seg.is-part.is-wrong { background: linear-gradient(90deg, #ef4444 var(--fill, 50%), hsl(var(--foreground) / 0.14) var(--fill, 50%)); }
 .qh-seg.is-cur { box-shadow: 0 0 0 1.5px hsl(var(--background)), 0 0 0 3px hsl(var(--foreground) / 0.55); transform: scaleY(1.35); }
+.qh-seg.is-bookmarked::after {
+  content: ''; position: absolute; top: -3px; left: 50%; transform: translateX(-50%);
+  width: 5px; height: 5px; border-radius: 999px; background: #3b82f6;
+  box-shadow: 0 0 0 1px hsl(var(--background));
+}
 @media (prefers-reduced-motion: reduce) { .qh-seg, .qh-btn, .qh-chev { transition: none; } .qh-menu, .qh-saved { animation: none; } }
 
 /* Preview card */

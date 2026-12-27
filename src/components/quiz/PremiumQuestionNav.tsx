@@ -1,5 +1,6 @@
 import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
+import { resolveQuestionNavStatus, type QuestionNavStatus } from '../../utils/quizNav';
 
 interface Props {
   total: number;
@@ -24,23 +25,26 @@ interface Props {
 }
 
 const OPEN_KEY = 'qmp_qnav_open';
+const PAGE_SIZE = 100;
 const readOpen = () => { try { return sessionStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } };
 const isMobile = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
 
-type Status = 'current' | 'correct' | 'wrong' | 'answered' | 'skipped' | 'unanswered';
-
-const STATUS_CLASS: Record<Status, string> = {
-  current: 'bg-primary text-primary-foreground border-2 border-primary ring-4 ring-primary/30 shadow-lg shadow-primary/30',
+const STATUS_CLASS: Record<QuestionNavStatus, string> = {
+  current: 'bg-primary text-primary-foreground border-2 border-primary ring-4 ring-primary/25 shadow-lg shadow-primary/25',
   correct: 'bg-emerald-500/90 text-white border-2 border-emerald-500',
   wrong: 'bg-red-500/90 text-white border-2 border-red-500',
-  answered: 'bg-emerald-500/90 text-white border-2 border-emerald-500',
+  attempted: 'bg-primary/85 text-primary-foreground border-2 border-primary/80',
   skipped: 'bg-transparent text-foreground/70 border-2 border-dashed border-foreground/40',
   unanswered: 'bg-transparent text-foreground/60 border-2 border-foreground/15',
 };
 
-const STATUS_LABEL: Record<Status, string> = {
-  current: 'current', correct: 'answered, correct', wrong: 'answered, wrong',
-  answered: 'answered', skipped: 'visited, not answered', unanswered: 'not answered',
+const STATUS_LABEL: Record<QuestionNavStatus, string> = {
+  current: 'current',
+  correct: 'answered, correct',
+  wrong: 'answered, wrong',
+  attempted: 'attempted',
+  skipped: 'visited, not answered',
+  unanswered: 'not attempted',
 };
 
 export default function PremiumQuestionNav({
@@ -50,12 +54,18 @@ export default function PremiumQuestionNav({
   const controlled = openProp !== undefined;
   const [openState, setOpenState] = useState(readOpen);
   const open = controlled ? !!openProp : openState;
+  const [page, setPage] = useState(() => Math.floor(currentIndex / PAGE_SIZE));
   const setOpen = useCallback((v: boolean | ((o: boolean) => boolean)) => {
     const next = typeof v === 'function' ? v(open) : v;
     if (controlled) onOpenChange?.(next); else setOpenState(next);
   }, [controlled, open, onOpenChange]);
   const ballRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const showCorrectness = mode === 'live' && !!correctnessMap;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  useEffect(() => {
+    setPage(Math.floor(currentIndex / PAGE_SIZE));
+  }, [currentIndex]);
 
   useEffect(() => { if (!controlled) { try { sessionStorage.setItem(OPEN_KEY, open ? '1' : '0'); } catch { /* ignore */ } } }, [open, controlled]);
 
@@ -67,33 +77,31 @@ export default function PremiumQuestionNav({
   }, [open, currentIndex]);
 
   const stats = useMemo(() => {
-    let answered = 0, flagged = 0, marked = 0;
+    let answered = 0, correct = 0, wrong = 0, flagged = 0, marked = 0;
     for (let i = 0; i < total; i++) {
-      if (userAnswers[i] !== null && userAnswers[i] !== undefined) answered++;
+      if (userAnswers[i] !== null && userAnswers[i] !== undefined) {
+        answered++;
+        if (showCorrectness) {
+          if (correctnessMap?.[i] === true) correct++;
+          else if (correctnessMap?.[i] === false) wrong++;
+        }
+      }
       if (flaggedQuestions?.[i]) flagged++;
       if (bookmarked?.[i]) marked++;
     }
-    return { answered, unanswered: total - answered, flagged, marked };
-  }, [total, userAnswers, flaggedQuestions, bookmarked]);
+    return { answered, correct, wrong, unanswered: total - answered, flagged, marked };
+  }, [total, userAnswers, flaggedQuestions, bookmarked, showCorrectness, correctnessMap]);
 
   const progressPct = total > 0 ? Math.round((stats.answered / total) * 100) : 0;
-
-  const statusOf = (i: number): Status => {
-    if (i === currentIndex) return 'current';
-    const isAnswered = userAnswers[i] !== null && userAnswers[i] !== undefined;
-    if (isAnswered) {
-      if (showCorrectness && correctnessMap?.[i] === true) return 'correct';
-      if (showCorrectness && correctnessMap?.[i] === false) return 'wrong';
-      return 'answered';
-    }
-    return visited?.has(i) ? 'skipped' : 'unanswered';
-  };
 
   const handleJump = useCallback((idx: number) => {
     if (canJump && !canJump(idx)) return;
     onJump(idx);
     if (isMobile()) setOpen(false);
-  }, [onJump, canJump]);
+  }, [onJump, canJump, setOpen]);
+
+  const sliceStart = total > PAGE_SIZE ? page * PAGE_SIZE : 0;
+  const sliceEnd = total > PAGE_SIZE ? Math.min(total, sliceStart + PAGE_SIZE) : total;
 
   return (
     <div className={controlled ? (open ? 'mb-4 rounded-2xl border border-border/60 bg-card/60 px-3 py-2.5' : '') : 'mb-4 rounded-2xl border border-border/60 bg-card/60 px-3 py-2.5'}>
@@ -127,15 +135,48 @@ export default function PremiumQuestionNav({
         {...({ inert: open ? undefined : '' } as Record<string, unknown>)}
       >
         <div className="overflow-hidden">
+          {total > PAGE_SIZE && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 pb-1">
+              {Array.from({ length: pageCount }, (_, pIdx) => {
+                const s = pIdx * PAGE_SIZE + 1;
+                const e = Math.min(total, (pIdx + 1) * PAGE_SIZE);
+                return (
+                  <button
+                    key={pIdx}
+                    type="button"
+                    onClick={() => setPage(pIdx)}
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-black border transition-all ${
+                      page === pIdx
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-foreground/[0.04] border-border text-foreground/60'
+                    }`}
+                    style={{ minHeight: 0, minWidth: 0 }}
+                  >
+                    {s}–{e}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="pt-3 max-h-[40vh] overflow-y-auto thin-scrollbar">
             <div className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2 p-1">
-              {Array.from({ length: total }, (_, i) => {
-                const status = statusOf(i);
+              {Array.from({ length: sliceEnd - sliceStart }, (_, offset) => {
+                const i = sliceStart + offset;
+                const isAnswered = isAnsweredAt(userAnswers, i);
+                const status = resolveQuestionNavStatus(
+                  i,
+                  currentIndex,
+                  isAnswered,
+                  mode,
+                  correctnessMap?.[i] ?? null,
+                  visited?.has(i),
+                );
                 const isFlagged = !!flaggedQuestions?.[i];
                 const isMarked = !!bookmarked?.[i];
                 const allowed = !canJump || canJump(i);
-                const isAnswered = status === 'answered' || status === 'correct' || status === 'wrong';
-                const label = `Question ${i + 1}, ${expired?.[i] && i !== currentIndex ? 'time up, locked, ' : ''}${STATUS_LABEL[status]}${status === 'current' && isAnsweredAt(userAnswers, i) ? ', answered' : ''}${isFlagged ? ', flagged' : ''}${isMarked ? ', bookmarked' : ''}${allowed ? '' : ', locked'}`;
+                const showLiveBadge = showCorrectness && isAnswered;
+                const liveCorrect = correctnessMap?.[i] === true;
+                const label = `Question ${i + 1}, ${expired?.[i] && i !== currentIndex ? 'time up, locked, ' : ''}${STATUS_LABEL[status]}${isFlagged ? ', flagged' : ''}${isMarked ? ', bookmarked' : ''}${allowed ? '' : ', locked'}`;
                 return (
                   <button
                     key={i}
@@ -149,11 +190,16 @@ export default function PremiumQuestionNav({
                   >
                     {i + 1}
                     {expired?.[i] && i !== currentIndex && <span className="absolute inset-0 rounded-xl bg-background/55 flex items-end justify-end pr-1 pb-0.5 text-[10px]" aria-hidden="true">🔒</span>}
-                    {isAnswered && (
+                    {showLiveBadge && (
                       <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-background border border-current flex items-center justify-center" aria-hidden="true">
-                        {status === 'wrong'
-                          ? <span className="text-[9px] leading-none font-black text-red-500">×</span>
-                          : <Check className="w-2.5 h-2.5 text-emerald-500" strokeWidth={4} />}
+                        {liveCorrect
+                          ? <Check className="w-2.5 h-2.5 text-emerald-500" strokeWidth={4} />
+                          : <X className="w-2.5 h-2.5 text-red-500" strokeWidth={4} />}
+                      </span>
+                    )}
+                    {!showCorrectness && isAnswered && status !== 'current' && (
+                      <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-background border border-primary flex items-center justify-center" aria-hidden="true">
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary" />
                       </span>
                     )}
                     {isFlagged && <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-background" aria-hidden="true" />}
@@ -171,12 +217,18 @@ export default function PremiumQuestionNav({
 
           {/* Legend + counts */}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-semibold text-foreground/55">
-            <Legend swatch="bg-emerald-500 border-emerald-500" text={`Answered ${stats.answered}`} />
-            <Legend swatch="border-foreground/30" text={`Unanswered ${stats.unanswered}`} />
+            {showCorrectness ? (
+              <>
+                <Legend swatch="bg-emerald-500 border-emerald-500" text={`Correct ${stats.correct}`} />
+                <Legend swatch="bg-red-500 border-red-500" text={`Wrong ${stats.wrong}`} />
+              </>
+            ) : (
+              <Legend swatch="bg-primary border-primary" text={`Attempted ${stats.answered}`} />
+            )}
+            <Legend swatch="border-foreground/30" text={`Left ${stats.unanswered}`} />
             <Legend swatch="border-dashed border-foreground/40" text="Skipped" />
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Flagged {stats.flagged}</span>
             <span className="flex items-center gap-1"><span className="w-0 h-0 border-t-[7px] border-r-[7px] border-t-blue-500 border-r-transparent" />Bookmarked {stats.marked}</span>
-            {showCorrectness && <Legend swatch="bg-red-500 border-red-500" text="Wrong" />}
           </div>
         </div>
       </div>

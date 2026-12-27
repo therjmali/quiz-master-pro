@@ -58,23 +58,30 @@ export async function loadFullResults(summaries: QuizResult[]): Promise<LoadRepo
     if (still.length) {
       try {
         const { getQuizDetail } = await import('zitejs/api');
-        await Promise.allSettled(still.map(async r => {
-          try {
-            const resp = await withTimeout(getQuizDetail({ id: r.id! }), SERVER_FETCH_TIMEOUT_MS);
-            if (resp.record) {
-              const full = parseFullRecord(resp.record);
-              if (full.quizData.length) {
-                server.set(r.id!, full);
-                serverResultCache.set(r.id!, full);
-                void storeQuizDetail(String(r.id!), full);
-                return;
+        const CONCURRENCY = 8;
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < still.length) {
+            const r = still[cursor++];
+            if (!r?.id) continue;
+            try {
+              const resp = await withTimeout(getQuizDetail({ id: r.id }), SERVER_FETCH_TIMEOUT_MS);
+              if (resp.record) {
+                const full = parseFullRecord(resp.record);
+                if (full.quizData.length) {
+                  server.set(r.id, full);
+                  serverResultCache.set(r.id, full);
+                  void storeQuizDetail(String(r.id), full);
+                  continue;
+                }
               }
+              recentMisses.set(r.id, Date.now());
+            } catch {
+              recentMisses.set(r.id, Date.now());
             }
-            recentMisses.set(r.id!, Date.now());
-          } catch {
-            recentMisses.set(r.id!, Date.now());
           }
-        }));
+        };
+        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, still.length) }, () => worker()));
       } catch { /* server unreachable: use what is on the device */ }
     }
   }
