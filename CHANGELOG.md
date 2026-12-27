@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [10.1.0] - 2026-12-27
+
+**Complete Theme & Appearance Transformation on Every Open & App Resume, Frosted Translucent Wallpaper Surfaces & Narrow-Screen Navbar Overlap Fix.**
+
+### Added & Changed
+- **Full-Spectrum Auto-Rotate on Cold Launch & Android/PWA Resume (`theme.ts`, `App.tsx`, `ThemeGallery.tsx`, `ThemeQuickPanel.tsx`):**
+  - Enabled theme auto-rotation by default (`autoRotate: true`, `autoRotateScope: 'all'`) and auto-upgraded unconfigured v10.0.0 saved theme payloads once so every fresh open and background-to-foreground resume transitions across Light and Dark AntiGem worlds without writing synced storage (`ANTIGEM_THEME_KEY`) or triggering cloud ping-pong.
+  - Added `rotateThemeOnResume` wired cleanly into `visibilitychange` (`visible`) and Capacitor `appStateChange` (`isActive`) when returning from background (`>= 600ms` away, coalesced within `1200ms`, skipped during active quizzes or Theme Studio/quick panel editing) with `.theme-transitioning` crossfade.
+  - Added device-local recent-theme tracking (`qmp_auto_rotate_history_v1`) so consecutive opens and resumes never repeat the same theme, plus `All (Light & Dark)` / `Light only` / `Dark only` / `Match OS` rotation controls in both `ThemeGallery` and `ThemeQuickPanel`.
+  - Fixed `selectTheme` so selecting a Dark or Light theme while in `system` mode switches the effective palette immediately.
+- **Vivid Frosted Glass & Tinted Surface Contrast (`index.css`, `HeroClock.tsx`):**
+  - Reduced wallpaper-active glass opacity (`0.72` Light / `0.70` Dark) with primary/accent gradient sheen and primary-tinted borders so scenic backgrounds shine through cards instead of white boxes, and strengthened `.qmp-app-root` ambient meshes and `HeroClock` glass layering.
+- **Navbar `PRO` / Sync Spinner Overlap Fix (`Navbar.tsx`, `index.css`):**
+  - Excluded `.qmp-navbar` and `.qmp-pill-btn` buttons from `@media (max-width: 430px)` forced `44px` minimum dimensions and added `flex-1 min-w-0 overflow-hidden` + wordmark truncation so `Quiz Master`, `PRO`, and `SyncBadge` never collide on `360px`–`430px` phone screens.
+
 ## [10.0.0] - 2026-12-27
 
 **Global Theme-Reactive UI Cascade (Buttons, Quiz Skins, Option Tiles, Graphs, Charts, Calendar & Glass Surfaces), New Titanium Hex App Icon Pack, Ultra-Premium System Telemetry Status UI & Light-Mode Contrast Fixes.**

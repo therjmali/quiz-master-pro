@@ -352,8 +352,8 @@ export default function HeroClock({ streak, todayCount, avgScore }: HeroClockPro
       data-testid="clock-card"
       style={{ perspective: 1000 }}
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-card/70 to-secondary/10" />
-      <div className="absolute inset-0 border border-white/10 rounded-2xl" />
+      <div className="absolute inset-0 bg-gradient-to-br from-primary/18 via-card/55 to-accent/15" />
+      <div className="absolute inset-0 border border-border/70 rounded-2xl" />
 
       <div
         className="absolute -top-10 -left-10 w-40 h-40 rounded-full pointer-events-none"

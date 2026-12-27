@@ -2572,10 +2572,14 @@ button, .q-ball, .option-btn, .prem-option-btn, .pqn-btn { -webkit-user-select: 
 }
 
 @media (max-width: 430px) {
-  /* Minimum touch targets — exclude quiz header/footer compact buttons */
-  button:not(.quiz-screen-card button), [role="button"]:not(.quiz-screen-card [role="button"]), a, .option-btn, .q-ball, .profile-tab {
+  /* Minimum touch targets — exclude compact header pills & quiz controls */
+  button:not(.quiz-screen-card button):not(.qmp-navbar button):not(.qmp-pill-btn), [role="button"]:not(.quiz-screen-card [role="button"]):not(.qmp-navbar [role="button"]):not(.qmp-pill-btn), a:not(.qmp-navbar a), .option-btn, .q-ball, .profile-tab {
     min-height: 44px;
     min-width: 44px;
+  }
+  .qmp-navbar button, .qmp-navbar [role="button"] {
+    min-height: 30px;
+    min-width: 0;
   }
 
   /* Quiz option buttons still get 48px min-height */
@@ -4147,22 +4151,23 @@ html[data-ag-theme] #root {
 html[data-ag-theme]:not([data-ag-wallpaper="on"]) .qmp-app-root {
   background-color: hsl(var(--background));
   background-image:
-    radial-gradient(85vmax 45vmax at 12% -6%, hsl(var(--primary) / 0.10), transparent 62%),
-    radial-gradient(75vmax 40vmax at 94% 12%, hsl(var(--accent) / 0.08), transparent 60%);
+    radial-gradient(90vmax 48vmax at 8% -4%, hsl(var(--primary) / 0.18), transparent 62%),
+    radial-gradient(80vmax 44vmax at 96% 10%, hsl(var(--accent) / 0.15), transparent 60%),
+    radial-gradient(75vmax 42vmax at 50% 102%, hsl(var(--secondary) / 0.12), transparent 62%);
 }
 
 html[data-ag-theme] .app-light .glass-card,
 html[data-ag-theme] .app-dark .glass-card {
-  background-color: hsl(var(--card));
-  background-image: linear-gradient(155deg, hsl(var(--primary) / 0.045) 0%, transparent 55%, hsl(var(--accent) / 0.03) 100%);
-  border-color: color-mix(in srgb, hsl(var(--primary)) 16%, hsl(var(--border)));
+  background-color: color-mix(in srgb, hsl(var(--primary)) 4.5%, hsl(var(--card)));
+  background-image: linear-gradient(155deg, hsl(var(--primary) / 0.085) 0%, transparent 55%, hsl(var(--accent) / 0.065) 100%);
+  border-color: color-mix(in srgb, hsl(var(--primary)) 22%, hsl(var(--border)));
   color: hsl(var(--card-foreground));
 }
 
 html[data-ag-theme] .stat-card {
-  background-color: hsl(var(--card));
-  background-image: linear-gradient(155deg, hsl(var(--primary) / 0.05) 0%, transparent 65%);
-  border-color: color-mix(in srgb, hsl(var(--primary)) 15%, hsl(var(--border)));
+  background-color: color-mix(in srgb, hsl(var(--primary)) 4%, hsl(var(--card)));
+  background-image: linear-gradient(155deg, hsl(var(--primary) / 0.075) 0%, transparent 65%);
+  border-color: color-mix(in srgb, hsl(var(--primary)) 20%, hsl(var(--border)));
   color: hsl(var(--card-foreground));
 }
 
@@ -4185,8 +4190,8 @@ html[data-ag-theme] .app-dark .glass-nav,
 html[data-ag-theme] .qmp-dock-bar,
 html[data-ag-theme] .bottom-nav,
 html[data-ag-theme] .qmp-floating-status {
-  background: linear-gradient(145deg, hsl(var(--primary) / 0.08), hsl(var(--accent) / 0.04)), hsl(var(--card) / 0.92);
-  border-color: color-mix(in srgb, hsl(var(--primary)) 20%, hsl(var(--border)));
+  background: linear-gradient(145deg, hsl(var(--primary) / 0.13), hsl(var(--accent) / 0.08)), hsl(var(--card) / 0.84);
+  border-color: color-mix(in srgb, hsl(var(--primary)) 26%, hsl(var(--border)));
   color: hsl(var(--foreground));
 }
 
@@ -4232,10 +4237,17 @@ html[data-ag-theme][data-ag-wallpaper="on"] .qmp-app-root {
 
 html[data-ag-theme][data-ag-wallpaper="on"] .glass-card:not(.quiz-screen-card),
 html[data-ag-theme][data-ag-wallpaper="on"] .glass-liquid:not(.quiz-screen-card) {
-  background-color: hsl(var(--card) / 0.88) !important;
-  background-image: none !important;
-  backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  background-color: hsl(var(--card) / 0.72) !important;
+  background-image: linear-gradient(150deg, hsl(var(--primary) / 0.08) 0%, transparent 52%, hsl(var(--accent) / 0.07) 100%) !important;
+  border-color: color-mix(in srgb, hsl(var(--primary)) 24%, hsl(var(--border))) !important;
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+}
+
+html[data-ag-theme].app-dark[data-ag-wallpaper="on"] .glass-card:not(.quiz-screen-card),
+html[data-ag-theme].app-dark[data-ag-wallpaper="on"] .glass-liquid:not(.quiz-screen-card) {
+  background-color: hsl(var(--card) / 0.70) !important;
+  background-image: linear-gradient(150deg, hsl(var(--primary) / 0.11) 0%, transparent 52%, hsl(var(--accent) / 0.08) 100%) !important;
 }
 
 html[data-ag-theme][data-ag-wallpaper="on"] .quiz-screen-card {

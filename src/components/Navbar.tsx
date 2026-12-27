@@ -75,7 +75,7 @@ function SyncBadge({ status, pending = 0, onClick, deviceMode = false }: { statu
       onClick={onClick}
       data-testid="sync-badge"
       data-status={deviceMode ? 'device' : status}
-      className={`flex items-center gap-1.5 rounded-full border px-2 sm:px-2.5 py-1.5 text-[10px] font-black tracking-wide shadow-[0_8px_18px_-12px_rgba(0,0,0,0.7)] transition-all hover:scale-[1.03] active:scale-95 ${tone}`}
+      className={`shrink-0 flex items-center justify-center gap-1 rounded-full border px-2 sm:px-2.5 py-1 text-[10px] font-black tracking-wide shadow-[0_8px_18px_-12px_rgba(0,0,0,0.7)] transition-all hover:scale-[1.03] active:scale-95 ${tone}`}
       title={deviceMode ? 'Signed in on this device: tap for account & backup' : copy.title}
       aria-label={deviceMode ? 'Open account and sync' : copy.label.replace(/^\S+\s/, '')}
     >
@@ -159,9 +159,9 @@ function NavbarInner({
           <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.08),transparent_38%),radial-gradient(circle_at_bottom_right,hsl(var(--accent)/0.07),transparent_34%)]" />
 
-          <div className="relative flex items-center justify-between gap-1.5 sm:gap-2">
+          <div className="relative flex items-center justify-between gap-2">
             {/* Left: App icon + Brand */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
               <button
                 type="button"
                 onClick={onHome}
@@ -174,11 +174,11 @@ function NavbarInner({
               <button
                 type="button"
                 onClick={onHome}
-                className="font-heading text-foreground text-[13.5px] min-[380px]:text-[15px] sm:text-[16px] font-black tracking-tight hover:text-primary transition-colors whitespace-nowrap shrink-0 text-left"
+                className="font-heading text-foreground text-[13px] min-[380px]:text-[14.5px] sm:text-[16px] font-black tracking-tight hover:text-primary transition-colors whitespace-nowrap truncate min-w-0 text-left"
               >
                 Quiz Master
               </button>
-              <span className="text-[8px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-black leading-none border border-primary/15 shrink-0 tracking-widest uppercase">
+              <span className="hidden min-[350px]:inline-flex text-[8px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-black leading-none border border-primary/15 shrink-0 tracking-widest uppercase">
                 PRO
               </span>
             </div>

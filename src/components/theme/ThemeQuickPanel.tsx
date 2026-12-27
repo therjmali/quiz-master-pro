@@ -4,10 +4,14 @@ import { toast } from 'sonner';
 import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overlay';
 import { getAllThemes, getThemeScenicArtId } from '../../utils/antigemThemes';
 import {
+  rotateThemeOnOpen,
   selectTheme,
+  setAutoRotateScope,
   setColorMode,
+  setThemeAutoRotate,
   setWallpaperMode,
   useAntiGemTheme,
+  type AutoRotateScope,
   type ColorMode,
   type WallpaperMode,
 } from '../../utils/theme';
@@ -35,6 +39,8 @@ export default function ThemeQuickPanel({
     lightId,
     darkId,
     wallpaperMode,
+    autoRotate,
+    autoRotateScope,
     customThemes,
     activeTheme,
     effectiveDark,
@@ -48,6 +54,12 @@ export default function ThemeQuickPanel({
   }, [customThemes, effectiveDark, activeTheme.id]);
 
   const shuffle = () => {
+    if (autoRotate && autoRotateScope === 'all') {
+      const pickedId = rotateThemeOnOpen(Math.random, true);
+      const pickedTheme = getAllThemes(customThemes).find(t => t.id === pickedId);
+      if (pickedTheme) toast.success(`Switched to ${pickedTheme.name}`);
+      return;
+    }
     const pool = sideThemes.filter(t => t.id !== activeTheme.id);
     if (pool.length === 0) return;
     const picked = pool[Math.floor(Math.random() * pool.length)];
@@ -128,6 +140,66 @@ export default function ThemeQuickPanel({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Auto-rotate on every open & resume */}
+          <div className="rounded-xl border border-border bg-card/70 px-3 py-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-black text-foreground">Change theme on every open</p>
+                <p className="text-[10px] text-foreground/55">
+                  {autoRotate
+                    ? autoRotateScope === 'all'
+                      ? 'Switching across all Light & Dark worlds'
+                      : autoRotateScope === 'light'
+                        ? 'Locked to Light themes'
+                        : autoRotateScope === 'dark'
+                          ? 'Locked to Dark themes'
+                          : 'Matching OS Light / Dark mode'
+                    : 'Fixed theme until you change it'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoRotate}
+                onClick={() => setThemeAutoRotate(!autoRotate)}
+                className={`qmp-pill-btn relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                  autoRotate ? 'border-primary bg-primary' : 'border-border bg-foreground/15'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    autoRotate ? 'translate-x-5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+            {autoRotate && (
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Auto-rotate theme range">
+                {([
+                  { id: 'all' as AutoRotateScope, label: 'All (Light & Dark)' },
+                  { id: 'light' as AutoRotateScope, label: 'Light only' },
+                  { id: 'dark' as AutoRotateScope, label: 'Dark only' },
+                  { id: 'side' as AutoRotateScope, label: 'Follow OS' },
+                ]).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={autoRotateScope === opt.id}
+                    onClick={() => setAutoRotateScope(opt.id)}
+                    className={`qmp-pill-btn rounded-full px-2.5 py-1 text-[10px] font-bold border transition-all ${
+                      autoRotateScope === opt.id
+                        ? 'border-primary bg-primary/14 text-foreground'
+                        : 'border-border bg-background/60 text-foreground/60 hover:text-foreground'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Horizontal scrollable live ThemeCard strip */}

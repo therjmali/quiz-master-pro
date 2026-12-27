@@ -35,6 +35,7 @@ export const ACCENT_HSL = '351 81% 49%';
 
 export type ColorMode = 'system' | 'light' | 'dark';
 export type WallpaperMode = 'theme' | 'none' | 'picture';
+export type AutoRotateScope = 'all' | 'light' | 'dark' | 'side';
 
 export interface AntiGemThemeState {
   mode: ColorMode;
@@ -45,6 +46,7 @@ export interface AntiGemThemeState {
   wallpaperSoften: boolean;
   wallpaperMotion: boolean;
   autoRotate: boolean;
+  autoRotateScope: AutoRotateScope;
   customThemes: AntiGemTheme[];
 }
 
@@ -56,9 +58,16 @@ export const DEFAULT_ANTIGEM_STATE: AntiGemThemeState = {
   wallpaperFade: 0.55,
   wallpaperSoften: true,
   wallpaperMotion: true,
-  autoRotate: false,
+  autoRotate: true,
+  autoRotateScope: 'all',
   customThemes: [],
 };
+
+const ROTATE_HISTORY_KEY = 'qmp_auto_rotate_history_v1';
+const ROTATE_STATE_VER = 2;
+const MIN_RESUME_ROTATE_MS = 1200;
+let lastResumeRotateAt = 0;
+let transitionTimer: number | undefined;
 
 const LEGACY_SKIN_MAP: Record<string, { light: string; dark: string }> = {
   classic: { light: LIGHT_DEFAULT_ID, dark: DARK_DEFAULT_ID },
@@ -80,7 +89,7 @@ let rotatedThisBoot = false;
  * kept the cloud at hundreds of versions a day. `forRaw` ties the pick to the stored setting it was made
  * from: when that changes (the person picked a theme, or another device synced one) the pick is dropped.
  */
-let rotationOverride: { forRaw: string | null; lightId?: string; darkId?: string } | null = null;
+let rotationOverride: { forRaw: string | null; mode?: ColorMode; lightId?: string; darkId?: string } | null = null;
 let overlayBase: AntiGemThemeState | null = null;
 let overlayOut: AntiGemThemeState | null = null;
 let cachedRawJson: string | null | undefined;
@@ -169,7 +178,7 @@ function migrateFromLegacyStorage(): AntiGemThemeState {
   }
 
   const pair = (rawSkin && LEGACY_SKIN_MAP[rawSkin]) || LEGACY_SKIN_MAP.classic;
-  const autoRotate = rawRotate === '1' || rawRotate === 'true';
+  const autoRotate = rawRotate === '0' || rawRotate === 'false' ? false : DEFAULT_ANTIGEM_STATE.autoRotate;
 
   return {
     ...DEFAULT_ANTIGEM_STATE,
@@ -194,6 +203,21 @@ function normalizeState(raw: unknown): AntiGemThemeState {
   const darkCandidate = findTheme(typeof rec.darkId === 'string' ? rec.darkId : '', customThemes);
 
   const fadeNum = Number(rec.wallpaperFade);
+  const version = typeof rec.v === 'number' ? rec.v : 1;
+  const rawScope = rec.autoRotateScope;
+  const autoRotateScope: AutoRotateScope =
+    rawScope === 'all' || rawScope === 'light' || rawScope === 'dark' || rawScope === 'side'
+      ? rawScope
+      : 'all';
+  // Upgrade unconfigured v10.0.0 stored states (which saved autoRotate:false by default)
+  // once so users immediately get fresh rotation on every open; explicit v2 toggles stay sticky.
+  const autoRotate =
+    version < ROTATE_STATE_VER && rec.autoRotate === false
+      ? true
+      : typeof rec.autoRotate === 'boolean'
+        ? rec.autoRotate
+        : DEFAULT_ANTIGEM_STATE.autoRotate;
+
   return {
     mode,
     lightId: lightCandidate && !lightCandidate.dark ? lightCandidate.id : LIGHT_DEFAULT_ID,
@@ -202,7 +226,8 @@ function normalizeState(raw: unknown): AntiGemThemeState {
     wallpaperFade: Number.isFinite(fadeNum) ? Math.max(0, Math.min(0.95, fadeNum)) : 0.55,
     wallpaperSoften: typeof rec.wallpaperSoften === 'boolean' ? rec.wallpaperSoften : true,
     wallpaperMotion: typeof rec.wallpaperMotion === 'boolean' ? rec.wallpaperMotion : true,
-    autoRotate: Boolean(rec.autoRotate),
+    autoRotate,
+    autoRotateScope,
     customThemes,
   };
 }
@@ -218,6 +243,7 @@ function withRotation(base: AntiGemThemeState): AntiGemThemeState {
   overlayBase = base;
   overlayOut = {
     ...base,
+    ...(rotationOverride.mode ? { mode: rotationOverride.mode } : {}),
     lightId: rotationOverride.lightId ?? base.lightId,
     darkId: rotationOverride.darkId ?? base.darkId,
   };
@@ -291,8 +317,8 @@ export function persistTheme(theme: AppTheme): void {
 
 function saveState(next: AntiGemThemeState): void {
   rotationOverride = null;   // an explicit change (or a forced shuffle) is the new truth
-  const normalized = normalizeState(next);
-  const json = JSON.stringify(normalized);
+  const normalized = normalizeState({ ...next, v: ROTATE_STATE_VER });
+  const json = JSON.stringify({ ...normalized, v: ROTATE_STATE_VER });
   cachedRawJson = json;
   cachedStateObj = normalized;
   try {
@@ -385,7 +411,7 @@ export function selectTheme(themeOrId: AntiGemTheme | string, opts?: { switchMod
   const switchMode = opts?.switchMode ?? true;
   if (switchMode) {
     const wantMode: ColorMode = theme.dark ? 'dark' : 'light';
-    if (s.mode !== 'system' && s.mode !== wantMode) {
+    if (resolveEffectiveDark(s) !== theme.dark) {
       next.mode = wantMode;
       switchedMode = wantMode;
     }
@@ -419,29 +445,92 @@ export function setThemeAutoRotate(autoRotate: boolean): void {
   saveState({ ...s, autoRotate });
 }
 
-export function rotateThemeOnOpen(randomFn: () => number = Math.random, force = false): string {
+export function setAutoRotateScope(autoRotateScope: AutoRotateScope): void {
   const s = getAntiGemState();
-  if (!s.autoRotate || (!force && rotatedThisBoot)) {
-    applyThemeToDocument(undefined, s);
-    return getActiveTheme(s).id;
+  const nextMode: ColorMode =
+    autoRotateScope === 'light'
+      ? 'light'
+      : autoRotateScope === 'dark'
+        ? 'dark'
+        : 'system';
+  saveState({ ...s, autoRotateScope, mode: nextMode });
+}
+
+function readRotateHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(ROTATE_HISTORY_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
   }
-  rotatedThisBoot = true;
-  const dark = resolveEffectiveDark(s);
-  const currentId = dark ? s.darkId : s.lightId;
-  const pool = getAllThemes(s.customThemes).filter(t => t.dark === dark && t.id !== currentId);
-  if (pool.length === 0) return currentId;
-  const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(randomFn() * pool.length)));
-  const picked = pool[idx];
+}
+
+function pushRotateHistory(id: string): void {
+  try {
+    const next = [...readRotateHistory().filter(x => x !== id), id].slice(-10);
+    localStorage.setItem(ROTATE_HISTORY_KEY, JSON.stringify(next));
+  } catch { /* ignore */ }
+}
+
+function pickDiverseTheme(s: AntiGemThemeState, randomFn: () => number): AntiGemTheme | null {
+  const current = getActiveTheme(s);
+  const all = getAllThemes(s.customThemes);
+  let pool: AntiGemTheme[];
+  if (s.autoRotateScope === 'light') {
+    pool = all.filter(t => !t.dark && t.id !== current.id);
+  } else if (s.autoRotateScope === 'dark') {
+    pool = all.filter(t => t.dark && t.id !== current.id);
+  } else if (s.autoRotateScope === 'side') {
+    const dark = resolveEffectiveDark(s);
+    pool = all.filter(t => t.dark === dark && t.id !== current.id);
+  } else {
+    // Full-spectrum: alternate between Light and Dark worlds so every open & resume
+    // transforms brightness, palette, and wallpaper cleanly.
+    const opposite = all.filter(t => t.dark !== current.dark && t.id !== current.id);
+    pool = opposite.length > 0 ? opposite : all.filter(t => t.id !== current.id);
+  }
+  if (pool.length === 0) return null;
+  const recent = new Set(readRotateHistory());
+  const fresh = pool.filter(t => !recent.has(t.id));
+  const candidates = fresh.length > 0 ? fresh : pool;
+  const idx = Math.min(candidates.length - 1, Math.max(0, Math.floor(randomFn() * candidates.length)));
+  return candidates[idx] ?? null;
+}
+
+function triggerThemeTransition(): void {
+  if (typeof document === 'undefined' || !document.documentElement?.classList) return;
+  const root = document.documentElement;
+  root.classList.add('theme-transitioning');
+  if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+    if (transitionTimer !== undefined) window.clearTimeout(transitionTimer);
+    transitionTimer = window.setTimeout(() => {
+      transitionTimer = undefined;
+      root.classList?.remove('theme-transitioning');
+    }, 360);
+  }
+}
+
+function applyRotatedPick(s: AntiGemThemeState, picked: AntiGemTheme, force: boolean): string {
+  pushRotateHistory(picked.id);
+  const nextMode: ColorMode | undefined =
+    s.autoRotateScope === 'side' ? undefined : picked.dark ? 'dark' : 'light';
   const next: AntiGemThemeState = {
     ...s,
-    lightId: dark ? s.lightId : picked.id,
-    darkId: dark ? picked.id : s.darkId,
+    ...(nextMode ? { mode: nextMode } : {}),
+    lightId: picked.dark ? s.lightId : picked.id,
+    darkId: picked.dark ? picked.id : s.darkId,
   };
   if (force) {
     saveState(next);   // an explicit "shuffle now": the person chose it, so it is stored and synced
   } else {
-    // Opening the app: show the pick on this device only (see rotationOverride).
-    rotationOverride = { forRaw: readStoredRaw(), ...(dark ? { darkId: picked.id } : { lightId: picked.id }) };
+    // Opening or resuming the app: show the pick on this device only (see rotationOverride).
+    rotationOverride = {
+      forRaw: readStoredRaw(),
+      ...(nextMode ? { mode: nextMode } : {}),
+      ...(picked.dark ? { darkId: picked.id } : { lightId: picked.id }),
+    };
     overlayBase = null; overlayOut = null;
     const shown = getAntiGemState();
     applyThemeToDocument(undefined, shown);
@@ -450,6 +539,39 @@ export function rotateThemeOnOpen(randomFn: () => number = Math.random, force = 
     }
   }
   return picked.id;
+}
+
+export function rotateThemeOnOpen(randomFn: () => number = Math.random, force = false): string {
+  const s = getAntiGemState();
+  if (!s.autoRotate || (!force && rotatedThisBoot)) {
+    applyThemeToDocument(undefined, s);
+    return getActiveTheme(s).id;
+  }
+  rotatedThisBoot = true;
+  const picked = pickDiverseTheme(s, randomFn);
+  if (!picked) {
+    applyThemeToDocument(undefined, s);
+    return getActiveTheme(s).id;
+  }
+  return applyRotatedPick(s, picked, force);
+}
+
+/**
+ * Rotates theme cleanly when returning to the app from background (Android/PWA resume),
+ * coalescing rapid lifecycle events and never modifying synced settings.
+ */
+export function rotateThemeOnResume(randomFn: () => number = Math.random, bypassCooldown = false): string {
+  const s = getAntiGemState();
+  if (!s.autoRotate) return getActiveTheme(s).id;
+  const now = Date.now();
+  if (!bypassCooldown && now - lastResumeRotateAt < MIN_RESUME_ROTATE_MS) {
+    return getActiveTheme(s).id;
+  }
+  const picked = pickDiverseTheme(s, randomFn);
+  if (!picked) return getActiveTheme(s).id;
+  lastResumeRotateAt = now;
+  triggerThemeTransition();
+  return applyRotatedPick(s, picked, false);
 }
 
 export function saveCustomTheme(theme: AntiGemTheme, apply = true): AntiGemTheme {

@@ -10,7 +10,7 @@ import { popOverlay, pushOverlay } from '../src/lib/overlayStack';
 import { DRAFT_THROTTLE_MS, draftSaveDue } from '../src/utils/drafts';
 import { toCloudError } from '../src/platform/cloud/http';
 import { ANTIGEM_BUILT_IN_THEMES } from '../src/utils/antigemThemes';
-import { ANTIGEM_THEME_KEY, getAntiGemState, rotateThemeOnOpen, selectTheme, setThemeAutoRotate } from '../src/utils/theme';
+import { ANTIGEM_THEME_KEY, getActiveTheme, getAntiGemState, rotateThemeOnOpen, selectTheme, setThemeAutoRotate } from '../src/utils/theme';
 
 const g = globalThis as unknown as Record<string, any>;
 
@@ -142,10 +142,11 @@ test('"change theme on every open" shows a pick but never writes it to the synce
   const stored = localStorage.getItem(ANTIGEM_THEME_KEY);
   assert.ok(stored);
   const before = getAntiGemState();
+  const beforeActive = getActiveTheme(before);
   const picked = rotateThemeOnOpen(() => 0.5);          // what main.tsx does on every start
-  assert.notEqual(picked, before.lightId, 'another theme is shown');
+  assert.notEqual(picked, beforeActive.id, 'another theme is shown');
   assert.equal(localStorage.getItem(ANTIGEM_THEME_KEY), stored, 'the stored (and synced) setting is untouched');
-  assert.equal(getAntiGemState().lightId, picked, 'the screen shows the pick');
+  assert.equal(getActiveTheme(getAntiGemState()).id, picked, 'the screen shows the pick');
   assert.equal(getAntiGemState(), getAntiGemState(), 'a stable snapshot (useSyncExternalStore re-renders forever otherwise)');
 
   // another device (or the person) changes the stored setting: the pick is dropped, the new setting wins
@@ -166,7 +167,8 @@ test('a forced shuffle ("change now") is a decision of the person: it is stored'
   const stored = localStorage.getItem(ANTIGEM_THEME_KEY);
   const picked = rotateThemeOnOpen(() => 0.25, true);
   assert.notEqual(localStorage.getItem(ANTIGEM_THEME_KEY), stored);
-  assert.equal(JSON.parse(localStorage.getItem(ANTIGEM_THEME_KEY)!).lightId, picked);
+  const saved = JSON.parse(localStorage.getItem(ANTIGEM_THEME_KEY)!);
+  assert.equal(getActiveTheme(saved).id, picked);
 });
 
 /* ───────────────────────── drafts: fewer, meaningful cloud uploads ───────────────────────── */
