@@ -259,8 +259,8 @@ export default function FlashcardStats({ allCards, progress, knownCount, reviewC
       {/* Quick Stats Grid */}
       <div className="grid grid-cols-2 gap-2.5">
         {[
-          { icon: '🃏', label: 'Total Cards', value: total, gradient: 'from-primary/30 to-indigo-900/20' },
-          { icon: '📝', label: 'Sessions', value: filteredSessions.length, gradient: 'from-purple-600/30 to-violet-900/20' },
+          { icon: '🃏', label: 'Total Cards', value: total, gradient: 'from-primary/25 to-accent/15' },
+          { icon: '📝', label: 'Sessions', value: filteredSessions.length, gradient: 'from-accent/25 to-primary/15' },
           { icon: '⏱️', label: 'Study Time', value: totalStudyTime > 3600 ? `${Math.floor(totalStudyTime / 3600)}h ${Math.floor((totalStudyTime % 3600) / 60)}m` : `${Math.floor(totalStudyTime / 60)}m`, gradient: 'from-amber-600/30 to-orange-900/20' },
           { icon: '📊', label: 'Cards Reviewed', value: totalReviewed, gradient: 'from-emerald-600/30 to-teal-900/20' },
         ].map(({ icon, label, value, gradient }) => (
@@ -360,7 +360,7 @@ export default function FlashcardStats({ allCards, progress, knownCount, reviewC
               <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                 {weeklyData.map((entry, i) => {
                   const max = Math.max(...weeklyData.map(d => d.count));
-                  return <Cell key={i} fill={entry.count === max && max > 0 ? '#F0A500' : 'rgba(240,165,0,0.25)'} />;
+                  return <Cell key={i} fill="hsl(var(--primary))" fillOpacity={entry.count === max && max > 0 ? 1 : 0.28} />;
                 })}
               </Bar>
             </BarChart>
@@ -416,8 +416,8 @@ export default function FlashcardStats({ allCards, progress, knownCount, reviewC
           <div className="grid grid-cols-2 gap-2.5">
             {[
               { icon: '🏆', label: 'Best Mastery', value: `${Math.max(...allSessions.map(s => s.masteryPct), 0)}%`, gradient: 'from-amber-500/15 to-amber-900/5' },
-              { icon: '🃏', label: 'Most Cards', value: `${Math.max(...allSessions.map(s => s.cardsReviewed), 0)}`, gradient: 'from-primary/15 to-indigo-900/5' },
-              { icon: '📝', label: 'Total Sessions', value: `${allSessions.length}`, gradient: 'from-purple-600/15 to-violet-900/5' },
+              { icon: '🃏', label: 'Most Cards', value: `${Math.max(...allSessions.map(s => s.cardsReviewed), 0)}`, gradient: 'from-primary/18 to-accent/10' },
+              { icon: '📝', label: 'Total Sessions', value: `${allSessions.length}`, gradient: 'from-accent/18 to-primary/10' },
               { icon: '⚡', label: 'Total Known', value: `${allSessions.reduce((a, s) => a + s.markedKnown, 0)}`, gradient: 'from-emerald-600/15 to-teal-900/5' },
             ].map(({ icon, label, value, gradient }) => (
               <div key={label} className={`relative overflow-hidden bg-gradient-to-br ${gradient} rounded-xl p-3.5 border border-foreground/8`}>

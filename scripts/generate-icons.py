@@ -1,183 +1,239 @@
 #!/usr/bin/env python3
-"""Regenerates every app icon from one parametric design (no font or external asset needed).
+"""Regenerates every app icon from layered artwork.
 
     pip install pillow && python3 scripts/generate-icons.py
 
-The icon styles (colours, names) live in ONE file, src/platform/iconStyles.json. Add a style there and re-run.
-
+Sources (nothing else is hand-edited):
+  src/platform/iconStyles.json     the list of styles; "art" names the artwork folder, "default" the real app icon
+  assets/icon-art/<art>/           background.png, foreground.png, monochrome.png, mini.png
+                                   (1024 px = the 108 dp adaptive-icon canvas, artwork inside the 66 dp safe circle)
 Outputs
-  public/icons/*                         PWA icons (any + maskable), Apple touch icon, favicon  (= the "classic" style)
-  public/icons/launcher/<key>-*.png      the art of every style, for the app header, the web-app icon and the picker
-  android-res/mipmap-*/                  Android legacy, round and adaptive-foreground launcher icons
-                                         (classic keeps the plain ic_launcher* names, every other style is ic_launcher_<key>*)
-  android-res/mipmap-anydpi-v26/         adaptive-icon XML of every non-classic style
-  android-res/values/                    adaptive-icon background colours + the style list the native code reads
-Replace the artwork by editing draw_glyph() or by dropping your own PNGs over the generated files.
+  public/icons/*, public/favicon.svg       PWA, Apple touch and browser icons of the default style
+  public/icons/launcher/<key>-*.png        art of every style, for the app header, web-app icon and picker
+  android-res/mipmap-*/                    legacy, round and adaptive (background/foreground/monochrome) layers
+  android-res/values/, drawable/           background colours, style list, splash themes
+  index.html                               colour of the instant web splash
+pngquant is used to shrink the PNG files when it is installed; without it they are only larger.
 """
-from pathlib import Path
-from PIL import Image, ImageDraw
+import base64
+import io
 import json
-import math
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-SS = 4  # supersampling factor for crisp anti-aliased edges
-CONFIG = json.loads((ROOT / "src" / "platform" / "iconStyles.json").read_text())
-STYLES = CONFIG["styles"]
-DEFAULT_KEY = CONFIG["default"]
+DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
+EXTRA_FIELDS = ["#B4452B", "#10101C"]  # gallery-colour splash fields that must keep existing
+XML = '<?xml version="1.0" encoding="utf-8"?>\n'
 
 
-def vgrad(size, top, bottom):
-    w, h = size
-    img = Image.new("RGB", size)
-    px = img.load()
-    for y in range(h):
-        t = y / max(1, h - 1)
-        row = tuple(round(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
-        for x in range(w):
-            px[x, y] = row
-    return img
+# ------------------------------------------------------------------ images
+def resize(img, px):
+    return img.convert("RGBa").resize((px, px), Image.LANCZOS).convert("RGBA")
 
 
-def glyph_mask(n, diameter):
-    """Mask of a 'Q' ring with tail. `diameter` is the ring's diameter as a fraction of the canvas."""
-    m = Image.new("L", (n, n), 0)
-    d = ImageDraw.Draw(m)
-    c = n / 2
-    r = diameter * n / 2
-    stroke = r * 0.30
-    d.ellipse([c - r, c - r, c + r, c + r], fill=255)
-    d.ellipse([c - r + stroke, c - r + stroke, c + r - stroke, c + r - stroke], fill=0)
-    # tail pointing down-right
-    a = math.radians(45)
-    x0, y0 = c + math.cos(a) * r * 0.55, c + math.sin(a) * r * 0.55
-    x1, y1 = c + math.cos(a) * r * 1.22, c + math.sin(a) * r * 1.22
-    w = stroke * 0.95
-    d.line([x0, y0, x1, y1], fill=255, width=round(w))
-    for (x, y) in ((x0, y0), (x1, y1)):
-        d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=255)
-    return m
+def crop(img, dp):
+    """Central `dp` x `dp` of the 108 dp canvas."""
+    side = round(img.width * dp / 108)
+    o = (img.width - side) // 2
+    return img.crop((o, o, o + side, o + side))
 
 
-def check_mask(n, diameter):
-    m = Image.new("L", (n, n), 0)
-    d = ImageDraw.Draw(m)
-    c = n / 2
-    r = diameter * n / 2
-    w = round(r * 0.20)
-    pts = [(c - r * 0.34, c + r * 0.02), (c - r * 0.08, c + r * 0.30), (c + r * 0.38, c - r * 0.26)]
-    d.line(pts, fill=255, width=w, joint="curve")
-    for (x, y) in (pts[0], pts[-1]):
-        d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=255)
-    return m
-
-
-def compose(px, mode, style):
-    """mode: tile | maskable | foreground | round"""
-    n = px * SS
-    diameter = {"tile": 0.52, "maskable": 0.44, "foreground": 0.40, "round": 0.50}[mode]
-    if mode == "foreground":
-        base = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+def masked(img, px, shape):
+    out = resize(crop(img, 72), px)
+    big = px * 4
+    mask = Image.new("L", (big, big), 0)
+    draw = ImageDraw.Draw(mask)
+    if shape == "round":
+        draw.ellipse([0, 0, big - 1, big - 1], fill=255)
     else:
-        base = vgrad((n, n), tuple(style["bgTop"]), tuple(style["bgBottom"])).convert("RGBA")
-
-    glyph = vgrad((n, n), tuple(style["glyphTop"]), tuple(style["glyphBottom"])).convert("RGBA")
-    base.paste(glyph, (0, 0), glyph_mask(n, diameter))
-    check = Image.new("RGBA", (n, n), tuple(style["check"]) + (255,))
-    base.paste(check, (0, 0), check_mask(n, diameter))
-
-    if mode == "tile":
-        mask = Image.new("L", (n, n), 0)
-        ImageDraw.Draw(mask).rounded_rectangle([0, 0, n - 1, n - 1], radius=round(n * 0.22), fill=255)
-        out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-        out.paste(base, (0, 0), mask)
-        base = out
-    elif mode == "round":
-        mask = Image.new("L", (n, n), 0)
-        ImageDraw.Draw(mask).ellipse([0, 0, n - 1, n - 1], fill=255)
-        out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-        out.paste(base, (0, 0), mask)
-        base = out
-    return base.resize((px, px), Image.LANCZOS)
+        draw.rounded_rectangle([0, 0, big - 1, big - 1], radius=round(big * 0.22), fill=255)
+    mask = mask.resize((px, px), Image.LANCZOS)
+    alpha = Image.composite(out.getchannel("A"), Image.new("L", out.size, 0), mask)
+    out.putalpha(alpha)
+    return out
 
 
-def save(img, path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(path, optimize=True)
-    print("wrote", path.relative_to(ROOT))
+def opaque(img, px, dp):
+    return resize(crop(img, dp), px).convert("RGB")
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    print("wrote", path.relative_to(ROOT))
-
-
-def res_name(key):
-    """Android resource base name: the default style keeps the plain Capacitor name."""
-    return "ic_launcher" if key == DEFAULT_KEY else f"ic_launcher_{key}"
-
-
-def adaptive_xml(key):
-    return (
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-        f'    <background android:drawable="@color/ic_launcher_background_{key}"/>\n'
-        f'    <foreground android:drawable="@mipmap/ic_launcher_{key}_foreground"/>\n'
-        '</adaptive-icon>\n'
+def render(art_dir):
+    """Every size of one artwork, as {name: PIL image or SVG text}."""
+    art = {n: Image.open(Path(art_dir) / f"{n}.png").convert("RGBA")
+           for n in ("background", "foreground", "monochrome", "mini")}
+    full = art["background"].copy()
+    full.alpha_composite(art["foreground"])
+    out = {
+        "web-192": masked(full, 192, "tile"),
+        "web-512": masked(full, 512, "tile"),
+        "web-180": opaque(full, 180, 80),
+        "web-maskable-512": opaque(full, 512, 84),
+        "favicon-32": masked(art["mini"], 32, "tile"),
+    }
+    buf = io.BytesIO()
+    masked(art["mini"], 96, "tile").save(buf, "PNG", optimize=True)
+    out["favicon.svg"] = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">'
+        f'<image width="96" height="96" href="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"/></svg>\n'
     )
+    for density, scale in DENSITIES.items():
+        small, layer = round(48 * scale), round(108 * scale)
+        out[f"{density}-legacy"] = masked(full, small, "tile")
+        out[f"{density}-round"] = masked(full, small, "round")
+        out[f"{density}-foreground"] = resize(art["foreground"], layer)
+        out[f"{density}-background"] = resize(art["background"], layer).convert("RGB")
+        out[f"{density}-monochrome"] = resize(art["monochrome"], layer)
+    return out
+
+
+def save(obj, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(obj, str):
+        path.write_text(obj, encoding="utf-8")
+        return
+    obj.save(path, "PNG", optimize=True)
+    if shutil.which("pngquant"):
+        # exit codes 98 / 99 = "kept the original" - both are fine
+        subprocess.run(["pngquant", "--quality", "88-100", "--speed", "1", "--strip", "--skip-if-larger",
+                        "--force", "--output", str(path), "--", str(path)], check=False)
+
+
+# ------------------------------------------------------------------ plan
+def res_name(cfg, key):
+    """Android resource base name: the default style keeps the plain Capacitor name."""
+    return "ic_launcher" if key == cfg["default"] else f"ic_launcher_{key}"
+
+
+def image_plan(cfg):
+    """[(destination relative to the repo, art folder, render name), ...]"""
+    plan = []
+    for style in cfg["styles"]:
+        key, art = style["key"], style["art"]
+        for dest, name in (("192", "web-192"), ("512", "web-512"), ("180", "web-180"), ("maskable-512", "web-maskable-512")):
+            plan.append((f"public/icons/launcher/{key}-{dest}.png", art, name))
+        base = res_name(cfg, key)
+        for density in DENSITIES:
+            for suffix, name in (("", "legacy"), ("_round", "round"), ("_foreground", "foreground"),
+                                 ("_background", "background"), ("_monochrome", "monochrome")):
+                plan.append((f"android-res/mipmap-{density}/{base}{suffix}.png", art, f"{density}-{name}"))
+    art = next(s["art"] for s in cfg["styles"] if s["key"] == cfg["default"])
+    for dest, name in (("icons/icon-192.png", "web-192"), ("icons/icon-512.png", "web-512"),
+                       ("icons/icon-maskable-512.png", "web-maskable-512"), ("icons/apple-touch-icon.png", "web-180"),
+                       ("icons/favicon-32.png", "favicon-32"), ("favicon.svg", "favicon.svg")):
+        plan.append((f"public/{dest}", art, name))
+    return plan
+
+
+# ------------------------------------------------------------------ Android XML
+def _mix(a, b, t):
+    return "#" + "".join(f"{round(int(a[i:i + 2], 16) * (1 - t) + b[i // 2] * t):02X}" for i in (1, 3, 5))
+
+
+def _is_light(hexcolour):
+    r, g, b = (int(hexcolour[i:i + 2], 16) for i in (1, 3, 5))
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 150
+
+
+def adaptive_xml(base):
+    return (
+        XML + '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        f'    <background android:drawable="@mipmap/{base}_background"/>\n'
+        f'    <foreground android:drawable="@mipmap/{base}_foreground"/>\n'
+        f'    <monochrome android:drawable="@mipmap/{base}_monochrome"/>\n'
+        "</adaptive-icon>\n"
+    )
+
+
+def splash_styles(cfg):
+    lines = [XML + "<resources>",
+             "    <!-- Generated by scripts/generate-icons.py. Cold-start splash themes (Android 13+ setSplashScreenTheme). -->"]
+    for s in cfg["styles"]:
+        key, bg = s["key"], s["adaptiveBg"]
+        default = key == cfg["default"]
+        colour = bg if default else f"@color/ic_launcher_background_{key}"
+        lines += [f'    <style name="QmLaunch_{key}" parent="AppTheme.NoActionBarLaunch">',
+                  f'        <item name="windowSplashScreenBackground">{colour}</item>',
+                  f'        <item name="windowSplashScreenAnimatedIcon">@mipmap/{res_name(cfg, key)}_foreground</item>',
+                  f'        <item name="windowSplashScreenIconBackgroundColor">{colour}</item>']
+        if default:
+            lines.append('        <item name="android:background">@drawable/rj_splash</item>')
+        if _is_light(bg):
+            lines.append('        <item name="android:windowLightStatusBar">true</item>')
+        lines.append("    </style>")
+    lines += ["", "    <!-- Colour-only splash fields for user-uploaded gallery app icons -->"]
+    for c in dict.fromkeys([s["adaptiveBg"].upper() for s in cfg["styles"]] + EXTRA_FIELDS):
+        lines += [f'    <style name="QmField_{c[1:]}" parent="AppTheme.NoActionBarLaunch">',
+                  f'        <item name="windowSplashScreenBackground">{c}</item>',
+                  '        <item name="windowSplashScreenAnimatedIcon">@drawable/rj_splash_blank</item>',
+                  f'        <item name="windowSplashScreenIconBackgroundColor">{c}</item>',
+                  f'        <item name="android:background">{c}</item>',
+                  "    </style>"]
+    return "\n".join(lines + ["</resources>"]) + "\n"
+
+
+def text_files(cfg):
+    """{destination relative to the repo: text} for every generated XML file."""
+    default = next(s for s in cfg["styles"] if s["key"] == cfg["default"])
+    files = {}
+    for s in cfg["styles"]:
+        base = res_name(cfg, s["key"])
+        for suffix in ("", "_round"):
+            files[f"android-res/mipmap-anydpi-v26/{base}{suffix}.xml"] = adaptive_xml(base)
+
+    files["android-res/values/ic_launcher_background.xml"] = (
+        XML + f'<resources>\n    <color name="ic_launcher_background">{default["adaptiveBg"]}</color>\n</resources>\n')
+    lines = [XML + "<resources>"]
+    lines += [f'    <color name="ic_launcher_background_{s["key"]}">{s["adaptiveBg"]}</color>'
+              for s in cfg["styles"] if s["key"] != cfg["default"]]
+    lines.append(f'    <string name="rj_icon_default" translatable="false">{cfg["default"]}</string>')
+    lines.append('    <string-array name="rj_icon_keys" translatable="false">')
+    lines += [f'        <item>{s["key"]}</item>' for s in cfg["styles"]]
+    lines += ["    </string-array>", "</resources>"]
+    files["android-res/values/ic_launcher_styles.xml"] = "\n".join(lines) + "\n"
+    files["android-res/values/rj_splash_styles.xml"] = splash_styles(cfg)
+
+    bg = default["adaptiveBg"]
+    files["android-res/drawable/rj_splash.xml"] = (
+        XML + '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <item>\n        <shape android:shape="rectangle">\n            <gradient\n'
+        '                android:angle="270"\n'
+        f'                android:startColor="{_mix(bg, default["bgTop"], 0.2)}"\n'
+        f'                android:endColor="{_mix(bg, default["bgBottom"], 0.5)}" />\n'
+        "        </shape>\n    </item>\n    <item\n"
+        '        android:width="168dp"\n        android:height="168dp"\n        android:gravity="center">\n'
+        '        <bitmap\n            android:gravity="fill"\n            android:src="@mipmap/ic_launcher_foreground" />\n'
+        "    </item>\n</layer-list>\n")
+    return files
+
+
+def web_splash(html, cfg):
+    """Colour the instant splash of index.html like the default icon."""
+    bg = next(s for s in cfg["styles"] if s["key"] == cfg["default"])["adaptiveBg"]
+    ink = "#111827" if _is_light(bg) else "#f8fafc"
+    html = re.sub(r"(#rj-splash\{[^}]*?background:)#[0-9A-Fa-f]{6};color:#[0-9A-Fa-f]{6}", rf"\g<1>{bg};color:{ink}", html)
+    return re.sub(r"var bg='#[0-9A-Fa-f]{6}'", f"var bg='{bg}'", html)
 
 
 def main():
-    keys = [s["key"] for s in STYLES]
-    assert DEFAULT_KEY in keys and len(set(keys)) == len(keys), "iconStyles.json: default must exist, keys must be unique"
-    classic = next(s for s in STYLES if s["key"] == DEFAULT_KEY)
-    pub = ROOT / "public" / "icons"
-    save(compose(192, "tile", classic), pub / "icon-192.png")
-    save(compose(512, "tile", classic), pub / "icon-512.png")
-    save(compose(512, "maskable", classic), pub / "icon-maskable-512.png")
-    save(compose(180, "maskable", classic), pub / "apple-touch-icon.png")
-    save(compose(32, "tile", classic), pub / "favicon-32.png")
-
-    # The art of every style for the app itself (header brand mark, favicon, web-app manifest, the picker)
-    for style in STYLES:
-        k = style["key"]
-        save(compose(192, "tile", style), pub / "launcher" / f"{k}-192.png")
-        save(compose(512, "tile", style), pub / "launcher" / f"{k}-512.png")
-        save(compose(512, "maskable", style), pub / "launcher" / f"{k}-maskable-512.png")
-        save(compose(180, "maskable", style), pub / "launcher" / f"{k}-180.png")
-
-    # Android: legacy launcher icons (48dp) and adaptive foreground (108dp) per density
-    densities = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
-    for style in STYLES:
-        base = res_name(style["key"])
-        for name, scale in densities.items():
-            d = ROOT / "android-res" / f"mipmap-{name}"
-            save(compose(round(48 * scale), "tile", style), d / f"{base}.png")
-            save(compose(round(48 * scale), "round", style), d / f"{base}_round.png")
-            save(compose(round(108 * scale), "foreground", style), d / f"{base}_foreground.png")
-        if style["key"] != DEFAULT_KEY:  # the default style uses the adaptive XML that Capacitor's template already has
-            any_dpi = ROOT / "android-res" / "mipmap-anydpi-v26"
-            write(any_dpi / f"{base}.xml", adaptive_xml(style["key"]))
-            write(any_dpi / f"{base}_round.xml", adaptive_xml(style["key"]))
-
-    values = ROOT / "android-res" / "values"
-    write(
-        values / "ic_launcher_background.xml",
-        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        f'    <color name="ic_launcher_background">{classic["adaptiveBg"]}</color>\n</resources>\n',
-    )
-    # Per-style background colours + the list the native code reads (so Java never carries its own copy)
-    lines = ['<?xml version="1.0" encoding="utf-8"?>', "<resources>"]
-    for style in STYLES:
-        if style["key"] != DEFAULT_KEY:
-            lines.append(f'    <color name="ic_launcher_background_{style["key"]}">{style["adaptiveBg"]}</color>')
-    lines.append(f'    <string name="rj_icon_default" translatable="false">{DEFAULT_KEY}</string>')
-    lines.append('    <string-array name="rj_icon_keys" translatable="false">')
-    for style in STYLES:
-        lines.append(f'        <item>{style["key"]}</item>')
-    lines.append("    </string-array>")
-    lines.append("</resources>")
-    write(values / "ic_launcher_styles.xml", "\n".join(lines) + "\n")
+    cfg = json.loads((ROOT / "src" / "platform" / "iconStyles.json").read_text())
+    keys = [s["key"] for s in cfg["styles"]]
+    assert cfg["default"] in keys and len(set(keys)) == len(keys), "iconStyles.json: default must exist, keys must be unique"
+    cache = {}
+    for dest, art, name in image_plan(cfg):
+        if art not in cache:
+            cache[art] = render(ROOT / "assets" / "icon-art" / art)
+        save(cache[art][name], ROOT / dest)
+    for dest, text in text_files(cfg).items():
+        save(text, ROOT / dest)
+    index = ROOT / "index.html"
+    index.write_text(web_splash(index.read_text(encoding="utf-8"), cfg), encoding="utf-8")
+    print(f"Icons written for {len(keys)} styles; default artwork: "
+          f"{next(s['art'] for s in cfg['styles'] if s['key'] == cfg['default'])}")
 
 
 if __name__ == "__main__":

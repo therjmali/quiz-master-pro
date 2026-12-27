@@ -41,7 +41,7 @@ const STEPS = [
       { icon: BookOpen, label: 'Flashcards', desc: 'Review wrong answers' },
       { icon: BarChart3, label: 'Predictions', desc: 'Forecast your scores' },
     ],
-    gradient: 'from-violet-500/15 via-transparent to-primary/10',
+    gradient: 'from-accent/15 via-transparent to-primary/12',
   },
 ];
 

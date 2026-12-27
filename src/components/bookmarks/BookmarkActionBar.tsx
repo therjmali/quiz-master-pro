@@ -50,11 +50,11 @@ function ActionBtn({ icon, label, count, onClick, variant }: {
 }) {
   const styles = {
     primary: 'bg-primary/10 border-primary/25 text-primary hover:bg-primary/20 shadow-primary/5',
-    violet: 'bg-violet-500/10 border-violet-500/25 text-violet-400 hover:bg-violet-500/20 shadow-violet-500/5',
+    violet: 'bg-accent/10 border-accent/25 text-accent hover:bg-accent/20 shadow-accent/5',
     emerald: 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400 hover:bg-emerald-500/20 shadow-emerald-500/5',
     red: 'bg-red-500/10 border-red-500/25 text-red-400 hover:bg-red-500/20 shadow-red-500/5',
     muted: 'bg-foreground/5 border-border text-foreground/50 hover:text-foreground/70 hover:bg-foreground/8 shadow-foreground/3',
-    gradient: 'bg-gradient-to-r from-violet-500/15 to-primary/15 border-primary/25 text-primary hover:from-violet-500/25 hover:to-primary/25 shadow-primary/5',
+    gradient: 'bg-gradient-to-r from-accent/15 to-primary/15 border-primary/25 text-primary hover:from-accent/25 hover:to-primary/25 shadow-primary/5',
   };
   return (
     <button onClick={onClick}

@@ -860,7 +860,7 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
             <GradientStatCard value={`${bestScore}%`} label="Best Score" icon="🏆" sub={`Avg: ${avgScore}%`}
               gradient="bg-gradient-to-br from-amber-600/30 to-orange-900/20" />
             <GradientStatCard value={filtered.length} label="Quizzes Taken" icon="📝" sub={`${range === 'all' ? 'All time' : RANGE_LABELS[range]}`}
-              gradient="bg-gradient-to-br from-primary/30 to-indigo-900/20" />
+              gradient="bg-gradient-to-br from-primary/25 to-accent/15" />
             <div className="relative">
               <button
                 type="button"
@@ -872,7 +872,7 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
                   label="Study Time · Today →"
                   icon="⏱️"
                   sub={filtered.length > 0 ? `~${formatTimeToggle(Math.round(totalTime / filtered.length), timeDisplayMode)} avg` : ''}
-                  gradient="bg-gradient-to-br from-purple-600/30 to-violet-900/20"
+                  gradient="bg-gradient-to-br from-accent/25 to-primary/15"
                 />
               </button>
               <button
@@ -1175,7 +1175,7 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
             </div>
             <div className="grid grid-cols-2 gap-3">
               {[
-                { l: 'Total Study Time',   v: formatTimeToggle(sessionHistory.reduce((a, r) => a + r.timeTaken, 0), timeDisplayMode), c: 'text-purple-400' },
+                { l: 'Total Study Time',   v: formatTimeToggle(sessionHistory.reduce((a, r) => a + r.timeTaken, 0), timeDisplayMode), c: 'text-accent' },
                 { l: 'Avg Per Quiz',       v: sessionHistory.length > 0 ? formatTimeToggle(Math.round(sessionHistory.reduce((a, r) => a + r.timeTaken, 0) / sessionHistory.length), timeDisplayMode) : '0m', c: 'text-primary' },
                 { l: 'Fastest Quiz',       v: sessionHistory.length > 0 ? formatTimeToggle(Math.min(...sessionHistory.map(r => r.timeTaken)), timeDisplayMode) : '—', c: 'text-emerald-400' },
                 { l: 'Longest Session',    v: sessionHistory.length > 0 ? formatTimeToggle(Math.max(...sessionHistory.map(r => r.timeTaken)), timeDisplayMode) : '—', c: 'text-amber-400' },
@@ -1530,14 +1530,14 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, weekIndex = 0, 
     {
       label: 'Study Hours',
       value: fmtDuration(Math.round(totals.hours * 3600)),
-      color: '#a855f7',
-      dotCls: 'bg-purple-500',
+      color: 'hsl(var(--chart-4))',
+      dotCls: 'bg-accent',
       trend: trendPct(totals.hours, prevTotals.hours),
     },
     {
       label: 'Questions',
       value: totals.questions,
-      color: '#10b981',
+      color: 'hsl(var(--chart-3))',
       dotCls: 'bg-emerald-500',
       trend: trendPct(totals.questions, prevTotals.questions),
     },
@@ -1594,11 +1594,11 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, weekIndex = 0, 
                 <span className="text-[9px] text-foreground/40 font-bold">Quizzes</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="w-3.5 h-1 rounded-full bg-purple-500 block" />
+                <span className="w-3.5 h-1 rounded-full block" style={{ background: 'hsl(var(--chart-4))' }} />
                 <span className="text-[9px] text-foreground/40 font-bold">Study Hours</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="w-3.5 h-1 rounded-full bg-emerald-500 block" />
+                <span className="w-3.5 h-1 rounded-full block" style={{ background: 'hsl(var(--chart-3))' }} />
                 <span className="text-[9px] text-foreground/40 font-bold">Questions</span>
               </div>
             </div>
@@ -1611,12 +1611,12 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, weekIndex = 0, 
                     <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="gUnifiedHours" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#a855f7" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#a855f7" stopOpacity={0} />
+                    <stop offset="5%" stopColor="hsl(var(--chart-4))" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="hsl(var(--chart-4))" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="gUnifiedQs" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                    <stop offset="5%" stopColor="hsl(var(--chart-3))" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="hsl(var(--chart-3))" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
@@ -1655,11 +1655,11 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, weekIndex = 0, 
                   type="monotone"
                   dataKey="questions"
                   name="Questions"
-                  stroke="#10b981"
+                  stroke="hsl(var(--chart-3))"
                   strokeWidth={2}
                   fill="url(#gUnifiedQs)"
                   dot={false}
-                  activeDot={{ r: 4, strokeWidth: 2, fill: '#10b981', stroke: '#fff' }}
+                  activeDot={{ r: 4, strokeWidth: 2, fill: 'hsl(var(--chart-3))', stroke: 'hsl(var(--card))' }}
                   animationDuration={1000}
                 />
 
@@ -1669,10 +1669,10 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, weekIndex = 0, 
                   type="monotone"
                   dataKey="hours"
                   name="Study Hours"
-                  stroke="#a855f7"
+                  stroke="hsl(var(--chart-4))"
                   strokeWidth={2.5}
-                  dot={{ r: 3, fill: '#a855f7', strokeWidth: 0 }}
-                  activeDot={{ r: 5, strokeWidth: 2, fill: '#a855f7', stroke: '#fff' }}
+                  dot={{ r: 3, fill: 'hsl(var(--chart-4))', strokeWidth: 0 }}
+                  activeDot={{ r: 5, strokeWidth: 2, fill: 'hsl(var(--chart-4))', stroke: 'hsl(var(--card))' }}
                   animationDuration={1000}
                 />
 

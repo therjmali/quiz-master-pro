@@ -52,8 +52,8 @@ export default function PracticeProgressChart({ history }: Props) {
         <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
           <defs>
             <linearGradient id="gPracticeScore" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.4} />
-              <stop offset="95%" stopColor="#F59E0B" stopOpacity={0} />
+              <stop offset="5%" stopColor="hsl(var(--accent))" stopOpacity={0.4} />
+              <stop offset="95%" stopColor="hsl(var(--accent))" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
@@ -61,23 +61,23 @@ export default function PracticeProgressChart({ history }: Props) {
           <YAxis domain={[0, 100]} tick={{ fontSize: 9, fill: 'hsl(var(--foreground) / 0.3)' }} tickLine={false} axisLine={false} />
           <Tooltip content={<ChartTooltip />} />
           {mainScore !== undefined && (
-            <ReferenceLine y={mainScore} stroke="#6366F1" strokeDasharray="5 3" strokeOpacity={0.5}
-              label={{ value: `Main: ${mainScore}%`, position: 'insideTopRight', fontSize: 9, fill: '#6366F1' }} />
+            <ReferenceLine y={mainScore} stroke="hsl(var(--primary))" strokeDasharray="5 3" strokeOpacity={0.6}
+              label={{ value: `Main: ${mainScore}%`, position: 'insideTopRight', fontSize: 9, fill: 'hsl(var(--primary))' }} />
           )}
-          <Area type="monotone" dataKey="Score" stroke="#F59E0B" strokeWidth={2.5} fill="url(#gPracticeScore)"
-            dot={{ r: 4, fill: '#F59E0B', stroke: '#0A0A0F', strokeWidth: 2 }}
-            activeDot={{ r: 6, fill: '#F59E0B', stroke: '#0A0A0F', strokeWidth: 2 }} />
+          <Area type="monotone" dataKey="Score" stroke="hsl(var(--accent))" strokeWidth={2.5} fill="url(#gPracticeScore)"
+            dot={{ r: 4, fill: 'hsl(var(--accent))', stroke: 'hsl(var(--card))', strokeWidth: 2 }}
+            activeDot={{ r: 6, fill: 'hsl(var(--accent))', stroke: 'hsl(var(--card))', strokeWidth: 2 }} />
         </AreaChart>
       </ResponsiveContainer>
       {/* Legend */}
       <div className="flex items-center justify-center gap-4 mt-3">
         <div className="flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-amber-500 rounded-full block" />
+          <span className="w-3 h-0.5 rounded-full block" style={{ background: 'hsl(var(--accent))' }} />
           <span className="text-[9px] text-foreground/40 font-bold">Practice Avg</span>
         </div>
         {mainScore !== undefined && (
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-0.5 rounded-full block" style={{ background: '#6366F1', opacity: 0.5 }} />
+            <span className="w-3 h-0.5 rounded-full block" style={{ background: 'hsl(var(--primary))', opacity: 0.65 }} />
             <span className="text-[9px] text-foreground/40 font-bold">Main Avg</span>
           </div>
         )}

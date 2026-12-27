@@ -298,7 +298,7 @@ function DataManagementSection({ history, onExportJson, onExportCsv, onImport }:
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <button onClick={onExportJson} className="flex items-center justify-center gap-2 bg-primary/10 hover:bg-primary/20 border border-primary/25 text-primary font-bold py-3.5 rounded-xl text-sm transition-all">⬇️ Backup JSON</button>
         <button onClick={onExportCsv} className="flex items-center justify-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-bold py-3.5 rounded-xl text-sm transition-all">📊 Export CSV</button>
-        <label className="flex items-center justify-center gap-2 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/25 text-violet-600 dark:text-violet-400 font-bold py-3.5 rounded-xl text-sm transition-all cursor-pointer">
+        <label className="flex items-center justify-center gap-2 bg-primary/10 hover:bg-primary/20 border border-primary/25 text-primary font-bold py-3.5 rounded-xl text-sm transition-all cursor-pointer">
           ⬆️ Import Backup
           <input type="file" accept=".json" className="hidden" onChange={onImport} />
         </label>
@@ -561,7 +561,7 @@ const OverviewTab = React.memo(function OverviewTab({ history, filteredHistory, 
                 } finally { setStrategyLoading(false); }
               }}
               disabled={strategyLoading}
-              className="flex items-center gap-1.5 text-xs font-bold text-violet-400 hover:text-violet-300 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/25 px-3.5 py-2 rounded-xl transition-all active:scale-95 disabled:opacity-50"
+              className="flex items-center gap-1.5 text-xs font-bold text-primary hover:brightness-110 bg-primary/10 hover:bg-primary/20 border border-primary/25 px-3.5 py-2 rounded-xl transition-all active:scale-95 disabled:opacity-50"
             >
               {strategyLoading ? (
                 <><Sparkles className="w-3.5 h-3.5 animate-spin" /> Analyzing…</>
@@ -571,8 +571,8 @@ const OverviewTab = React.memo(function OverviewTab({ history, filteredHistory, 
             </button>
           </div>
           {strategyText ? (
-            <div className="bg-violet-500/8 border border-violet-500/18 rounded-2xl px-5 py-4 animate-fade-in">
-              <AiRationaleText text={strategyText} className="text-sm text-violet-200/80 leading-relaxed" />
+            <div className="bg-primary/8 border border-primary/20 rounded-2xl px-5 py-4 animate-fade-in">
+              <AiRationaleText text={strategyText} className="text-sm text-foreground/85 leading-relaxed" />
             </div>
           ) : (
             <p className="text-xs text-foreground/30 text-center py-4">
@@ -592,8 +592,8 @@ const OverviewTab = React.memo(function OverviewTab({ history, filteredHistory, 
               <AreaChart data={chartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="scoreGrad2" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366F1" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#6366F1" stopOpacity={0} />
+                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="accGrad2" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.25} />
@@ -603,7 +603,7 @@ const OverviewTab = React.memo(function OverviewTab({ history, filteredHistory, 
                 <XAxis dataKey="i" tick={{ fill: 'currentColor', fontSize: 10, opacity: 0.3 }} tickLine={false} axisLine={false} />
                 <YAxis domain={[0, 100]} tick={{ fill: 'currentColor', fontSize: 10, opacity: 0.3 }} tickLine={false} axisLine={false} />
                 <Tooltip content={<CustomTooltip />} />
-                <Area type="monotone" dataKey="score" stroke="#6366F1" strokeWidth={2} fill="url(#scoreGrad2)" dot={false} />
+                <Area type="monotone" dataKey="score" stroke="hsl(var(--primary))" strokeWidth={2.5} fill="url(#scoreGrad2)" dot={false} />
                 <Area type="monotone" dataKey="accuracy" stroke="#10b981" strokeWidth={2} fill="url(#accGrad2)" dot={false} />
               </AreaChart>
             </ResponsiveContainer>

@@ -813,7 +813,7 @@ export default function FlashcardScreen({ history: rawHistory, onBack, initialPr
           onClick={() => setAiImportant(v => !v)}
           className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-3 py-2 rounded-xl border whitespace-nowrap transition-all active:scale-95 ${
             aiImportant
-              ? 'bg-purple-500/20 border-purple-500/40 text-purple-400'
+              ? 'bg-accent/18 border-accent/40 text-accent'
               : 'bg-card border-border text-foreground/50'
           }`}
         >
@@ -867,10 +867,10 @@ export default function FlashcardScreen({ history: rawHistory, onBack, initialPr
         }).length;
         if (dueNow === 0 && upcoming === 0) return null;
         return (
-          <div className="flex items-center gap-2 mb-3 px-3 py-2 bg-violet-500/8 border border-violet-500/20 rounded-xl animate-fade-in">
+          <div className="flex items-center gap-2 mb-3 px-3 py-2 bg-primary/8 border border-primary/20 rounded-xl animate-fade-in">
             <span className="text-sm">📅</span>
             <div className="flex-1 flex items-center gap-2 text-[11px] font-bold">
-              {dueNow > 0 && <span className="text-violet-400">{dueNow} due now</span>}
+              {dueNow > 0 && <span className="text-primary">{dueNow} due now</span>}
               {dueNow > 0 && upcoming > 0 && <span className="text-foreground/15">·</span>}
               {upcoming > 0 && <span className="text-foreground/40">{upcoming} due tomorrow</span>}
             </div>

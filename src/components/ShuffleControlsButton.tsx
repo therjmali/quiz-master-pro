@@ -40,17 +40,17 @@ export default function ShuffleControlsButton({ shuffleQuestions, shuffleOptions
   const bannerConfig = isOriginal
     ? { icon: '📖', text: 'Original order — matches physical book', cls: 'bg-emerald-500/8 border-emerald-500/15 text-emerald-600 dark:text-emerald-300' }
     : isFullShuffle
-    ? { icon: '🔀', text: 'Fully shuffled — random order each time', cls: 'bg-blue-500/8 border-blue-500/15 text-blue-600 dark:text-blue-300' }
+    ? { icon: '🔀', text: 'Fully shuffled — random order each time', cls: 'bg-primary/10 border-primary/25 text-primary' }
     : { icon: '⚡', text: `${shuffleQuestions ? 'Questions' : 'Options'} shuffled only`, cls: 'bg-amber-500/8 border-amber-500/15 text-amber-600 dark:text-amber-300' };
 
   return (
     <div className="relative z-30">
-      {/* ── Blue Trigger ── */}
+      {/* ── Theme Trigger ── */}
       <button onClick={(e) => { e.stopPropagation(); setOpen(o => !o); }} aria-haspopup="true" aria-expanded={open}
         className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all select-none ${
           open
-            ? 'bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-500/30'
-            : 'bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-300 hover:bg-blue-500/25'
+            ? 'bg-primary border-primary text-primary-foreground shadow-lg shadow-primary/30'
+            : 'bg-primary/12 border-primary/30 text-primary hover:bg-primary/20'
         }`}>
         {isOriginal ? <BookOpen className="w-3.5 h-3.5 flex-shrink-0" /> : <Shuffle className="w-3.5 h-3.5 flex-shrink-0" />}
         <ChevronDown className={`w-3 h-3 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -59,7 +59,7 @@ export default function ShuffleControlsButton({ shuffleQuestions, shuffleOptions
       {/* ── Popover ── */}
       <MobilePopover open={open} onClose={close}
         title="Order Controls" subtitle="Question & Option Ordering"
-        icon={<Shuffle className="w-4 h-4 text-blue-500" />}
+        icon={<Shuffle className="w-4 h-4 text-primary" />}
         desktopWidth="w-[300px]">
 
         {/* Status banner */}
@@ -76,11 +76,11 @@ export default function ShuffleControlsButton({ shuffleQuestions, shuffleOptions
             onClick={() => onToggleQuestions(!shuffleQuestions)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleQuestions(!shuffleQuestions); } }}
             className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer select-none transition-all ${
-              shuffleQuestions ? 'bg-blue-500/8 border-blue-500/15' : 'bg-foreground/[0.02] border-border hover:bg-foreground/[0.04]'
+              shuffleQuestions ? 'bg-primary/10 border-primary/25' : 'bg-foreground/[0.02] border-border hover:bg-foreground/[0.04]'
             }`}>
             <div className="flex items-center gap-2.5 flex-1 min-w-0">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                shuffleQuestions ? 'bg-blue-500/20 border border-blue-500/25' : 'bg-foreground/5 border border-border'
+                shuffleQuestions ? 'bg-primary/20 border border-primary/30' : 'bg-foreground/5 border border-border'
               }`}><span className="text-sm leading-none">🔀</span></div>
               <div className="min-w-0">
                 <div className="text-sm font-bold text-foreground/90 leading-tight">Shuffle Questions</div>
@@ -98,11 +98,11 @@ export default function ShuffleControlsButton({ shuffleQuestions, shuffleOptions
             onClick={() => onToggleOptions(!shuffleOptions)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleOptions(!shuffleOptions); } }}
             className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer select-none transition-all ${
-              shuffleOptions ? 'bg-blue-500/8 border-blue-500/15' : 'bg-foreground/[0.02] border-border hover:bg-foreground/[0.04]'
+              shuffleOptions ? 'bg-primary/10 border-primary/25' : 'bg-foreground/[0.02] border-border hover:bg-foreground/[0.04]'
             }`}>
             <div className="flex items-center gap-2.5 flex-1 min-w-0">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                shuffleOptions ? 'bg-blue-500/20 border border-blue-500/25' : 'bg-foreground/5 border border-border'
+                shuffleOptions ? 'bg-primary/20 border border-primary/30' : 'bg-foreground/5 border border-border'
               }`}><span className="text-sm leading-none">🎲</span></div>
               <div className="min-w-0">
                 <div className="text-sm font-bold text-foreground/90 leading-tight">Shuffle Options</div>
@@ -122,7 +122,7 @@ export default function ShuffleControlsButton({ shuffleQuestions, shuffleOptions
             📖 Original
           </button>
           <button onClick={() => onSetBoth(true, true)} disabled={isFullShuffle}
-            className="flex-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all disabled:opacity-30 disabled:cursor-not-allowed bg-blue-500/8 border-blue-500/15 text-blue-600 dark:text-blue-300 hover:bg-blue-500/15">
+            className="flex-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all disabled:opacity-30 disabled:cursor-not-allowed bg-primary/12 border-primary/25 text-primary hover:bg-primary/20">
             🔀 Full Shuffle
           </button>
         </div>

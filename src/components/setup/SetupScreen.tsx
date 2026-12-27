@@ -236,7 +236,7 @@ function CopyPromptButton() {
         className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-3 py-2 rounded-xl transition-all active:scale-95 shadow-sm border relative overflow-hidden whitespace-nowrap ${
           copiedId
             ? 'bg-emerald-600 border-emerald-500/40 text-white shadow-emerald-500/20'
-            : 'text-white bg-gradient-to-r from-violet-600 to-primary border-primary/30 shadow-primary/20 hover:shadow-md'
+            : 'text-primary-foreground bg-gradient-to-r from-primary to-primary/85 border-primary/35 shadow-primary/25 hover:shadow-md'
         }`}
         style={{ minHeight: 0, minWidth: 0 }}
         title="Copy tailored MCQ prompts (Text only, Image only, or Both)"

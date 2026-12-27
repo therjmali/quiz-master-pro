@@ -108,7 +108,7 @@ export default function AnalyticsTab({ history }: Props) {
               <XAxis dataKey="day" tick={{ fill: 'currentColor', fontSize: 9, opacity: 0.3 }} tickLine={false} axisLine={false} interval={1} />
               <YAxis tick={{ fill: 'currentColor', fontSize: 9, opacity: 0.3 }} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} />
-              <Bar dataKey="Quizzes" fill="#6366F1" radius={[4, 4, 0, 0]} maxBarSize={20} />
+              <Bar dataKey="Quizzes" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={20} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -124,7 +124,7 @@ export default function AnalyticsTab({ history }: Props) {
               <XAxis dataKey="week" tick={{ fill: 'currentColor', fontSize: 9, opacity: 0.3 }} tickLine={false} axisLine={false} />
               <YAxis domain={[0, 100]} tick={{ fill: 'currentColor', fontSize: 9, opacity: 0.3 }} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} />
-              <Line type="monotone" dataKey="accuracy" stroke="#10b981" strokeWidth={2.5} dot={{ fill: '#10b981', r: 4 }} name="Accuracy" />
+              <Line type="monotone" dataKey="accuracy" stroke="hsl(var(--chart-3))" strokeWidth={2.5} dot={{ fill: 'hsl(var(--chart-3))', r: 4 }} name="Accuracy" />
             </LineChart>
           </ResponsiveContainer>
         </div>

@@ -128,7 +128,7 @@ export default function ResultsCharts({ result, history }: Props) {
                       {barData.map((d, i) => (
                         <Cell
                           key={i}
-                          fill={d.isCurrent ? '#6366f1' : SCORE_COLORS(d.value)}
+                          fill={d.isCurrent ? 'hsl(var(--primary))' : SCORE_COLORS(d.value)}
                           opacity={d.isCurrent ? 1 : 0.75}
                         />
                       ))}
@@ -137,7 +137,7 @@ export default function ResultsCharts({ result, history }: Props) {
                 </ResponsiveContainer>
               )}
               <div className="flex items-center gap-3 mt-2 text-[9px] font-bold text-foreground/35">
-                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-indigo-500 inline-block" /> This quiz</span>
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-primary inline-block" /> This quiz</span>
                 <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> ≥80%</span>
                 <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" /> 60–79%</span>
               </div>

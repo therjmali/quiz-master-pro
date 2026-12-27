@@ -743,9 +743,9 @@ export default function AppGlobalSearch({
                         key={`custom-${node.id}`}
                         type="button"
                         onClick={() => openLibraryFolder(parentFolderId === ROOT_ID ? ROOT_ID : parentFolderId)}
-                        className="w-full flex items-center gap-3 p-2.5 rounded-2xl border border-border bg-card hover:border-indigo-500/40 text-left transition-all"
+                        className="w-full flex items-center gap-3 p-2.5 rounded-2xl border border-border bg-card hover:border-primary/40 text-left transition-all"
                       >
-                        <span className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-base shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-base shrink-0">
                           {node.icon || '📄'}
                         </span>
                         <div className="flex-1 min-w-0">

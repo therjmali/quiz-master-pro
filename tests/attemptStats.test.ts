@@ -147,12 +147,12 @@ test('StatusFilterBar: All + four emoji pills, each with its count; the active o
   // several pills on at once
   const multi = bar(['correct', 'wrong', 'bookmarked']);
   assert.equal((multi.match(/aria-pressed="true"/g) || []).length, 3);
-  assert.match(multi, /bg-green-700/); assert.match(multi, /bg-red-600/); assert.match(multi, /bg-violet-600/);
+  assert.match(multi, /bg-green-700/); assert.match(multi, /bg-red-600/); assert.match(multi, /bg-accent/);
   assert.ok(!/data-status="all"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-status="all"/.test(multi), 'All is off while others are on');
   assert.match(bar('correct'), /bg-green-700/);
   assert.match(bar('wrong'), /bg-red-600/);
   assert.match(bar('skipped'), /bg-yellow-400/);
-  assert.match(bar('bookmarked'), /bg-violet-600/);
+  assert.match(bar('bookmarked'), /bg-accent/);
   // big numbers stay short enough for one straight line, the exact number stays in the aria-label
   const big = bar('all', { all: 12400, correct: 9999, wrong: 2, skipped: 0, bookmarked: 0 });
   assert.ok(big.includes('>12.4k<') && big.includes('>9,999<') && big.includes('aria-label="All questions (12400)"'));

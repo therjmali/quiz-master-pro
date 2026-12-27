@@ -158,7 +158,7 @@ export default function TemplatesTab() {
 
   return (
     <div className="space-y-4" data-testid="templates-tab">
-      <div className="rounded-3xl border border-border bg-gradient-to-br from-primary/10 via-card to-violet-500/8 p-4">
+      <div className="rounded-3xl border border-border bg-gradient-to-br from-primary/12 via-card to-accent/10 p-4">
         <h2 className="text-lg font-black text-foreground">Quiz templates</h2>
         <p className="mt-1 text-xs font-semibold leading-relaxed text-foreground/60">One-tap rules for the Create screen: timer, marking, pass mark and explanations. The <b className="text-foreground">★ Default</b> template is applied by itself when you paste questions and press Start, so a plain Start always uses it.</p>
       </div>

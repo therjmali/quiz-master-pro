@@ -4,7 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [10.0.0] - 2026-12-27
+
+**Global Theme-Reactive UI Cascade (Buttons, Quiz Skins, Option Tiles, Graphs, Charts, Calendar & Glass Surfaces), New Titanium Hex App Icon Pack, Ultra-Premium System Telemetry Status UI & Light-Mode Contrast Fixes.**
+
+### Added & Changed
+- **Full Theme Propagation Across Buttons, Skins, Quiz Windows & Surfaces (`index.css`, `liquid-glass.css`, `antigemThemes.ts`, `App.tsx`, `QuizScreen.tsx`):**
+  - Replaced hardcoded Crimson/Blue/Violet ambient aura and static white glass highlights in `liquid-glass.css` with theme-driven `hsl(var(--primary))`, `hsl(var(--accent))`, and `hsl(var(--chart-2))` refraction tokens, plus cheap theme-tinted shell background washes on mobile & desktop (`html[data-ag-theme]:not([data-ag-wallpaper="on"]) .qmp-app-root`).
+  - Removed static `.skin-exam-hall`, `.skin-night-owl`, `.prem-paper-item`, `.prem-option-btn`, `.option-btn`, `.glass-prismatic`, `.zoom-*`, `.q-ball`, `.profile-tab`, `[role="listbox"]`, and `[data-qskin]` overrides (`#f5f5f0`, `#030308`, `#141417`, `#ffffff`, `#3b82f6 !important`, `#f0a500`) that blocked AntiGem themes from styling active quizzes and controls; all quiz backgrounds, paper cards, headers, footers, option buttons, and letter badges now adapt cleanly to all 44 Light/Dark themes and custom palettes.
+  - Exported `--ag-secondary-hex`, `--ag-accent-hex`, and `--ag-accent-ink-hex` in `computeThemeCssVars` and eliminated legacy `BG_THEMES` override precedence when an AntiGem theme is active.
+- **Theme-Reactive Calendar, Heatmaps, Recharts Graphs & Action Controls:**
+  - Updated `StudyCalendar.tsx`, `DailyQuizLog.tsx`, and `StreakHeatmap.tsx` to use dynamic `primary` / `accent` / `primary-foreground` tokens instead of static indigo gradients or emerald-only heatmap cells.
+  - Rewired Recharts and SVG analytics (`StatsScreen.tsx`, `OverviewTab.tsx`, `AnalyticsTab.tsx`, `RadarSubjectChart.tsx`, `TimeOfDayChart.tsx`, `ResultsCharts.tsx`, `PracticeProgressChart.tsx`, `RjChartsReport.tsx`, `ScoreHero.tsx`, `CountdownCircle.tsx`, `FlashcardStats.tsx`) to use `hsl(var(--primary))`, `hsl(var(--accent))`, and `hsl(var(--chart-1..5))` while preserving safe opacity/color-mix rendering and semantic pass/fail/difficulty cues.
+  - Replaced hardcoded blue/violet/indigo/purple classes on buttons, filter pills, badges, banners, and popovers (`RationaleControlsButton.tsx`, `ShuffleControlsButton.tsx`, `ReportOrderControls.tsx`, `StatusFilterBar.tsx`, `TimeFilterPills.tsx`, `SetupScreen.tsx`, `SettingsPanel.tsx`, `ResultStatsPanel.tsx`, `TimingBreakdown.tsx`, `ReviewCard.tsx`, `DisputeModal.tsx`, `HomeOverview.tsx`, `SpacedRepetitionBanner.tsx`, `NotesTab.tsx`, `HistoryList.tsx`, `InlineFeedbackPanel.tsx`, `QuizScreen.tsx`, `ReportDownloadPanel.tsx`, `FlashcardScreen.tsx`, `SpeedImprovementCard.tsx`) and fixed light-mode unreadable `text-violet-200` / `text-purple-300` AI explanation & breakdown copy.
+- **Ultra-Premium System Status Telemetry Card (`StatusStrip.tsx`):**
+  - Redesigned `StatusStrip` into a theme-adaptive `glass-prismatic` telemetry card with top accent hairline, system readiness badge (`X/4 Ready`), live 4-segment health meter, icon-badged interactive subsystem cards (`Account`, `Backup`, `Storage`, `App`), animated live-sync pulse indicators, hover navigation arrows, and storage capacity micro-bar.
+- **New App Icon Pack — Titanium Hex Default (`iconStyles.json`, `AppIconMark.tsx`, `index.html`, `public/`, `android-res/`, `assets/icon-art/`):**
+  - Installed **Titanium Hex** (`9`) from the RJ QUIZ icon pack as the default launcher, header mark, web splash, favicon, and PWA icon, adding 10 layered RJ QUIZ icon styles (11 entries including `Default`) selectable in **Settings → App icon** plus Android 13 monochrome adaptive icons.
 
 ## [9.1.0] - 2026-12-27
 

@@ -15,7 +15,7 @@ import { DmyDateInput } from '../ui/DmyDateInput';
 type HubWindow = 'month' | '7d' | '15d' | '30d' | 'all' | 'custom';
 
 const SUBJECT_PALETTE = [
-  '#0ea5e9', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#f97316', '#14b8a6',
+  'hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--chart-3))', 'hsl(var(--chart-4))', 'hsl(var(--chart-5))', '#06b6d4', '#f97316', '#ec4899',
 ];
 
 const DIFF_PALETTE = [
@@ -413,12 +413,12 @@ export function DistributionsGrid({
       cur.count += 1;
       fallbackMap.set(key, cur);
     });
-    const fallbackColors: Record<string, string> = { Easy: '#10b981', Medium: '#f59e0b', Hard: '#ef4444', Mixed: '#8b5cf6' };
+    const fallbackColors: Record<string, string> = { Easy: '#10b981', Medium: '#f59e0b', Hard: '#ef4444', Mixed: 'hsl(var(--accent))' };
     return Array.from(fallbackMap.entries()).map(([name, v]) => ({
       name,
       value: v.value,
       acc: v.count > 0 ? Math.round(v.accSum / v.count) : 0,
-      color: fallbackColors[name] || '#8b5cf6',
+      color: fallbackColors[name] || 'hsl(var(--accent))',
     }));
   }, [byDiff, data]);
 

@@ -95,9 +95,9 @@ export default function ScoreHero({
 
   // outcome palette for the hero glow and the headline
   const tone = isPerfect || percentage >= 90 ? { a: '#d4a017', b: '#34C759', text: 'from-amber-500 to-emerald-500' }
-    : percentage >= 70 ? { a: '#10b981', b: '#6366f1', text: 'from-emerald-500 to-indigo-500' }
-    : percentage >= passMark ? { a: '#f59e0b', b: '#6366f1', text: 'from-amber-500 to-orange-500' }
-    : { a: '#ef4444', b: '#8b5cf6', text: 'from-rose-500 to-violet-500' };
+    : percentage >= 70 ? { a: '#10b981', b: 'hsl(var(--primary))', text: 'from-emerald-500 to-primary' }
+    : percentage >= passMark ? { a: '#f59e0b', b: 'hsl(var(--primary))', text: 'from-amber-500 to-primary' }
+    : { a: '#ef4444', b: 'hsl(var(--accent))', text: 'from-rose-500 to-accent' };
   const when = new Date(result.timestamp);
   const whenLabel = Number.isNaN(when.getTime()) ? '' : `${when.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · ${when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
   const rawPctValue = maxScore > 0 ? (showDecimalPct ? Math.max(0, Math.min(100, Math.round((netScore / maxScore) * 10000) / 100)) : Math.max(0, Math.min(100, Math.round((netScore / maxScore) * 100)))) : undefined;
@@ -128,7 +128,7 @@ export default function ScoreHero({
             return <span className={`text-xs font-bold px-2 py-1 rounded-lg border ${c.badge}`}>{result.subject}</span>;
           })()}
           {result.isRetrySession && (
-            <span className="text-xs font-bold bg-purple-500/12 text-purple-400 border border-purple-500/20 px-2 py-1 rounded-lg flex items-center gap-1">
+            <span className="text-xs font-bold bg-primary/12 text-primary border border-primary/25 px-2 py-1 rounded-lg flex items-center gap-1">
               <RotateCcw className="w-3 h-3" /> Retry
             </span>
           )}

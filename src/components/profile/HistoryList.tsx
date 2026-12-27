@@ -41,12 +41,12 @@ const HistoryList = memo(function HistoryList({
   const shownTotal = total ?? displayItems.length;
 
   const HEADS = {
-    all:        { color: 'text-indigo-500',  icon: '📚', title: 'All Questions',      noun: 'questions', badge: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/25' },
+    all:        { color: 'text-primary',     icon: '📚', title: 'All Questions',      noun: 'questions', badge: 'bg-primary/15 text-primary border-primary/25' },
     correct:    { color: 'text-emerald-500', icon: '✅', title: 'Correct Answers',    noun: 'correct',   badge: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/25' },
     wrong:      { color: 'text-red-500',     icon: '❌', title: 'Mistakes History',   noun: 'mistakes',  badge: 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/25' },
     skipped:    { color: 'text-amber-500',   icon: '⏭️', title: 'Skipped Questions',  noun: 'skipped',   badge: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/25' },
-    bookmarked: { color: 'text-violet-500',  icon: '🔖', title: 'Bookmarked',         noun: 'saved',     badge: 'bg-violet-500/15 text-violet-600 dark:text-violet-300 border-violet-500/25' },
-    combined:   { color: 'text-indigo-500',  icon: '🎛️', title: 'Filtered Questions', noun: 'matching',  badge: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/25' },
+    bookmarked: { color: 'text-accent',      icon: '🔖', title: 'Bookmarked',         noun: 'saved',     badge: 'bg-accent/15 text-accent border-accent/25' },
+    combined:   { color: 'text-primary',     icon: '🎛️', title: 'Filtered Questions', noun: 'matching',  badge: 'bg-primary/15 text-primary border-primary/25' },
   };
   const type = selected.length === 0 ? 'all' : selected.length === 1 ? selected[0] : 'combined';
   const HEAD = HEADS[type];
@@ -131,7 +131,7 @@ const HistoryList = memo(function HistoryList({
             <option value="hard">🔴 Hard</option>
           </select>
           <button onClick={handleExplainAll} disabled={explainAllLoading || difficultyFilteredItems.length === 0 || !rationalePrefs.showAi}
-            className="flex items-center justify-center gap-2 bg-violet-500/15 hover:bg-violet-500/25 text-violet-600 dark:text-violet-300 text-xs px-4 py-2.5 rounded-xl font-bold border border-violet-500/25 transition-colors disabled:opacity-40 whitespace-nowrap"
+            className="flex items-center justify-center gap-2 bg-primary/15 hover:bg-primary/25 text-primary text-xs px-4 py-2.5 rounded-xl font-bold border border-primary/25 transition-colors disabled:opacity-40 whitespace-nowrap"
             title={!rationalePrefs.showAi ? 'Enable AI Rationale first' : undefined}>
             {explainAllLoading
               ? <><span className="qmp-spinner" style={{ width: '12px', height: '12px' }} /> {explainProgress.total > 0 ? `${explainProgress.done}/${explainProgress.total}` : 'Starting...'}</>

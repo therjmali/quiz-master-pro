@@ -50,7 +50,7 @@ async function newPage(w, h, opt = {}) {
             return Promise.resolve({ found: localStorage.getItem('__legacyFound') === '1' });
           }
           if (plugin === 'QmNative' && method === 'getLauncherIcons') {
-            return Promise.resolve({ supported: true, current: localStorage.getItem('__launcherCurrent') || 'classic', available: ['classic', 'ocean', 'forest', 'violet', 'rose', 'light'], healed: false });
+            return Promise.resolve({ supported: true, current: localStorage.getItem('__launcherCurrent') || 'classic', available: ['classic', 'gold', 'ocean', 'forest', 'violet', 'rose', 'light', 'neon', 'holo', 'chrome', 'trophy'], healed: false });
           }
           if (plugin === 'QmNative' && method === 'setLauncherIcon') {
             if (localStorage.getItem('__failSet') === '1') return Promise.reject(new Error('refused'));
@@ -99,7 +99,7 @@ const mark = (page) => page.evaluate(() => {
   return { img: !!img, kind: img?.getAttribute('data-kind') || '', src: img?.getAttribute('src') || '', def: !!b.querySelector('[data-testid="app-icon-default"]'), w: Math.round(r.width), h: Math.round(r.height), iw: ir ? Math.round(ir.width) : 0, ih: ir ? Math.round(ir.height) : 0, visible: r.width > 0 && r.bottom > 0 };
 });
 
-const STYLES = ['classic', 'ocean', 'forest', 'violet', 'rose', 'light'];
+const STYLES = ['classic', 'gold', 'ocean', 'forest', 'violet', 'rose', 'light', 'neon', 'holo', 'chrome', 'trophy'];
 const styleKey = (page) => page.evaluate(() => localStorage.getItem('qm-icon-style-v1'));
 const tile = (page, k) => page.locator(`#section-device [data-testid="launcher-style-${k}"]`);
 const active = async (page) => (await Promise.all(STYLES.map(async k => [k, await tile(page, k).getAttribute('data-active')]))).filter(([, v]) => v === 'true').map(([k]) => k);
@@ -110,13 +110,13 @@ const toTop = async (page) => { await page.evaluate(() => scrollTo(0, 0)); await
 async function webChecks(label, w, h) {
   const { ctx, page, errs } = await newPage(w, h);
   let m = await mark(page);
-  ok(`[${label}] header brand mark shows the built-in cap when nothing is chosen`, !!m && m.def && !m.img, JSON.stringify(m));
+  ok(`[${label}] header brand mark shows the default app icon when nothing is chosen`, !!m && m.def && !m.img, JSON.stringify(m));
   await openDevice(page);
   const dev = await page.locator('#section-device').innerText();
   ok(`[${label}] Settings has NO "Pin to home screen" / shortcut button`, !/pin to home screen/i.test(dev) && !(await page.getByRole('button', { name: /pin to home screen/i }).count()), '');
-  ok(`[${label}] six icon styles are offered, Classic is the active one by default`, (await page.locator('#section-device [data-testid^="launcher-style-"]').count()) === 6 && JSON.stringify(await active(page)) === '["classic"]', JSON.stringify(await active(page)));
+  ok(`[${label}] every icon style is offered, Default is the active one by default`, (await page.locator('#section-device [data-testid^="launcher-style-"]').count()) === STYLES.length && JSON.stringify(await active(page)) === '["classic"]', JSON.stringify(await active(page)));
   const loaded = await page.evaluate(() => [...document.querySelectorAll('#section-device [data-testid^="launcher-style-"] img')].map(i => i.complete && i.naturalWidth >= 192));
-  ok(`[${label}] every style image loads (artwork is served and precached)`, loaded.length === 6 && loaded.every(Boolean), JSON.stringify(loaded));
+  ok(`[${label}] every style image loads (artwork is served and precached)`, loaded.length === STYLES.length && loaded.every(Boolean), JSON.stringify(loaded));
   ok(`[${label}] web note shown, no Android note`, (await page.getByTestId('icon-web-note').count()) === 1 && (await page.getByTestId('icon-native-note').count()) === 0, '');
 
   // 1. pick a style

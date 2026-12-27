@@ -23,8 +23,8 @@ export default function SpeedImprovementCard({ history }: Props) {
     <div className="glass-card p-4 border-amber-500/10">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-purple-500/15 flex items-center justify-center">
-            <Timer className="w-4 h-4 text-purple-400" />
+          <div className="w-8 h-8 rounded-lg bg-primary/15 flex items-center justify-center">
+            <Timer className="w-4 h-4 text-primary" />
           </div>
           <div>
             <p className="text-[10px] font-black text-foreground/40 uppercase tracking-widest">Speed Trend</p>
@@ -48,7 +48,7 @@ export default function SpeedImprovementCard({ history }: Props) {
               <span className="text-[11px] font-black text-amber-400 w-8 flex-shrink-0">{d.round}</span>
               <div className="flex-1 h-2 bg-foreground/5 rounded-full overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-purple-500 transition-all duration-700"
+                  className="h-full rounded-full bg-primary transition-all duration-700"
                   style={{ width: `${pct}%` }}
                 />
               </div>

@@ -69,7 +69,7 @@ export default function QuizDetailView({ quiz, subject, subjectIcon, onPractice,
           📖 Book
         </button>
         <button onClick={() => setShowAiRationale(v => !v)}
-          className={`flex items-center gap-1 text-[10px] font-bold px-2.5 py-1.5 rounded-lg border transition-all ${showAiRationale ? 'bg-violet-500/15 border-violet-500/30 text-violet-400' : 'bg-card border-border text-foreground/30'}`}>
+          className={`flex items-center gap-1 text-[10px] font-bold px-2.5 py-1.5 rounded-lg border transition-all ${showAiRationale ? 'bg-primary/15 border-primary/30 text-primary' : 'bg-card border-border text-foreground/30'}`}>
           💡 AI
         </button>
         <span className="text-[9px] text-foreground/20 ml-auto">{quiz.stats.total} questions</span>

@@ -176,7 +176,7 @@ function ReviewCardInner({
         <span className="text-xl leading-none" role="img" aria-label={statusText}>{statusEmoji}</span>
         <span className="text-base font-black tabular-nums text-foreground">Q{index + 1}.</span>
         {diffEmoji && <span className="text-lg leading-none" role="img" aria-label={`${mergedBadge.label || lvl} difficulty`}>{diffEmoji}</span>}
-        {q.fix && <span className="shrink-0 rounded-md border border-indigo-500/30 bg-indigo-500/12 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-300" data-testid="corrected-chip" title={`Corrected ${new Date(q.fix.at).toLocaleDateString()}`}>✏️ Corrected</span>}
+        {q.fix && <span className="shrink-0 rounded-md border border-primary/30 bg-primary/12 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-primary" data-testid="corrected-chip" title={`Corrected ${new Date(q.fix.at).toLocaleDateString()}`}>✏️ Corrected</span>}
         {mergedBadge.label && !/^(easy|medium|hard)$/i.test(mergedBadge.label) && (
           <span className={`truncate rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${mergedBadge.classes}`}>{mergedBadge.label}</span>
         )}
@@ -254,7 +254,7 @@ function ReviewCardInner({
                     <p className="flex items-center gap-1.5 text-[11px] text-foreground/45"><BrainCircuit className="h-3.5 w-3.5 flex-shrink-0" /> AI is off. Turn it on from Create Quiz.</p>
                   ) : (
                     <button type="button" onClick={(e) => { e.stopPropagation(); void handleAiExplain(); }} disabled={loadingRat}
-                      className="flex items-center gap-2 rounded-xl border border-violet-500/25 bg-violet-500/10 px-4 py-2 text-xs font-bold text-violet-700 transition-all hover:bg-violet-500/20 dark:text-violet-300">
+                      className="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-4 py-2 text-xs font-bold text-primary transition-all hover:bg-primary/20">
                       {loadingRat ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> AI thinking…</> : <><Sparkles className="h-3.5 w-3.5" /> Get AI explanation</>}
                     </button>
                   )}

@@ -55,12 +55,12 @@ export default function RationaleControlsButton({ prefs, onChange, reportHelper,
 
   return (
     <div className="relative z-30">
-      {/* ── Blue Trigger Button ── */}
+      {/* ── Theme Trigger Button ── */}
       <button onClick={(e) => { e.stopPropagation(); setOpen(o => !o); }} aria-haspopup="true" aria-expanded={open}
         className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all select-none ${
           open
-            ? 'bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-500/30'
-            : 'bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-300 hover:bg-blue-500/25'
+            ? 'bg-primary border-primary text-primary-foreground shadow-lg shadow-primary/30'
+            : 'bg-primary/12 border-primary/30 text-primary hover:bg-primary/20'
         }`}>
         <BookOpen className="w-3.5 h-3.5 flex-shrink-0" />
         <ChevronDown className={`w-3 h-3 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -69,7 +69,7 @@ export default function RationaleControlsButton({ prefs, onChange, reportHelper,
       {/* ── Popover ── */}
       <MobilePopover open={open} onClose={close}
         title="Rationale" subtitle="Report Explanations"
-        icon={<BookOpen className="w-4 h-4 text-blue-500" />}
+        icon={<BookOpen className="w-4 h-4 text-primary" />}
         desktopWidth="w-[310px]">
 
         {/* Status banner */}
@@ -120,14 +120,14 @@ export default function RationaleControlsButton({ prefs, onChange, reportHelper,
             onClick={() => onChange({ ...prefs, showAi: !prefs.showAi })}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange({ ...prefs, showAi: !prefs.showAi }); } }}
             className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${
-              prefs.showAi ? 'bg-purple-500/8 border-purple-500/18' : 'bg-foreground/[0.02] border-border hover:bg-foreground/[0.04]'
+              prefs.showAi ? 'bg-accent/10 border-accent/25' : 'bg-foreground/[0.02] border-border hover:bg-foreground/[0.04]'
             }`}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 flex-1 min-w-0">
                 <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
-                  prefs.showAi ? 'bg-purple-500/20 border border-purple-500/25' : 'bg-foreground/5 border border-border'
+                  prefs.showAi ? 'bg-accent/20 border border-accent/30' : 'bg-foreground/5 border border-border'
                 }`}>
-                  <Sparkles className={`w-3.5 h-3.5 ${prefs.showAi ? 'text-purple-500' : 'text-foreground/25'}`} />
+                  <Sparkles className={`w-3.5 h-3.5 ${prefs.showAi ? 'text-accent' : 'text-foreground/25'}`} />
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-black text-foreground/90">💡 AI Rationale</div>

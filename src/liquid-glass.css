@@ -19,7 +19,7 @@ body {
   background-color: hsl(var(--background));
 }
 
-/* BitChord Liquid Glass ambient multi-stop Aurora lighting (Crimson + Apple Blue + Violet) */
+/* Theme-adaptive Liquid Glass ambient multi-stop Aurora lighting driven by active AntiGem palette */
 body::before {
   content: "";
   position: fixed;
@@ -27,9 +27,9 @@ body::before {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(46vmax 38vmax at 10% 4%, rgba(250, 45, 72, 0.13), transparent 72%),
-    radial-gradient(42vmax 36vmax at 92% 14%, rgba(10, 132, 255, 0.11), transparent 72%),
-    radial-gradient(48vmax 38vmax at 52% 96%, rgba(191, 90, 242, 0.10), transparent 74%);
+    radial-gradient(48vmax 38vmax at 8% 4%, hsl(var(--primary) / 0.16), transparent 72%),
+    radial-gradient(44vmax 36vmax at 92% 14%, hsl(var(--accent) / 0.13), transparent 72%),
+    radial-gradient(48vmax 38vmax at 52% 96%, hsl(var(--chart-2, var(--primary)) / 0.10), transparent 74%);
   opacity: 0.95;
 }
 
@@ -42,23 +42,23 @@ body::before {
 
 .theme-mode-light,
 .app-light {
-  --qmp-glass-edge: rgba(0, 0, 0, 0.08);
+  --qmp-glass-edge: color-mix(in srgb, hsl(var(--primary)) 14%, hsl(var(--border)));
   --qmp-glass-highlight: rgba(255, 255, 255, 0.92);
-  --qmp-glass-shadow: 0 22px 48px -22px rgba(0, 0, 0, 0.15);
+  --qmp-glass-shadow: 0 22px 48px -22px color-mix(in srgb, hsl(var(--primary)) 22%, rgba(0, 0, 0, 0.16));
 }
 
 .theme-mode-dark,
 .app-dark {
-  --qmp-glass-edge: rgba(255, 255, 255, 0.11);
-  --qmp-glass-highlight: rgba(255, 255, 255, 0.14);
+  --qmp-glass-edge: color-mix(in srgb, hsl(var(--primary)) 18%, hsl(var(--border)));
+  --qmp-glass-highlight: color-mix(in srgb, hsl(var(--primary)) 14%, rgba(255, 255, 255, 0.10));
   --qmp-glass-shadow: 0 26px 58px -20px rgba(0, 0, 0, 0.9);
 }
 
 .app-dark body::before {
   background:
-    radial-gradient(46vmax 38vmax at 10% 4%, rgba(250, 45, 72, 0.16), transparent 72%),
-    radial-gradient(42vmax 36vmax at 92% 14%, rgba(94, 92, 230, 0.14), transparent 72%),
-    radial-gradient(48vmax 38vmax at 52% 96%, rgba(10, 132, 255, 0.12), transparent 74%);
+    radial-gradient(48vmax 38vmax at 8% 4%, hsl(var(--primary) / 0.20), transparent 72%),
+    radial-gradient(44vmax 36vmax at 92% 14%, hsl(var(--accent) / 0.16), transparent 72%),
+    radial-gradient(48vmax 38vmax at 52% 96%, hsl(var(--chart-2, var(--primary)) / 0.12), transparent 74%);
 }
 
 /* Tactile liquid-glass cards (no forced GPU layer promotion per card — prevents WebView FBO OOM) */
@@ -69,20 +69,25 @@ body::before {
 }
 
 .glass-card {
-  background-image: linear-gradient(145deg, rgba(255,255,255,0.045), transparent 58%);
+  background-image: linear-gradient(
+    145deg,
+    hsl(var(--primary) / 0.055),
+    transparent 52%,
+    hsl(var(--accent) / 0.035) 100%
+  );
 }
 
 .glass-liquid {
   background-image:
-    radial-gradient(ellipse at 18% 0%, rgba(255,255,255,0.09), transparent 42%),
-    linear-gradient(145deg, rgba(255,255,255,0.045), transparent 62%);
+    radial-gradient(ellipse at 18% 0%, hsl(var(--primary) / 0.10), transparent 44%),
+    linear-gradient(145deg, hsl(var(--primary) / 0.05), transparent 60%, hsl(var(--accent) / 0.04) 100%);
 }
 
 /* Floating bottom navigation — compositor-friendly translucent pill (blur shed during scroll via html.qmp-scrolling) */
 .glass-nav {
   border-color: var(--qmp-glass-edge);
-  background: linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.025)),
-    hsl(var(--background) / 0.90);
+  background: linear-gradient(145deg, hsl(var(--primary) / 0.09), hsl(var(--accent) / 0.035)),
+    hsl(var(--card) / 0.92);
   box-shadow: 0 16px 38px rgba(0,0,0,0.26), 0 1px 0 var(--qmp-glass-highlight) inset;
   -webkit-backdrop-filter: blur(12px) saturate(145%);
   backdrop-filter: blur(12px) saturate(145%);

@@ -11,8 +11,8 @@ export default function CountdownCircle({ timeLeft, totalTime }: CountdownCircle
 
   const isLow = pct <= 0.25;
   const isMid = pct <= 0.5 && pct > 0.25;
-  const color = isLow ? '#ef4444' : isMid ? '#f59e0b' : '#3b82f6';
-  const glowColor = isLow ? 'rgba(239,68,68,0.4)' : isMid ? 'rgba(245,158,11,0.3)' : 'rgba(59,130,246,0.25)';
+  const color = isLow ? '#ef4444' : isMid ? '#f59e0b' : 'hsl(var(--primary))';
+  const glowColor = isLow ? 'rgba(239,68,68,0.4)' : isMid ? 'rgba(245,158,11,0.3)' : 'hsl(var(--primary) / 0.28)';
 
   // Format as MM:SS when >= 60s, otherwise just seconds
   const display = timeLeft >= 60

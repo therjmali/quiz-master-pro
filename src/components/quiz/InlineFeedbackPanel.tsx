@@ -277,12 +277,12 @@ export default function InlineFeedbackPanel({
           {/* AI Explanation */}
           {showAiSection && (
             aiRationale ? (
-              <div className="mt-3 bg-violet-500/8 border border-violet-500/18 rounded-xl px-4 py-3">
+              <div className="mt-3 bg-primary/8 border border-primary/20 rounded-xl px-4 py-3">
                 <div className="flex items-center gap-1.5 mb-1.5">
-                  <Sparkles className="w-3 h-3 text-violet-400 flex-shrink-0" />
-                  <p className="text-[9px] font-black text-violet-400/70 uppercase tracking-widest">AI Explanation</p>
+                  <Sparkles className="w-3 h-3 text-primary flex-shrink-0" />
+                  <p className="text-[9px] font-black text-primary/80 uppercase tracking-widest">AI Explanation</p>
                 </div>
-                <AiRationaleText text={aiRationale} className="text-[13px] text-violet-200/80" />
+                <AiRationaleText text={aiRationale} className="text-[13px] text-foreground/85" />
               </div>
             ) : aiError ? (
               <p className="mt-3 text-[11px] text-red-400/70 text-center px-2">{aiError}</p>
@@ -290,7 +290,7 @@ export default function InlineFeedbackPanel({
               <button
                 onClick={handleAiExplain}
                 disabled={loadingAi}
-                className="mt-3 flex items-center gap-2 w-full justify-center text-xs font-bold px-4 py-2.5 rounded-xl bg-violet-500/10 border border-violet-500/18 hover:bg-violet-500/15 text-violet-300 transition-all active:scale-95 disabled:opacity-60"
+                className="mt-3 flex items-center gap-2 w-full justify-center text-xs font-bold px-4 py-2.5 rounded-xl bg-primary/10 border border-primary/25 hover:bg-primary/18 text-primary transition-all active:scale-95 disabled:opacity-60"
               >
                 {loadingAi
                   ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading…</>

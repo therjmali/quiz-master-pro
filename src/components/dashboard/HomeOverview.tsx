@@ -21,8 +21,8 @@ interface Props {
 export default function HomeOverview({ history, filteredHistory, subjectFilter, onViewResult, onDeleteHistory, onOpenProgress }: Props) {
   return (
     <section data-testid="home-overview" aria-label="Overview" className="space-y-3">
-      <div className="relative overflow-hidden rounded-[1.75rem] border border-border bg-gradient-to-br from-indigo-500/12 via-card to-violet-500/10 px-4 py-3.5 flex items-center gap-3 shadow-sm">
-        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-xl shadow-lg shadow-indigo-600/30" aria-hidden>📊</div>
+      <div className="relative overflow-hidden rounded-[1.75rem] border border-primary/20 bg-gradient-to-br from-primary/14 via-card to-accent/12 px-4 py-3.5 flex items-center gap-3 shadow-sm">
+        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-primary to-accent text-primary-foreground text-xl shadow-lg shadow-primary/30" aria-hidden>📊</div>
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-black uppercase tracking-[0.14em] text-foreground/45">Your study at a glance</p>
           <h2 className="text-lg font-black leading-tight text-foreground">Overview</h2>

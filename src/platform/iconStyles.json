@@ -1,11 +1,16 @@
 {
   "default": "classic",
   "styles": [
-    { "key": "classic", "label": "Classic", "bgTop": [22, 22, 36],  "bgBottom": [7, 7, 13],    "glyphTop": [255, 196, 66],  "glyphBottom": [226, 140, 10], "check": [255, 255, 255], "adaptiveBg": "#10101C" },
-    { "key": "ocean",   "label": "Ocean",   "bgTop": [14, 42, 92],  "bgBottom": [5, 16, 46],   "glyphTop": [92, 226, 255],  "glyphBottom": [24, 150, 236], "check": [255, 255, 255], "adaptiveBg": "#0B1F4A" },
-    { "key": "forest",  "label": "Forest",  "bgTop": [12, 52, 38],  "bgBottom": [4, 22, 16],   "glyphTop": [120, 244, 176], "glyphBottom": [34, 190, 112], "check": [255, 255, 255], "adaptiveBg": "#08251B" },
-    { "key": "violet",  "label": "Violet",  "bgTop": [44, 24, 88],  "bgBottom": [14, 8, 36],   "glyphTop": [206, 166, 255], "glyphBottom": [140, 92, 240], "check": [255, 255, 255], "adaptiveBg": "#1D103E" },
-    { "key": "rose",    "label": "Rose",    "bgTop": [78, 18, 40],  "bgBottom": [28, 6, 16],   "glyphTop": [255, 160, 180], "glyphBottom": [240, 72, 112], "check": [255, 255, 255], "adaptiveBg": "#350C1C" },
-    { "key": "light",   "label": "Light",   "bgTop": [255, 255, 255], "bgBottom": [226, 230, 242], "glyphTop": [255, 170, 30], "glyphBottom": [226, 120, 0], "check": [22, 22, 36], "adaptiveBg": "#F0F2F8" }
+    { "key": "classic", "label": "Default", "art": "chrome", "bgTop": [32, 39, 55], "bgBottom": [5, 7, 11], "glyphTop": [244, 248, 255], "glyphBottom": [102, 114, 137], "check": [191, 232, 255], "adaptiveBg": "#0E121B" },
+    { "key": "gold", "label": "Gold", "art": "gold", "bgTop": [43, 38, 48], "bgBottom": [5, 4, 7], "glyphTop": [255, 231, 163], "glyphBottom": [184, 125, 29], "check": [255, 243, 196], "adaptiveBg": "#0E0D12" },
+    { "key": "ocean", "label": "Ocean", "art": "ocean", "bgTop": [20, 54, 122], "bgBottom": [5, 15, 43], "glyphTop": [255, 255, 255], "glyphBottom": [211, 233, 255], "check": [196, 242, 255], "adaptiveBg": "#0B1F4A" },
+    { "key": "forest", "label": "Forest", "art": "forest", "bgTop": [23, 163, 116], "bgBottom": [4, 21, 15], "glyphTop": [255, 255, 255], "glyphBottom": [213, 244, 230], "check": [15, 163, 111], "adaptiveBg": "#08251B" },
+    { "key": "violet", "label": "Violet", "art": "violet", "bgTop": [79, 42, 155], "bgBottom": [12, 6, 32], "glyphTop": [255, 231, 163], "glyphBottom": [184, 125, 29], "check": [255, 253, 246], "adaptiveBg": "#1D103E" },
+    { "key": "rose", "label": "Rose", "art": "rose", "bgTop": [255, 161, 79], "bgBottom": [53, 12, 28], "glyphTop": [255, 255, 255], "glyphBottom": [255, 219, 231], "check": [196, 20, 92], "adaptiveBg": "#350C1C" },
+    { "key": "light", "label": "Light", "art": "light", "bgTop": [255, 255, 255], "bgBottom": [221, 225, 240], "glyphTop": [43, 51, 112], "glyphBottom": [9, 12, 32], "check": [61, 139, 255], "adaptiveBg": "#F0F2F8" },
+    { "key": "neon", "label": "Neon", "art": "neon", "bgTop": [12, 9, 38], "bgBottom": [4, 3, 13], "glyphTop": [18, 232, 255], "glyphBottom": [255, 55, 212], "check": [255, 198, 46], "adaptiveBg": "#080618" },
+    { "key": "holo", "label": "Holo", "art": "holo", "bgTop": [29, 25, 53], "bgBottom": [4, 4, 8], "glyphTop": [94, 242, 255], "glyphBottom": [192, 102, 255], "check": [255, 200, 69], "adaptiveBg": "#0C0B15" },
+    { "key": "chrome", "label": "Titanium", "art": "chrome", "bgTop": [32, 39, 55], "bgBottom": [5, 7, 11], "glyphTop": [244, 248, 255], "glyphBottom": [102, 114, 137], "check": [191, 232, 255], "adaptiveBg": "#0E121B" },
+    { "key": "trophy", "label": "Champion", "art": "trophy", "bgTop": [42, 63, 150], "bgBottom": [4, 6, 21], "glyphTop": [255, 242, 192], "glyphBottom": [184, 125, 29], "check": [255, 207, 0], "adaptiveBg": "#0D1540" }
   ]
 }

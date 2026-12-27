@@ -185,7 +185,8 @@ test('v9.0.0 AntiGem theme cascade, navbar title, HeroClock, calendar selection 
 
   const cal = read('src/components/calendar/StudyCalendar.tsx');
   const dayLog = read('src/components/stats/DailyQuizLog.tsx');
-  assert.match(cal, /from-indigo-600/, 'Selected calendar cell uses a distinct contrasting color');
+  assert.match(cal, /from-primary/, 'Selected calendar cell uses active theme primary with primary-foreground contrast');
+  assert.doesNotMatch(cal, /from-indigo-600/, 'Selected calendar cell must adapt dynamically on theme changes instead of hardcoding indigo');
   assert.doesNotMatch(cal, /isToday[\s\S]{0,220}>\s*Today\s*<\/span>/, 'Calendar day cells avoid noisy Today text badges');
   assert.doesNotMatch(dayLog, /Today · Active|'Selected'/, 'DailyQuizLog hero header avoids redundant Today/Selected pills');
 

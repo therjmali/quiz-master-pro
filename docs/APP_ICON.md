@@ -6,9 +6,9 @@ One universal icon. Pick it in **Settings → App Icon & Device → App icon**.
 
 | Choice | Android home screen (real icon) | Inside the app (header, Settings) | Browser tab, touch icon, web-app (PWA) icon |
 |---|---|---|---|
-| **Icon style** (Classic, Ocean, Forest, Violet, Rose, Light) | ✅ changes | ✅ | ✅ |
+| **Icon style** (Default, Gold, Ocean, Forest, Violet, Rose, Light, Neon, Holo, Titanium, Champion) | ✅ changes | ✅ | ✅ |
 | **Your own picture** | ❌ stays on the selected style | ✅ | ✅ |
-| **Reset** | back to Classic | built-in look | built-in look |
+| **Reset** | back to Default | built-in look | built-in look |
 
 There is **no extra shortcut**. Earlier versions pinned a second icon next to the app when you changed the picture; that
 is gone. On the first start after updating, an old pinned shortcut is switched off (Android cannot delete it from inside
@@ -49,10 +49,12 @@ Widgets and the emulator test start `MainActivity` explicitly, so they keep work
 
 ## Add or change a style
 
-1. Edit **`src/platform/iconStyles.json`** (key = lowercase letters only, label, colours, `adaptiveBg`). The first entry is
-   the default style. This one file drives the TypeScript list, the artwork, the alias step and the native list.
-2. `pip install pillow && python3 scripts/generate-icons.py` regenerates every PNG, the adaptive-icon XML and
-   `android-res/values/ic_launcher_styles.xml`. Commit the results.
+1. Put four 1024 px layers in `assets/icon-art/<name>/`: `background.png`, `foreground.png`, `monochrome.png` (white
+   on transparent, used by Android 13 themed icons) and `mini.png` (favicon). The canvas is the 108 dp adaptive icon;
+   keep the artwork inside the middle 66 dp circle.
+2. Add the style to **`src/platform/iconStyles.json`** (`art` = that folder), then run
+   `pip install pillow && python3 scripts/generate-icons.py` and commit the results. **Never remove or rename a
+   released style key**: a phone using it would be left without a launcher icon.
 3. `npm run verify:repo` and `npm run test:unit` check that nothing is missing or out of step.
 
 Resource names: the default style keeps Capacitor's plain `ic_launcher*` names, every other style is
@@ -67,7 +69,8 @@ Resource names: the default style keeps Capacitor's plain `ic_launcher*` names, 
 | `src/platform/launcherIcon.ts` | Android bridge: choose, reset, sync, retire the old shortcut |
 | `src/components/shared/AppIconMark.tsx` | the header brand mark |
 | `src/components/profile/settings/sectionsPlatform.tsx` | the picker in Settings |
-| `scripts/generate-icons.py` | artwork for every style |
+| `assets/icon-art/` | the layered source artwork |
+| `scripts/generate-icons.py` | builds every size from the artwork |
 | `scripts/android-icon-aliases.py` | manifest step (aliases) |
 | `android-res/java/QmNativePlugin.java` | `getLauncherIcons`, `setLauncherIcon`, `clearLegacyShortcut` |
 | `scripts/ui-qa-v331.mjs`, `tests/iconStyles.test.ts` | tests |

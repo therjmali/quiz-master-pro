@@ -271,7 +271,7 @@ export default function NotesTab({ history, rationaleCache }: Props) {
         </div>
 
         <button onClick={handleGenerate} disabled={isGenerating || !history.length}
-          className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-primary hover:brightness-110 disabled:opacity-60 text-white font-black py-3.5 rounded-xl transition-all shadow-lg shadow-purple-900/30">
+          className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-primary to-primary/85 hover:brightness-110 disabled:opacity-60 text-primary-foreground font-black py-3.5 rounded-xl transition-all shadow-lg shadow-primary/25">
           {isGenerating ? <><Loader2 className="w-4 h-4 animate-spin" /> Generating Notes…</> : <><Sparkles className="w-4 h-4" /> Generate Notes ✨</>}
         </button>
 
@@ -303,7 +303,7 @@ export default function NotesTab({ history, rationaleCache }: Props) {
                 <FileText className="w-3.5 h-3.5" /> TXT
               </button>
               <button onClick={() => openNotesAsPdf(notes, selectedSubject === 'all' ? undefined : selectedSubject, noteEntries ?? undefined)}
-                className="flex items-center gap-1.5 bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/30 text-purple-300 text-xs font-bold py-2 px-3 rounded-xl transition-all">
+                className="flex items-center gap-1.5 bg-primary/15 hover:bg-primary/25 border border-primary/30 text-primary text-xs font-bold py-2 px-3 rounded-xl transition-all">
                 <Download className="w-3.5 h-3.5" /> PDF
               </button>
             </div>

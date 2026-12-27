@@ -17,7 +17,7 @@ interface PillConfig {
 
 const PILLS: PillConfig[] = [
   { key: 'today', label: 'Today', icon: Clock, gradient: 'from-sky-500/20 to-cyan-500/10', activeGlow: 'shadow-sky-500/25', backGradient: 'from-sky-500/25 to-cyan-500/15' },
-  { key: 'week', label: 'Week', icon: CalendarDays, gradient: 'from-violet-500/20 to-purple-500/10', activeGlow: 'shadow-violet-500/25', backGradient: 'from-violet-500/25 to-purple-500/15' },
+  { key: 'week', label: 'Week', icon: CalendarDays, gradient: 'from-accent/20 to-primary/10', activeGlow: 'shadow-accent/25', backGradient: 'from-accent/25 to-primary/15' },
   { key: 'month', label: 'Month', icon: CalendarRange, gradient: 'from-amber-500/20 to-orange-500/10', activeGlow: 'shadow-amber-500/25', backGradient: 'from-amber-500/25 to-orange-500/15' },
   { key: 'all', label: 'All Time', icon: InfinityIcon, gradient: 'from-emerald-500/20 to-teal-500/10', activeGlow: 'shadow-emerald-500/25', backGradient: 'from-emerald-500/25 to-teal-500/15' },
   { key: 'custom', label: 'Custom', icon: Calendar, gradient: 'from-rose-500/20 to-pink-500/10', activeGlow: 'shadow-rose-500/25', backGradient: 'from-rose-500/25 to-pink-500/15' },

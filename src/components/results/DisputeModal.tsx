@@ -168,8 +168,8 @@ export default function DisputeModal({ question, userAnswer = null, resultKey, i
                           <span className="min-w-0 flex-1 break-words text-[0.95rem] font-bold text-foreground">{o}</span>
                           <span className="flex shrink-0 flex-col items-end gap-1">
                             {keyIdx.includes(i) && <span className="rounded-md border border-border bg-foreground/[0.06] px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-foreground/60">Key</span>}
-                            {youIdx === i && <span className="rounded-md border border-indigo-500/35 bg-indigo-500/12 px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-300">You</span>}
-                            {aiIdx === i && <span className="rounded-md border border-violet-500/35 bg-violet-500/12 px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-300">AI</span>}
+                            {youIdx === i && <span className="rounded-md border border-primary/35 bg-primary/12 px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-primary">You</span>}
+                            {aiIdx === i && <span className="rounded-md border border-accent/35 bg-accent/12 px-1.5 py-px text-[9px] font-black uppercase tracking-wider text-accent">AI</span>}
                           </span>
                         </button>
                       </li>
@@ -177,7 +177,7 @@ export default function DisputeModal({ question, userAnswer = null, resultKey, i
                   })}
                 </ul>
                 {aiIdx >= 0 && !correctIdx.includes(aiIdx) && (
-                  <button type="button" onClick={useAiAnswer} data-testid="fix-use-ai" className="flex w-full items-center justify-center gap-2 rounded-2xl border border-violet-500/35 bg-violet-500/12 py-2.5 text-xs font-black text-violet-700 active:scale-[0.98] dark:text-violet-300">
+                  <button type="button" onClick={useAiAnswer} data-testid="fix-use-ai" className="flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/35 bg-primary/12 py-2.5 text-xs font-black text-primary active:scale-[0.98] hover:bg-primary/20">
                     <Sparkles className="h-4 w-4" aria-hidden /> Use the AI's answer ({LETTERS[aiIdx]})
                   </button>
                 )}

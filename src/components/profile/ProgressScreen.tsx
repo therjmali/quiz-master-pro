@@ -275,7 +275,7 @@ export default function ProgressScreen({
     { label: 'Best',      value: `${stats.bestPct}%`,           color: 'text-amber-500',   Icon: Trophy    },
     { label: 'Accuracy',  value: `${stats.avgAcc}%`,            color: 'text-emerald-500', Icon: BarChart2 },
     { label: 'Streak',    value: `${streak}d`,                  color: 'text-orange-500',  Icon: Flame     },
-    { label: 'Time',      value: formatTime(stats.totalTime),   color: 'text-violet-500',  Icon: Clock     },
+    { label: 'Time',      value: formatTime(stats.totalTime),   color: 'text-accent',      Icon: Clock     },
   ];
 
   return (

@@ -27,7 +27,7 @@ const MOODS = [
   { emoji: '🔥', label: 'Motivated' },
 ];
 
-const SUBJ_DOT_COLORS = ['#0ea5e9', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#f97316'];
+const SUBJ_DOT_COLORS = ['hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--chart-3))', 'hsl(var(--chart-4))', 'hsl(var(--chart-5))', '#06b6d4', '#f97316'];
 
 function loadDayMood(date: Date): { mood?: string; note: string } {
   const keys = [getLocalDateKey(date) || toLocalDateISO(date), date.toDateString()];
@@ -170,8 +170,8 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
         </button>
 
         <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="flex flex-col items-center justify-center w-13 h-13 min-w-[52px] min-h-[52px] rounded-2xl border border-indigo-500/45 bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-600 text-white overflow-hidden flex-shrink-0 shadow-sm">
-            <span className="w-full text-center text-[9px] font-black tracking-wider py-0.5 bg-black/20 text-white/95">{monthShort}</span>
+          <div className="flex flex-col items-center justify-center w-13 h-13 min-w-[52px] min-h-[52px] rounded-2xl border border-primary/45 bg-gradient-to-br from-primary via-primary to-primary/85 text-primary-foreground overflow-hidden flex-shrink-0 shadow-sm shadow-primary/25">
+            <span className="w-full text-center text-[9px] font-black tracking-wider py-0.5 bg-primary-foreground/15 text-primary-foreground">{monthShort}</span>
             <span className="text-xl font-black leading-none py-1">{dayNum}</span>
           </div>
           <div className="min-w-0 flex-1">
@@ -188,7 +188,7 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
             onClick={() => onDateChange(new Date())}
             aria-label="Jump to today"
             title="Jump to today"
-            className="p-2 rounded-xl bg-indigo-500/12 border border-indigo-500/25 text-indigo-600 dark:text-indigo-400 transition-colors active:scale-95 shrink-0"
+            className="p-2 rounded-xl bg-primary/12 border border-primary/25 text-primary transition-colors active:scale-95 shrink-0 hover:bg-primary/20"
           >
             <CalendarCheck className="w-4 h-4" />
           </button>

@@ -582,7 +582,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
       {filteredHistory.length >= 2 && onFlashcards && (
         <button onClick={() => onFlashcards?.()}
           className="flex items-center gap-3 bg-card border border-border hover:border-primary/20 rounded-2xl p-3.5 transition-all active:scale-[0.98] text-left shadow-sm w-full">
-          <div className="w-10 h-10 rounded-xl bg-violet-500/15 flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center flex-shrink-0">
             <span className="text-lg">🃏</span>
           </div>
           <div className="flex-1">

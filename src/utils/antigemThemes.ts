@@ -480,6 +480,9 @@ export function computeThemeCssVars(theme: AntiGemTheme, customThemes: readonly 
     '--ag-fg-hex': fg,
     '--ag-muted-hex': mutedFg,
     '--ag-primary-hex': prim.hex,
+    '--ag-secondary-hex': sec.hex,
+    '--ag-accent-hex': acc.hex,
+    '--ag-accent-ink-hex': accentInk,
     '--ag-border-hex': border,
   };
 

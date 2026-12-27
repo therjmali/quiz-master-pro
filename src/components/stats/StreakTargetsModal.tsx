@@ -292,7 +292,7 @@ export default function StreakTargetsModal({ history, onClose }: Props) {
         <div className="grid grid-cols-3 gap-2">
           {[
             { l: 'Total Quizzes', v: history.length, c: 'text-primary' },
-            { l: 'This Month', v: monthCount, c: 'text-purple-400' },
+            { l: 'This Month', v: monthCount, c: 'text-accent' },
             { l: 'This Week', v: weekCount, c: 'text-blue-400' },
           ].map(s => (
             <div key={s.l} className="bg-card border border-border rounded-xl p-3 text-center">

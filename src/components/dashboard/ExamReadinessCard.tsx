@@ -53,7 +53,7 @@ export default function ExamReadinessCard({ history }: Props) {
 
   return (
     <div className="glass-card p-4 relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-violet-500/5 pointer-events-none rounded-[1.5rem]" />
+      <div className="absolute inset-0 bg-gradient-to-br from-primary/8 via-transparent to-accent/8 pointer-events-none rounded-[1.5rem]" />
       <div className="relative">
         {/* Header */}
         <div className="flex items-center gap-2 mb-3">

@@ -62,8 +62,8 @@ export default function TimingBreakdown({ result }: Props) {
     <div className="glass-card px-5 py-5 mb-6 animate-fade-in">
       {/* Header */}
       <div className="flex items-center gap-2 mb-4">
-        <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/20 flex items-center justify-center flex-shrink-0">
-          <Clock className="w-3.5 h-3.5 text-purple-300" />
+        <div className="w-8 h-8 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center flex-shrink-0">
+          <Clock className="w-3.5 h-3.5 text-primary" />
         </div>
         <div>
           <h3 className="text-xs font-black text-foreground">⏱ Time Analysis</h3>
@@ -73,14 +73,14 @@ export default function TimingBreakdown({ result }: Props) {
 
       {/* Total + Average row */}
       <div className="grid grid-cols-3 gap-3 mb-5">
-        <div className="bg-purple-500/8 border border-purple-500/15 rounded-xl p-3 text-center">
-          <div className="text-xl font-black text-purple-300 tabular-nums leading-none">
+        <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 text-center">
+          <div className="text-xl font-black text-primary tabular-nums leading-none">
             {mins > 0 ? `${mins}m` : ''}{secs > 0 || mins === 0 ? `${String(secs).padStart(2,'0')}s` : ''}
           </div>
-          <div className="text-[8px] font-bold uppercase tracking-widest text-foreground/35 mt-1">Total Time</div>
+          <div className="text-[8px] font-bold uppercase tracking-widest text-foreground/45 mt-1">Total Time</div>
         </div>
-        <div className="bg-blue-500/8 border border-blue-500/15 rounded-xl p-3 text-center">
-          <div className="text-xl font-black text-blue-300 tabular-nums leading-none">
+        <div className="bg-accent/10 border border-accent/20 rounded-xl p-3 text-center">
+          <div className="text-xl font-black text-accent tabular-nums leading-none">
             {formatSec(stats.avg)}
           </div>
           <div className="text-[8px] font-bold uppercase tracking-widest text-foreground/35 mt-1">Avg / Q</div>

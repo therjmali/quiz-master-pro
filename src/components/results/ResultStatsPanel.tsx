@@ -26,7 +26,7 @@ const pct = (n: number, total: number) => (total > 0 ? Math.round((n / total) * 
  */
 export default function ResultStatsPanel({ totalQuestions, correct, wrong, skipped, timeTaken, accuracy, rawPct, selected, onToggle }: Props) {
   const tiles: Tile[] = [
-    { key: 'all', label: 'Total', value: totalQuestions, tone: 'text-indigo-600 dark:text-indigo-300', on: 'border-indigo-500/60 bg-indigo-500/12 ring-indigo-500/35', bar: '' },
+    { key: 'all', label: 'Total', value: totalQuestions, tone: 'text-primary', on: 'border-primary/60 bg-primary/12 ring-primary/35', bar: '' },
     { key: 'correct', label: 'Correct', value: correct, tone: 'text-emerald-600 dark:text-emerald-400', on: 'border-emerald-500/60 bg-emerald-500/12 ring-emerald-500/35', bar: 'bg-emerald-500' },
     { key: 'wrong', label: 'Wrong', value: wrong, tone: 'text-red-600 dark:text-red-400', on: 'border-red-500/60 bg-red-500/12 ring-red-500/35', bar: 'bg-red-500' },
     { key: 'skipped', label: 'Skipped', value: skipped, tone: 'text-amber-600 dark:text-amber-400', on: 'border-amber-500/60 bg-amber-500/14 ring-amber-500/35', bar: 'bg-amber-500' },
@@ -38,7 +38,7 @@ export default function ResultStatsPanel({ totalQuestions, correct, wrong, skipp
       <header className="flex items-center justify-between gap-2 mb-2.5">
         <h3 className="text-[11px] font-black uppercase tracking-[0.14em] text-foreground/55">📋 Question breakdown</h3>
         {rawPct !== undefined && (
-          <span className="rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+          <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
             Raw Score: <b className="font-black">{rawPct}%</b>
           </span>
         )}
@@ -70,7 +70,7 @@ export default function ResultStatsPanel({ totalQuestions, correct, wrong, skipp
       {/* time · accuracy · pace */}
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[
-          { icon: '⏱️', value: formatTime(timeTaken), label: 'Time', tone: 'text-violet-600 dark:text-violet-300' },
+          { icon: '⏱️', value: formatTime(timeTaken), label: 'Time', tone: 'text-accent' },
           { icon: '🎯', value: `${accuracy}%`, label: 'Accuracy', tone: 'text-pink-600 dark:text-pink-300' },
           { icon: '⚡', value: secsPerQ > 0 ? `${secsPerQ}s` : '—', label: 'Pace', tone: 'text-sky-600 dark:text-sky-300' },
         ].map(m => (

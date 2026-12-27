@@ -918,7 +918,9 @@ function AppScreens({
   // Shake to undo
   useShakeDetection({ onShake: () => { hapticHeavy(); undoLastTrash(); }, enabled: true });
 
-  const bgTheme = screen === 'quiz' && bgIdx > 0 ? `bg-gradient-to-br ${BG_THEMES[bgIdx]}` : 'bg-background';
+  const bgTheme = screen === 'quiz' && bgIdx > 0 && !document.documentElement.hasAttribute('data-ag-theme')
+    ? `bg-gradient-to-br ${BG_THEMES[bgIdx]}`
+    : 'bg-background';
   // Correcting a question (answer key, text, options) re-scores every attempt, saved quiz, bookmark and mistake that holds it.
   const fallbackScoring = useCallback(() => ({ negativeMarking: settings.negativeMarking, negativeMarks: settings.negativeMarks, marksPerQuestion: settings.marksPerQuestion }), [settings.negativeMarking, settings.negativeMarks, settings.marksPerQuestion]);
   const fixQuestion = useQuestionFixEngine({

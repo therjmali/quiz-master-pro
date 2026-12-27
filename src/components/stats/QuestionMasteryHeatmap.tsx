@@ -114,7 +114,7 @@ export default function QuestionMasteryHeatmap({ history, onPractice }: Props) {
         onClick={() => setExpanded(e => !e)}
         className="w-full flex items-center gap-3 px-5 py-4 transition-all active:scale-[0.99]"
       >
-        <div className="w-9 h-9 rounded-xl bg-violet-500/15 flex items-center justify-center flex-shrink-0">
+        <div className="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center flex-shrink-0">
           <span className="text-base">🧠</span>
         </div>
         <div className="flex-1 text-left min-w-0">

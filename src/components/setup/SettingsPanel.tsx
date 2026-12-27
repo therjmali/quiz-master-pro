@@ -90,8 +90,8 @@ function Presets({ values, current, onSelect, isCustom, onCustom, format = (v: n
         <button onClick={onCustom}
           className={`px-3 py-1.5 rounded-lg text-xs font-black border transition-all ${
             isCustom
-              ? 'bg-purple-600 border-purple-400 text-white shadow-md shadow-purple-900/40 scale-105'
-              : 'bg-foreground/[0.04] border-foreground/10 text-foreground/50 hover:border-purple-400/40 hover:text-purple-300'
+              ? 'bg-accent border-accent text-accent-foreground shadow-md shadow-accent/30 scale-105'
+              : 'bg-foreground/[0.04] border-foreground/10 text-foreground/60 hover:border-primary/40 hover:text-primary'
           }`}
         >Custom</button>
       )}
@@ -190,7 +190,7 @@ interface RationaleModeOpt {
 const RATIONALE_MODE_OPTS: RationaleModeOpt[] = [
   { val: 'off',  emoji: '🙈', label: 'Off',  activeBg: 'bg-foreground/10',  activeBorder: 'border-foreground/30',  activeText: 'text-foreground/75' },
   { val: 'book', emoji: '📖', label: 'Book', activeBg: 'bg-amber-500/20',   activeBorder: 'border-amber-400/50',   activeText: 'text-amber-300'  },
-  { val: 'ai',   emoji: '💡', label: 'AI',   activeBg: 'bg-violet-500/20',  activeBorder: 'border-violet-400/50',  activeText: 'text-violet-300' },
+  { val: 'ai',   emoji: '💡', label: 'AI',   activeBg: 'bg-primary/15',     activeBorder: 'border-primary/45',     activeText: 'text-primary' },
   { val: 'both', emoji: '✨', label: 'Both', activeBg: 'bg-primary/20',     activeBorder: 'border-primary/50',     activeText: 'text-primary'    },
 ];
 
@@ -450,18 +450,18 @@ export default function SettingsPanel({ settings, onChange, collapsible: _collap
             <Toggle checked={!!settings.shuffleOptions} onChange={v => set({ shuffleOptions: v })} label="Shuffle Options" />
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-purple-500/20 bg-purple-500/[0.06] px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-accent/25 bg-accent/[0.08] px-3 py-2.5">
             <div className="min-w-0">
-              <span className="block text-xs font-black text-purple-600 dark:text-purple-300">🧠 Adaptive (CAT)</span>
+              <span className="block text-xs font-black text-accent">🧠 Adaptive (CAT)</span>
               <span className="block text-[9.5px] text-foreground/45">Adapts difficulty dynamically</span>
             </div>
             <Toggle checked={isAdaptive} onChange={v => set({ adaptiveMode: v })} label="Adaptive Mode" />
           </div>
 
           {settings.mode === 'submit' && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-500/20 bg-blue-500/[0.06] px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/[0.08] px-3 py-2.5">
               <div className="min-w-0">
-                <span className="block text-xs font-black text-blue-600 dark:text-blue-300">🏛️ Mock Exam</span>
+                <span className="block text-xs font-black text-primary">🏛️ Mock Exam</span>
                 <span className="block text-[9.5px] text-foreground/45">No going back · strict</span>
               </div>
               <Toggle checked={settings.mockExamMode === true} onChange={v => set({ mockExamMode: v })} label="Mock Exam Mode" />
@@ -627,7 +627,7 @@ export default function SettingsPanel({ settings, onChange, collapsible: _collap
           {customMarks ? (
             <input type="number" min="0.5" max="50" step="0.5" value={settings.marksPerQuestion}
               onChange={e => set({ marksPerQuestion: parseFloat(e.target.value) || 1 })}
-              className="mt-2 w-full bg-foreground/[0.06] border border-purple-500/40 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-purple-400 font-bold"
+              className="mt-2 w-full bg-foreground/[0.06] border border-primary/40 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary font-bold"
               placeholder="e.g. 2.5" autoFocus />
           ) : (
             <PremiumSlider value={Math.min(settings.marksPerQuestion, 4)} min={1} max={4} step={0.5}

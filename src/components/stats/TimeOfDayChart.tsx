@@ -6,7 +6,7 @@ import { normalizeTimestampMs } from '../../utils/statsHelpers';
 interface Props { history: QuizResult[]; }
 
 const PERIOD_LABELS = ['Night 🌙', 'Morning 🌅', 'Afternoon ☀️', 'Evening 🌆'];
-const PERIOD_COLORS = ['#6366F1', '#F59E0B', '#10B981', '#F97316'];
+const PERIOD_COLORS = ['hsl(var(--chart-1))', 'hsl(var(--chart-5))', 'hsl(var(--chart-3))', 'hsl(var(--chart-2))'];
 const getPeriod = (h: number) => h < 6 ? 0 : h < 12 ? 1 : h < 18 ? 2 : 3;
 
 export default function TimeOfDayChart({ history }: Props) {
@@ -79,7 +79,8 @@ export default function TimeOfDayChart({ history }: Props) {
           <Bar dataKey="count" radius={[3, 3, 0, 0]}>
             {chartData.map((entry, i) => (
               <Cell key={i}
-                fill={entry.isPeak ? PERIOD_COLORS[entry.period] : `${PERIOD_COLORS[entry.period]}40`}
+                fill={PERIOD_COLORS[entry.period]}
+                fillOpacity={entry.isPeak ? 1 : 0.3}
               />
             ))}
           </Bar>

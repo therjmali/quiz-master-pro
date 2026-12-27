@@ -17,8 +17,8 @@ export default function SmartNudgeBanner({ history, onAction }: Props) {
   const bgMap: Record<string, string> = {
     'streak-risk': 'from-orange-500/10 to-red-500/10 border-orange-500/20',
     'exam-approaching': 'from-red-500/10 to-pink-500/10 border-red-500/20',
-    'spaced-rep': 'from-violet-500/10 to-purple-500/10 border-violet-500/20',
-    'weak-topic': 'from-blue-500/10 to-indigo-500/10 border-blue-500/20',
+    'spaced-rep': 'from-accent/12 to-primary/10 border-accent/25',
+    'weak-topic': 'from-primary/12 to-accent/10 border-primary/25',
     'improvement': 'from-emerald-500/10 to-teal-500/10 border-emerald-500/20',
     'consistency': 'from-amber-500/10 to-yellow-500/10 border-amber-500/20',
   };

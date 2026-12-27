@@ -607,7 +607,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                       ${isDimmed ? 'opacity-45' : ''}
                       ${isPickStart || isPickEnd ? 'bg-primary text-primary-foreground ring-2 ring-primary/50 shadow-lg shadow-primary/20 z-10 border-primary' : ''}
                       ${inPickRange && !isPickStart && !isPickEnd ? 'bg-primary/20 border-primary/30' : ''}
-                      ${!isPickStart && !isPickEnd && !inPickRange && isSelected ? 'bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-600 text-white border-indigo-400 shadow-lg shadow-indigo-500/30 ring-[3px] ring-indigo-500/45 ring-offset-2 ring-offset-card scale-[1.03] z-20' : ''}
+                      ${!isPickStart && !isPickEnd && !inPickRange && isSelected ? 'bg-gradient-to-br from-primary via-primary to-primary/85 text-primary-foreground border-primary shadow-lg shadow-primary/30 ring-[3px] ring-primary/45 ring-offset-2 ring-offset-card scale-[1.03] z-20' : ''}
                       ${!isPickStart && !isPickEnd && !inPickRange && !isSelected && isToday ? 'ring-2 ring-primary bg-primary/12 border-primary/40 shadow-sm z-10' : ''}
                       ${!isPickStart && !isPickEnd && !inPickRange && !isSelected && day.isStreakDay && hasQ ? 'ring-1 ring-orange-500/30' : ''}
                       ${!isPickStart && !isPickEnd && !inPickRange && !isSelected ? (hasQ ? accBadge(day.avgAcc) : (isToday ? '' : 'border-border/35 bg-foreground/[0.02] text-foreground/50 hover:bg-foreground/5')) : ''}
@@ -616,7 +616,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                     <div className="flex flex-col items-center">
                       <span className={`leading-none ${
                         isPickStart || isPickEnd || isSelected
-                          ? 'font-black text-[17px] sm:text-[19px] text-white'
+                          ? 'font-black text-[17px] sm:text-[19px] text-primary-foreground'
                           : isToday
                             ? 'text-primary font-black text-[17px] sm:text-[19px]'
                             : hasQ
@@ -797,7 +797,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                   <div className="text-[9px] text-foreground/30 uppercase">Avg Accuracy</div>
                 </div>
                 <div className="bg-foreground/5 rounded-xl p-2.5 text-center border border-border">
-                  <div className="text-violet-500 font-black text-lg">{formatTime(selectedQuizzes.reduce((s, r) => s + r.timeTaken, 0))}</div>
+                  <div className="text-accent font-black text-lg">{formatTime(selectedQuizzes.reduce((s, r) => s + r.timeTaken, 0))}</div>
                   <div className="text-[9px] text-foreground/30 uppercase">Time Spent</div>
                 </div>
               </div>

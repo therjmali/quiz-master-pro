@@ -47,12 +47,12 @@ import { formatNotesForReadability } from '../../utils/notesFormatter';
 
 interface Card { type: ReportKind; label: string; desc: string; Icon: React.FC<{ className?: string }>; tone: string }
 const CARDS: Card[] = [
-  { type: 'all', label: 'Full Report', desc: 'Every question with answers, your choices and explanations', Icon: BarChart2, tone: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20' },
+  { type: 'all', label: 'Full Report', desc: 'Every question with answers, your choices and explanations', Icon: BarChart2, tone: 'text-primary bg-primary/10 border-primary/20' },
   { type: 'correct', label: 'Correct Answers', desc: 'Only what you got right', Icon: CheckSquare, tone: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' },
   { type: 'wrong', label: 'Mistakes', desc: 'Wrong answers to review and fix', Icon: XSquare, tone: 'text-red-400 bg-red-500/10 border-red-500/20' },
   { type: 'skipped', label: 'Skipped', desc: 'Questions you did not attempt', Icon: SkipForward, tone: 'text-amber-400 bg-amber-500/10 border-amber-500/20' },
   { type: 'exam', label: 'Exam Paper', desc: 'Clean paper with an answer key at the end', Icon: ClipboardList, tone: 'text-teal-400 bg-teal-500/10 border-teal-500/20' },
-  { type: 'revision', label: 'Notes', desc: 'High-yield revision notes and key concepts from your mistakes', Icon: FileEdit, tone: 'text-purple-400 bg-purple-500/10 border-purple-500/20' },
+  { type: 'revision', label: 'Notes', desc: 'High-yield revision notes and key concepts from your mistakes', Icon: FileEdit, tone: 'text-accent bg-accent/10 border-accent/20' },
 ];
 const DIFFS: { v: Difficulty; l: string }[] = [{ v: 'all', l: 'All levels' }, { v: 'easy', l: '🟢 Easy' }, { v: 'medium', l: '🟡 Medium' }, { v: 'hard', l: '🔴 Hard' }];
 
@@ -175,13 +175,13 @@ export default function ReportDownloadPanel({
 
   const [showSaved, setShowSaved] = useState(false);
   const TILE: Record<ReportKind, { short: string; grad: string; ring: string; text: string }> = {
-    all: { short: 'Full', grad: 'from-indigo-500/20 to-indigo-500/5', ring: 'border-indigo-500/30', text: 'text-indigo-500' },
+    all: { short: 'Full', grad: 'from-primary/20 to-primary/5', ring: 'border-primary/30', text: 'text-primary' },
     correct: { short: 'Correct', grad: 'from-emerald-500/20 to-emerald-500/5', ring: 'border-emerald-500/30', text: 'text-emerald-500' },
     wrong: { short: 'Mistakes', grad: 'from-red-500/20 to-red-500/5', ring: 'border-red-500/30', text: 'text-red-500' },
     skipped: { short: 'Skipped', grad: 'from-amber-500/20 to-amber-500/5', ring: 'border-amber-500/30', text: 'text-amber-500' },
-    notes: { short: 'Full', grad: 'from-purple-500/20 to-purple-500/5', ring: 'border-purple-500/30', text: 'text-purple-500' },
+    notes: { short: 'Full', grad: 'from-accent/20 to-accent/5', ring: 'border-accent/30', text: 'text-accent' },
     exam: { short: 'Exam', grad: 'from-teal-500/20 to-teal-500/5', ring: 'border-teal-500/30', text: 'text-teal-500' },
-    revision: { short: 'Notes', grad: 'from-purple-500/20 to-purple-500/5', ring: 'border-purple-500/30', text: 'text-purple-500' },
+    revision: { short: 'Notes', grad: 'from-accent/20 to-accent/5', ring: 'border-accent/30', text: 'text-accent' },
     custom: { short: 'Report', grad: 'from-slate-500/20 to-slate-500/5', ring: 'border-slate-500/30', text: 'text-slate-500' },
   };
 

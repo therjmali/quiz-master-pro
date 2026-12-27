@@ -20,7 +20,7 @@ export const BAR_PILLS: Pill[] = [
   { key: 'correct', emoji: '\u2705', name: 'Correct', on: 'border-green-700 bg-green-700 text-white shadow-green-700/30' },
   { key: 'wrong', emoji: '\u274C', name: 'Mistakes', on: 'border-red-600 bg-red-600 text-white shadow-red-600/30' },
   { key: 'skipped', emoji: '\u23ED\uFE0F', name: 'Skipped', on: 'border-yellow-400 bg-yellow-400 text-yellow-950 shadow-yellow-500/30' },
-  { key: 'bookmarked', emoji: '\uD83D\uDD16', name: 'Bookmarked', on: 'border-violet-600 bg-violet-600 text-white shadow-violet-600/30' },
+  { key: 'bookmarked', emoji: '\uD83D\uDD16', name: 'Bookmarked', on: 'border-accent bg-accent text-accent-foreground shadow-accent/30' },
 ];
 
 /** 9 999 -> "9,999", 12 400 -> "12.4k": keeps every pill on one line, the exact number stays in the aria-label. */

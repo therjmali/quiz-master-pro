@@ -11,9 +11,9 @@ function getDayKey(date: Date): string {
 
 function getCellClass(count: number): string {
   if (count === 0) return 'bg-foreground/5 border-foreground/5';
-  if (count === 1) return 'bg-emerald-600/30 border-emerald-600/25';
-  if (count === 2) return 'bg-emerald-500/55 border-emerald-500/45';
-  return 'bg-emerald-500/85 border-emerald-400/60';
+  if (count === 1) return 'bg-primary/25 border-primary/25';
+  if (count === 2) return 'bg-primary/55 border-primary/50';
+  return 'bg-primary border-primary/80';
 }
 
 const DAY_LABELS   = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

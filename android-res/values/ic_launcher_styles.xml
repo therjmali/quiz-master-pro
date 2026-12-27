@@ -1,17 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="ic_launcher_background_gold">#0E0D12</color>
     <color name="ic_launcher_background_ocean">#0B1F4A</color>
     <color name="ic_launcher_background_forest">#08251B</color>
     <color name="ic_launcher_background_violet">#1D103E</color>
     <color name="ic_launcher_background_rose">#350C1C</color>
     <color name="ic_launcher_background_light">#F0F2F8</color>
+    <color name="ic_launcher_background_neon">#080618</color>
+    <color name="ic_launcher_background_holo">#0C0B15</color>
+    <color name="ic_launcher_background_chrome">#0E121B</color>
+    <color name="ic_launcher_background_trophy">#0D1540</color>
     <string name="rj_icon_default" translatable="false">classic</string>
     <string-array name="rj_icon_keys" translatable="false">
         <item>classic</item>
+        <item>gold</item>
         <item>ocean</item>
         <item>forest</item>
         <item>violet</item>
         <item>rose</item>
         <item>light</item>
+        <item>neon</item>
+        <item>holo</item>
+        <item>chrome</item>
+        <item>trophy</item>
     </string-array>
 </resources>

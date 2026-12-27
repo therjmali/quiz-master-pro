@@ -114,7 +114,7 @@ export default function StreakMilestones({ history }: Props) {
     silver:    { bg: 'bg-slate-500/10',   border: 'border-slate-400/25',    glow: 'tier-silver',     badge: 'bg-slate-500/15 text-slate-300'     },
     gold:      { bg: 'bg-amber-500/10',   border: 'border-amber-500/25',    glow: 'tier-gold',       badge: 'bg-amber-500/15 text-amber-400'     },
     diamond:   { bg: 'bg-cyan-500/10',    border: 'border-cyan-500/25',     glow: 'tier-diamond',    badge: 'bg-cyan-500/15 text-cyan-400'       },
-    legendary: { bg: 'bg-violet-500/10',  border: 'border-violet-500/25',   glow: 'tier-legendary',  badge: 'bg-violet-500/15 text-violet-400'   },
+    legendary: { bg: 'bg-primary/12',  border: 'border-primary/30',   glow: 'tier-legendary',  badge: 'bg-primary/15 text-primary'   },
   };
 
   const achieved = milestones.filter(m => m.achieved);

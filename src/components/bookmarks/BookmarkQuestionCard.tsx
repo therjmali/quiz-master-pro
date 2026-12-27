@@ -131,13 +131,13 @@ export default function BookmarkQuestionCard({ node, showRationale, showAiRation
           {showAiRationale && (
             <div>
               {aiRationale ? (
-                <div className="bg-violet-500/10 border-l-4 border-violet-500/50 p-2.5 rounded-r-lg">
-                  <p className="text-[9px] font-black text-violet-400 uppercase tracking-widest mb-1">💡 AI Explanation</p>
-                  <AiRationaleText text={aiRationale} className="text-xs text-foreground/70" />
+                <div className="bg-primary/10 border-l-4 border-primary/50 p-2.5 rounded-r-lg">
+                  <p className="text-[9px] font-black text-primary uppercase tracking-widest mb-1">💡 AI Explanation</p>
+                  <AiRationaleText text={aiRationale} className="text-xs text-foreground/75" />
                 </div>
               ) : (
                 <button onClick={handleFetchAi} disabled={aiLoading}
-                  className="flex items-center gap-1.5 text-[10px] font-bold text-violet-400 bg-violet-500/10 border border-violet-500/20 px-3 py-2 rounded-lg hover:bg-violet-500/15 transition-all disabled:opacity-50">
+                  className="flex items-center gap-1.5 text-[10px] font-bold text-primary bg-primary/10 border border-primary/25 px-3 py-2 rounded-lg hover:bg-primary/18 transition-all disabled:opacity-50">
                   {aiLoading ? <><Loader2 className="w-3 h-3 animate-spin" /> Generating…</> : '💡 Get AI Explanation'}
                 </button>
               )}

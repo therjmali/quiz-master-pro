@@ -591,7 +591,7 @@ export default function ResultsScreen({
                       onViewResult(found);
                     }
                   }}
-                  className="appearance-none bg-violet-500/8 border border-violet-500/20 text-violet-300 text-xs font-bold pl-8 pr-7 py-2.5 rounded-xl cursor-pointer hover:border-violet-500/40 focus:outline-none transition-all"
+                  className="appearance-none bg-primary/10 border border-primary/25 text-primary text-xs font-bold pl-8 pr-7 py-2.5 rounded-xl cursor-pointer hover:border-primary/45 focus:outline-none transition-all"
                 >
                   <option value="" disabled>🏋️ Practice ({practices.length})</option>
                   {practices.map(p => (
@@ -600,8 +600,8 @@ export default function ResultsScreen({
                     </option>
                   ))}
                 </select>
-                <Dumbbell className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-violet-400 pointer-events-none" />
-                <ChevronRight className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-violet-400/40 pointer-events-none rotate-90" />
+                <Dumbbell className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-primary pointer-events-none" />
+                <ChevronRight className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-primary/60 pointer-events-none rotate-90" />
               </div>
             );
           })()}
@@ -619,10 +619,10 @@ export default function ResultsScreen({
 
       {/* Adaptive Skill Level Badge */}
       {result.isAdaptive && result.adaptiveSkillLevel && (
-        <div className="flex items-center gap-2 mb-4 p-3 bg-purple-500/10 border border-purple-500/25 rounded-xl">
+        <div className="flex items-center gap-2 mb-4 p-3 bg-accent/10 border border-accent/25 rounded-xl">
           <span className="text-lg">🧠</span>
           <div>
-            <p className="text-xs font-black text-purple-300">Adaptive Quiz — Calibrated Skill Level</p>
+            <p className="text-xs font-black text-accent">Adaptive Quiz — Calibrated Skill Level</p>
             <p className="text-sm font-black text-foreground mt-0.5">{result.adaptiveSkillLevel}</p>
           </div>
         </div>

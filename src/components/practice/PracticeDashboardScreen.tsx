@@ -318,7 +318,7 @@ export default function PracticeDashboardScreen({ history, setHistory, onViewRes
           { label: 'Sessions', value: String(stats.totalQuizzes), color: 'text-primary', iconBg: 'bg-primary/15', Icon: Hash },
           { label: 'Avg', value: `${stats.avgPercentage}%`, color: 'text-emerald-400', iconBg: 'bg-emerald-500/15', Icon: Target },
           { label: 'Questions', value: String(stats.totalQuestions), color: 'text-orange-400', iconBg: 'bg-orange-500/15', Icon: Award },
-          { label: 'Time', value: formatTime(stats.totalTime), color: 'text-purple-400', iconBg: 'bg-purple-500/15', Icon: Clock },
+          { label: 'Time', value: formatTime(stats.totalTime), color: 'text-accent', iconBg: 'bg-accent/15', Icon: Clock },
         ] as const).map(({ label, value, color, iconBg, Icon }) => (
           <div key={label} className="bg-card border border-border/50 rounded-xl p-2.5 flex flex-col items-center text-center">
             <div className={`w-7 h-7 rounded-lg ${iconBg} flex items-center justify-center mb-1`}>

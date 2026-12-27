@@ -1,6 +1,9 @@
 import { hasUpdate, useUpdateState } from '../../platform/updater';
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Cloud, CloudOff, HardDrive, Loader2, RefreshCw, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
+import {
+  AlertTriangle, CheckCircle2, ChevronRight, Cloud, HardDrive,
+  Loader2, RefreshCw, ShieldCheck, Sparkles, UserRound,
+} from 'lucide-react';
 import { useCloudAuth } from '../../platform/cloud/authStore';
 import { useSyncState } from '../../platform/cloud/syncEngine';
 import { estimateStorage, type StorageInfo } from '../../platform/backup/storage';
@@ -21,15 +24,60 @@ export function timeAgo(iso: string | null | undefined, now = Date.now()): strin
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
-const TONES: Record<Tone, { ring: string; chip: string; dot: string; label: string }> = {
-  good: { ring: 'border-emerald-500/25', chip: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400', dot: 'bg-emerald-500', label: 'Good' },
-  warn: { ring: 'border-amber-500/30', chip: 'bg-amber-500/12 text-amber-600 dark:text-amber-400', dot: 'bg-amber-500', label: 'Attention' },
-  bad: { ring: 'border-destructive/35', chip: 'bg-destructive/12 text-destructive', dot: 'bg-destructive', label: 'Problem' },
-  info: { ring: 'border-border/25', chip: 'bg-muted/40 text-muted-foreground', dot: 'bg-muted-foreground/60', label: 'Info' },
-  busy: { ring: 'border-primary/30', chip: 'bg-primary/12 text-primary', dot: 'bg-primary', label: 'Working' },
+const TONES: Record<Tone, { ring: string; chip: string; iconBox: string; dot: string; bar: string; label: string }> = {
+  good: {
+    ring: 'border-emerald-500/25 hover:border-emerald-500/45',
+    chip: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
+    iconBox: 'bg-emerald-500/14 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
+    dot: 'bg-emerald-500',
+    bar: 'bg-emerald-500',
+    label: 'Ready',
+  },
+  warn: {
+    ring: 'border-amber-500/30 hover:border-amber-500/50',
+    chip: 'bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/25',
+    iconBox: 'bg-amber-500/14 text-amber-600 dark:text-amber-400 border-amber-500/25',
+    dot: 'bg-amber-500',
+    bar: 'bg-amber-500',
+    label: 'Check',
+  },
+  bad: {
+    ring: 'border-destructive/35 hover:border-destructive/55',
+    chip: 'bg-destructive/12 text-destructive border-destructive/25',
+    iconBox: 'bg-destructive/14 text-destructive border-destructive/25',
+    dot: 'bg-destructive',
+    bar: 'bg-destructive',
+    label: 'Action',
+  },
+  info: {
+    ring: 'border-primary/25 hover:border-primary/45',
+    chip: 'bg-primary/12 text-primary border-primary/25',
+    iconBox: 'bg-primary/12 text-primary border-primary/25',
+    dot: 'bg-primary/75',
+    bar: 'bg-primary/75',
+    label: 'Active',
+  },
+  busy: {
+    ring: 'border-primary/35 hover:border-primary/55',
+    chip: 'bg-primary/15 text-primary border-primary/30',
+    iconBox: 'bg-primary/15 text-primary border-primary/30',
+    dot: 'bg-primary',
+    bar: 'bg-primary',
+    label: 'Live',
+  },
 };
 
-interface Tile { id: string; tone: Tone; icon: React.ReactNode; label: string; title: string; detail: string; section: string; pulse?: boolean }
+interface Tile {
+  id: string;
+  tone: Tone;
+  icon: React.ReactNode;
+  label: string;
+  title: string;
+  detail: string;
+  section: string;
+  pulse?: boolean;
+  meterPct?: number | null;
+}
 
 export default function StatusStrip({ onJump }: { onJump?: (section: string) => void }) {
   const cloud = useCloudAuth();
@@ -94,60 +142,100 @@ export default function StatusStrip({ onJump }: { onJump?: (section: string) => 
   // ── Storage (real figures where the device reports them) ──
   const usedPct = storage?.usage != null && storage.quota ? Math.round((storage.usage / storage.quota) * 100) : null;
   tiles.push(usedPct != null && usedPct >= 90
-    ? { id: 'storage', tone: 'warn', icon: <AlertTriangle className={ic} />, label: 'Storage', title: 'Almost full', detail: `${usedPct}% used`, section: 'data' }
-    : { id: 'storage', tone: 'good', icon: <ShieldCheck className={ic} />, label: 'Storage', title: 'Protected', detail: usedPct != null ? `${usedPct}% used` : 'Safe on device', section: 'data' });
+    ? { id: 'storage', tone: 'warn', icon: <AlertTriangle className={ic} />, label: 'Storage', title: 'Almost full', detail: `${usedPct}% used`, section: 'data', meterPct: usedPct }
+    : { id: 'storage', tone: 'good', icon: <ShieldCheck className={ic} />, label: 'Storage', title: 'Protected', detail: usedPct != null ? `${usedPct}% used` : 'Safe on device', section: 'data', meterPct: usedPct });
 
   // ── App ──
   const newer = hasUpdate(upd);
   tiles.push(newer && upd.info
-    ? { id: 'version', tone: 'warn', icon: <Sparkles className={ic} />, label: 'App', title: 'Update ready', detail: `v${upd.info.version} available`, section: 'updates' }
+    ? { id: 'version', tone: 'warn', icon: <Sparkles className={ic} />, label: 'App', title: 'Update ready', detail: `v${upd.info.version} available`, section: 'updates', pulse: true }
     : { id: 'version', tone: 'info', icon: <Sparkles className={ic} />, label: 'App', title: `v${upd.current}`, detail: upd.phase === 'uptodate' ? 'Latest version' : 'Installed version', section: 'updates' });
 
   const rank = (t: Tone) => (t === 'bad' ? 3 : t === 'warn' ? 2 : t === 'busy' ? 1 : 0);
   const worst = tiles.reduce<Tone>((w, t) => (rank(t.tone) > rank(w) ? t.tone : w), 'good');
+  const healthyCount = tiles.filter(t => t.tone === 'good' || t.tone === 'info').length;
   const verdict = worst === 'bad'
-    ? { tone: 'bad' as Tone, icon: <AlertTriangle className="w-4 h-4" />, title: 'Needs attention', sub: 'Something needs a quick look — tap the highlighted tile.' }
+    ? { tone: 'bad' as Tone, icon: <AlertTriangle className="w-4 h-4" />, title: 'Needs attention', sub: 'Something needs a quick look — tap a highlighted card.' }
     : worst === 'warn'
-      ? { tone: 'warn' as Tone, icon: <AlertTriangle className="w-4 h-4" />, title: 'Almost there', sub: 'A small step will make everything safe.' }
+      ? { tone: 'warn' as Tone, icon: <AlertTriangle className="w-4 h-4" />, title: 'Almost optimal', sub: 'One quick tap will lock in full protection.' }
       : worst === 'busy'
-        ? { tone: 'busy' as Tone, icon: <Loader2 className="w-4 h-4 animate-spin" />, title: 'Working…', sub: 'Your data is being updated.' }
-        : { tone: 'good' as Tone, icon: <CheckCircle2 className="w-4 h-4" />, title: 'All systems healthy', sub: 'Your data is saved, backed up and protected.' };
+        ? { tone: 'busy' as Tone, icon: <Loader2 className="w-4 h-4 animate-spin" />, title: 'Syncing activity…', sub: 'Your study data is updating seamlessly.' }
+        : { tone: 'good' as Tone, icon: <CheckCircle2 className="w-4 h-4" />, title: 'All systems optimal', sub: 'Account, backups and device storage are protected.' };
   const V = TONES[verdict.tone];
 
   return (
-    <div className="glass-card p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-white/10 space-y-3 mb-4">
-      {/* Overall verdict */}
-      <div className="flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${V.ring} ${V.chip}`}>
+    <section
+      aria-label="System Status"
+      data-testid="status-strip"
+      className="glass-prismatic p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-border relative overflow-hidden space-y-3.5 mb-4"
+    >
+      {/* Theme-reactive top prism hairline */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-primary/70 via-accent/70 to-primary/25" />
+      <div className="pointer-events-none absolute -right-12 -top-12 w-36 h-36 rounded-full bg-primary/10 blur-2xl" />
+
+      {/* Overall System Readiness Header */}
+      <div className="relative flex items-center gap-3">
+        <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border shadow-sm ${V.iconBox}`}>
           {verdict.icon}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs sm:text-sm font-black text-foreground tracking-tight">{verdict.title}</p>
-          <p className="text-[11px] text-muted-foreground truncate">{verdict.sub}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-xs sm:text-sm font-black text-foreground tracking-tight">{verdict.title}</p>
+            <span className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${V.chip}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${V.dot} ${worst === 'busy' ? 'animate-pulse' : ''}`} />
+              {healthyCount}/{tiles.length} Ready
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground truncate mt-0.5">{verdict.sub}</p>
         </div>
       </div>
 
-      {/* 4 Status tiles */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+      {/* Live Telemetry Segments */}
+      <div className="relative grid grid-cols-4 gap-1.5" aria-hidden="true">
+        {tiles.map(t => (
+          <div key={t.id} className="h-1.5 rounded-full bg-foreground/[0.08] overflow-hidden">
+            <div className={`h-full w-full rounded-full transition-all duration-500 ${TONES[t.tone].bar}`} />
+          </div>
+        ))}
+      </div>
+
+      {/* 4 Interactive Telemetry Cards */}
+      <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {tiles.map(tile => {
           const T = TONES[tile.tone];
           return (
             <button
               key={tile.id}
               type="button"
+              data-testid={`status-tile-${tile.id}`}
               onClick={() => handleTileClick(tile.section)}
-              className={`text-left p-3 rounded-xl border ${T.ring} bg-card/40 hover:bg-card/70 transition-all hover:scale-[1.02] active:scale-[0.98] group`}
+              className={`text-left p-3 rounded-2xl border ${T.ring} bg-card/60 hover:bg-primary/[0.06] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] group shadow-sm`}
             >
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground/80">{tile.label}</span>
-                <span className={`w-2 h-2 rounded-full ${T.dot} ${tile.pulse ? 'animate-ping' : ''}`} />
+              <div className="flex items-center justify-between gap-1.5 mb-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${T.iconBox}`}>
+                    {tile.icon}
+                  </span>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground truncate">{tile.label}</span>
+                </div>
+                <span className={`relative inline-flex w-2 h-2 rounded-full shrink-0 ${T.dot}`}>
+                  {tile.pulse && <span className={`absolute inset-0 rounded-full ${T.dot} animate-ping opacity-75`} />}
+                </span>
               </div>
-              <p className="text-xs font-bold text-foreground truncate group-hover:text-primary transition-colors">{tile.title}</p>
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs font-black text-foreground truncate group-hover:text-primary transition-colors">{tile.title}</p>
+                <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/45 shrink-0 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+              </div>
               <p className="text-[10px] text-muted-foreground truncate mt-0.5">{tile.detail}</p>
+              {typeof tile.meterPct === 'number' && (
+                <div className="mt-2 h-1 w-full rounded-full bg-foreground/[0.08] overflow-hidden">
+                  <div className={`h-full rounded-full transition-all duration-500 ${T.bar}`} style={{ width: `${Math.min(100, Math.max(4, tile.meterPct))}%` }} />
+                </div>
+              )}
             </button>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }
