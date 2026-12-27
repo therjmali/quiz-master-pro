@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [11.0.0] - 2026-12-27
+
+**Deep Root-Cause Fix for Automatic Theme Application (`--primary` Override Removal), Procedural Ambient Aura Backdrops for All 44+ Themes, Harmonized Theme Gradients & Auto Mode Preservation.**
+
+### Fixed & Added
+- **Root-Cause Fix: Eliminated `--primary` Crimson Override After Theme Application (`useProfileStore.ts`):**
+  - Removed the legacy `applyAccentColor()` side effect in `useProfileStore` that wrote `ACCENT_HSL` (`351 81% 49%` Crimson) to `document.documentElement.style` during React initialization and updates—previously overwriting Dark/Light AntiGem `--primary` colors (`Amber Night`, `Deep Ocean`, etc.) right after `main.tsx` painted the rotated theme and on every route mount.
+- **Clean Full-Spectrum Mode State Without Overwriting `Auto` (`theme.ts`):**
+  - Separated transient rotation darkness (`OVERRIDE_DARK_MAP`) from stored `state.mode`, so `Auto (Light & Dark)` remains accurately selected in `ThemeQuickPanel` and `ThemeGallery` while dark/light themes apply on open & resume.
+  - Upgraded legacy unconfigured pre-v10.1.0 `{ mode: 'light', autoRotate: false }` payloads cleanly to `{ mode: 'system', autoRotate: true, autoRotateScope: 'all' }`, and synchronized `setColorMode('light' | 'dark' | 'system')` with `autoRotateScope`.
+- **Ambient Silk Aura Backdrop for All 26 Non-Scenic Palette Themes (`WallpaperBackdrop.tsx`, `theme.ts`, `index.css`):**
+  - Added a procedural theme-colored Ambient Silk Aura layer (`data-ag-ambient="on"`, `data-ag-backdrop="ambient"`) for all non-scenic built-in and custom palettes (`Amber Night`, `Deep Ocean`, `Linen`, `Discord`, `Dracula`, `Aurora`, `Sakura`, `Mint`, etc.) paired with frosted translucent cards so every single theme open/resume visibly transforms the entire canvas.
+- **Harmonized Partner Gradients (`antigemThemes.ts`, `index.css`, `ProgressGoalsShelf.tsx`, `Navbar.tsx`, `StatusStrip.tsx`):**
+  - Exported `--ag-partner` from each theme's paired `secondary` palette token so the dock active pill, `+ Create` FAB, dock glow, Navbar aura, `StatusStrip` hairline, and `Progress & Goals Shelf` hero blend each theme's true companion hues instead of clashing third-accent colors.
+
 ## [10.1.0] - 2026-12-27
 
 **Complete Theme & Appearance Transformation on Every Open & App Resume, Frosted Translucent Wallpaper Surfaces & Narrow-Screen Navbar Overlap Fix.**

@@ -157,7 +157,7 @@ function NavbarInner({
       <header className="qmp-navbar sticky top-0 z-50 px-0 pt-1 pb-2 pointer-events-auto">
         <div className="glass-header relative overflow-hidden rounded-[26px] sm:rounded-[28px] border border-border bg-card/85 px-2.5 sm:px-4 py-2 shadow-[0_12px_32px_-18px_rgba(0,0,0,0.20),inset_0_1px_0_rgba(255,255,255,0.45)] backdrop-blur-md w-full">
           <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.08),transparent_38%),radial-gradient(circle_at_bottom_right,hsl(var(--accent)/0.07),transparent_34%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.10),transparent_42%),radial-gradient(circle_at_bottom_right,hsl(var(--ag-partner,var(--accent))/0.09),transparent_38%)]" />
 
           <div className="relative flex items-center justify-between gap-2">
             {/* Left: App icon + Brand */}

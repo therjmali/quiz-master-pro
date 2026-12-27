@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getThemeScenicArtId, resolveThemeColors } from '../../utils/antigemThemes';
+import { computeThemeCssVars, getThemeScenicArtId } from '../../utils/antigemThemes';
 import { renderScenicArt } from '../../utils/scenicArt';
 import { useAntiGemTheme } from '../../utils/theme';
 import {
@@ -39,11 +39,14 @@ export default function WallpaperBackdrop() {
 
   const scenicArtId = wallpaperMode === 'theme' ? getThemeScenicArtId(activeTheme) : null;
 
-  const { bgHex, fgHex } = useMemo(() => {
-    const resolved = resolveThemeColors(activeTheme, customThemes);
+  const { bgHex, fgHex, primaryHex, secondaryHex, accentHex } = useMemo(() => {
+    const computed = computeThemeCssVars(activeTheme, customThemes);
     return {
-      bgHex: resolved.background || (activeTheme.dark ? '#121214' : '#F9F9FB'),
-      fgHex: resolved.on_background || (activeTheme.dark ? '#F5F5F7' : '#18181C'),
+      bgHex: computed.bgHex || (activeTheme.dark ? '#121214' : '#F9F9FB'),
+      fgHex: computed.fgHex || (activeTheme.dark ? '#F5F5F7' : '#18181C'),
+      primaryHex: computed.primaryHex || '#6366F1',
+      secondaryHex: computed.cssVars['--ag-secondary-hex'] || computed.primaryHex,
+      accentHex: computed.cssVars['--ag-accent-hex'] || computed.primaryHex,
     };
   }, [activeTheme, customThemes]);
 
@@ -207,6 +210,43 @@ export default function WallpaperBackdrop() {
         <div
           className="absolute inset-0"
           style={{ backgroundColor: bgHex, opacity: effectiveFade }}
+        />
+      </div>
+    );
+  }
+
+  if (wallpaperMode === 'theme') {
+    const isDark = activeTheme.dark;
+    const pAlpha1 = isDark ? '34' : '26';
+    const sAlpha2 = isDark ? '2E' : '22';
+    const aAlpha3 = isDark ? '22' : '18';
+    const ribbonA = isDark ? '1E' : '16';
+    const ribbonB = isDark ? '18' : '12';
+    return (
+      <div
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+        aria-hidden="true"
+        data-ag-backdrop="ambient"
+        style={{ backgroundColor: bgHex }}
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            background: [
+              `radial-gradient(92vmax 62vmax at 6% -4%, ${primaryHex}${pAlpha1} 0%, transparent 64%)`,
+              `radial-gradient(84vmax 56vmax at 96% 14%, ${secondaryHex}${sAlpha2} 0%, transparent 62%)`,
+              `radial-gradient(76vmax 54vmax at 48% 104%, ${accentHex}${aAlpha3} 0%, transparent 66%)`,
+              `linear-gradient(132deg, transparent 14%, ${primaryHex}${ribbonA} 46%, ${secondaryHex}${ribbonB} 66%, transparent 90%)`,
+            ].join(', '),
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            opacity: isDark ? 0.16 : 0.10,
+            backgroundImage: `radial-gradient(${fgHex} 0.75px, transparent 0.75px)`,
+            backgroundSize: '26px 26px',
+          }}
         />
       </div>
     );

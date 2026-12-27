@@ -88,8 +88,10 @@ let rotatedThisBoot = false;
  * (they used to reload on every remote change), rotated again and synced back - an endless ping-pong that
  * kept the cloud at hundreds of versions a day. `forRaw` ties the pick to the stored setting it was made
  * from: when that changes (the person picked a theme, or another device synced one) the pick is dropped.
+ * `OVERRIDE_DARK_MAP` attaches the transient darkness to `overlayOut` without mutating `state.mode`.
  */
-let rotationOverride: { forRaw: string | null; mode?: ColorMode; lightId?: string; darkId?: string } | null = null;
+const OVERRIDE_DARK_MAP = new WeakMap<AntiGemThemeState, boolean>();
+let rotationOverride: { forRaw: string | null; effectiveDark?: boolean; lightId?: string; darkId?: string } | null = null;
 let overlayBase: AntiGemThemeState | null = null;
 let overlayOut: AntiGemThemeState | null = null;
 let cachedRawJson: string | null | undefined;
@@ -170,11 +172,10 @@ function migrateFromLegacyStorage(): AntiGemThemeState {
   } catch { /* ignore */ }
 
   let mode: ColorMode = 'system';
-  if (rawTheme === 'light' || rawTheme === 'ancient') mode = 'light';
-  else if (rawTheme === 'dark' || rawTheme === 'amoled') mode = 'dark';
+  if (rawTheme === 'dark' || rawTheme === 'amoled') mode = 'dark';
   else if (rawTheme === 'glass') {
     const resolved = normalizeTheme('glass');
-    mode = resolved === 'dark' ? 'dark' : 'light';
+    if (resolved === 'dark') mode = 'dark';
   }
 
   const pair = (rawSkin && LEGACY_SKIN_MAP[rawSkin]) || LEGACY_SKIN_MAP.classic;
@@ -193,7 +194,7 @@ function normalizeState(raw: unknown): AntiGemThemeState {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_ANTIGEM_STATE };
   const rec = raw as Record<string, unknown>;
   const customThemes = sanitizeCustomThemes(rec.customThemes);
-  const mode: ColorMode = rec.mode === 'light' || rec.mode === 'dark' || rec.mode === 'system' ? rec.mode : 'system';
+  const rawMode: ColorMode = rec.mode === 'light' || rec.mode === 'dark' || rec.mode === 'system' ? rec.mode : 'system';
   const wallpaperMode: WallpaperMode =
     rec.wallpaperMode === 'none' || rec.wallpaperMode === 'picture' || rec.wallpaperMode === 'theme'
       ? rec.wallpaperMode
@@ -204,6 +205,7 @@ function normalizeState(raw: unknown): AntiGemThemeState {
 
   const fadeNum = Number(rec.wallpaperFade);
   const version = typeof rec.v === 'number' ? rec.v : 1;
+  const hasScopeKey = typeof rec.autoRotateScope === 'string';
   const rawScope = rec.autoRotateScope;
   const autoRotateScope: AutoRotateScope =
     rawScope === 'all' || rawScope === 'light' || rawScope === 'dark' || rawScope === 'side'
@@ -217,6 +219,10 @@ function normalizeState(raw: unknown): AntiGemThemeState {
       : typeof rec.autoRotate === 'boolean'
         ? rec.autoRotate
         : DEFAULT_ANTIGEM_STATE.autoRotate;
+  const mode: ColorMode =
+    version < ROTATE_STATE_VER && !hasScopeKey && rawMode === 'light' && rec.autoRotate === false && autoRotate
+      ? 'system'
+      : rawMode;
 
   return {
     mode,
@@ -243,10 +249,12 @@ function withRotation(base: AntiGemThemeState): AntiGemThemeState {
   overlayBase = base;
   overlayOut = {
     ...base,
-    ...(rotationOverride.mode ? { mode: rotationOverride.mode } : {}),
     lightId: rotationOverride.lightId ?? base.lightId,
     darkId: rotationOverride.darkId ?? base.darkId,
   };
+  if (typeof rotationOverride.effectiveDark === 'boolean') {
+    OVERRIDE_DARK_MAP.set(overlayOut, rotationOverride.effectiveDark);
+  }
   return overlayOut;
 }
 
@@ -283,6 +291,8 @@ function readStoredState(): AntiGemThemeState {
 }
 
 export function resolveEffectiveDark(state: AntiGemThemeState = getAntiGemState()): boolean {
+  const overrideDark = OVERRIDE_DARK_MAP.get(state);
+  if (typeof overrideDark === 'boolean') return overrideDark;
   if (state.mode === 'dark') return true;
   if (state.mode === 'light') return false;
   return systemPrefersDark();
@@ -369,7 +379,9 @@ export function applyThemeToDocument(overrideTheme?: AppTheme, stateOverride?: A
   const hasWp =
     state.wallpaperMode === 'picture' ||
     (state.wallpaperMode === 'theme' && themeHasWallpaper(active));
+  const hasAmbient = state.wallpaperMode === 'theme' && !hasWp;
   root.setAttribute?.('data-ag-wallpaper', hasWp ? 'on' : 'off');
+  root.setAttribute?.('data-ag-ambient', hasAmbient ? 'on' : 'off');
 
   for (const oldKey of APPLIED_VAR_KEYS) {
     if (!(oldKey in cssVars)) root.style?.removeProperty?.(oldKey);
@@ -395,7 +407,15 @@ export function applyThemeToDocument(overrideTheme?: AppTheme, stateOverride?: A
 
 export function setColorMode(mode: ColorMode): void {
   const s = getAntiGemState();
-  saveState({ ...s, mode });
+  const autoRotateScope: AutoRotateScope =
+    mode === 'light'
+      ? 'light'
+      : mode === 'dark'
+        ? 'dark'
+        : s.autoRotateScope === 'side'
+          ? 'side'
+          : 'all';
+  saveState({ ...s, mode, autoRotateScope });
 }
 
 export function selectTheme(themeOrId: AntiGemTheme | string, opts?: { switchMode?: boolean }): { switchedMode?: ColorMode } {
@@ -514,21 +534,25 @@ function triggerThemeTransition(): void {
 
 function applyRotatedPick(s: AntiGemThemeState, picked: AntiGemTheme, force: boolean): string {
   pushRotateHistory(picked.id);
-  const nextMode: ColorMode | undefined =
-    s.autoRotateScope === 'side' ? undefined : picked.dark ? 'dark' : 'light';
   const next: AntiGemThemeState = {
     ...s,
-    ...(nextMode ? { mode: nextMode } : {}),
     lightId: picked.dark ? s.lightId : picked.id,
     darkId: picked.dark ? picked.id : s.darkId,
   };
+  if (s.autoRotateScope === 'light') next.mode = 'light';
+  else if (s.autoRotateScope === 'dark') next.mode = 'dark';
+  // Forced shuffle: ensure the newly saved theme is immediately visible if its side differs.
+  if (force && s.autoRotateScope === 'all' && resolveEffectiveDark(next) !== picked.dark) {
+    next.mode = picked.dark ? 'dark' : 'light';
+  }
   if (force) {
     saveState(next);   // an explicit "shuffle now": the person chose it, so it is stored and synced
   } else {
     // Opening or resuming the app: show the pick on this device only (see rotationOverride).
+    const overrideDark = s.autoRotateScope === 'side' ? undefined : picked.dark;
     rotationOverride = {
       forRaw: readStoredRaw(),
-      ...(nextMode ? { mode: nextMode } : {}),
+      ...(typeof overrideDark === 'boolean' ? { effectiveDark: overrideDark } : {}),
       ...(picked.dark ? { darkId: picked.id } : { lightId: picked.id }),
     };
     overlayBase = null; overlayOut = null;

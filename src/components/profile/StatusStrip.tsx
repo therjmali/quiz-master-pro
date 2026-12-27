@@ -170,7 +170,7 @@ export default function StatusStrip({ onJump }: { onJump?: (section: string) => 
       className="glass-prismatic p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-border relative overflow-hidden space-y-3.5 mb-4"
     >
       {/* Theme-reactive top prism hairline */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-primary/70 via-accent/70 to-primary/25" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-primary/75 via-[hsl(var(--ag-partner,var(--accent))/0.75)] to-primary/25" />
       <div className="pointer-events-none absolute -right-12 -top-12 w-36 h-36 rounded-full bg-primary/10 blur-2xl" />
 
       {/* Overall System Readiness Header */}

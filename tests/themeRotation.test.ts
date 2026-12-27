@@ -8,6 +8,7 @@ import { findTheme } from '../src/utils/antigemThemes';
 import {
   ANTIGEM_THEME_KEY,
   DEFAULT_ANTIGEM_STATE,
+  applyThemeToDocument,
   getActiveTheme,
   getAntiGemState,
   resolveEffectiveDark,
@@ -15,8 +16,45 @@ import {
   rotateThemeOnResume,
   selectTheme,
   setAutoRotateScope,
+  setColorMode,
   setThemeAutoRotate,
+  setWallpaperMode,
 } from '../src/utils/theme';
+
+function installVarTrackingDom() {
+  const attrs = new Map<string, string>();
+  const classes = new Set<string>();
+  const vars = new Map<string, string>();
+  const root = {
+    style: {
+      colorScheme: 'light',
+      setProperty(k: string, v: string) { vars.set(k, v); },
+      removeProperty(k: string) { vars.delete(k); },
+    },
+    classList: {
+      toggle(c: string, force?: boolean) {
+        if (force === undefined) {
+          if (classes.has(c)) { classes.delete(c); return false; }
+          classes.add(c); return true;
+        }
+        if (force) classes.add(c); else classes.delete(c);
+        return force;
+      },
+      add(c: string) { classes.add(c); },
+      contains(c: string) { return classes.has(c); },
+      remove(c: string) { classes.delete(c); },
+    },
+    setAttribute(k: string, v: string) { attrs.set(k, String(v)); },
+    getAttribute(k: string) { return attrs.get(k) ?? null; },
+    removeAttribute(k: string) { attrs.delete(k); },
+  };
+  (globalThis as Record<string, unknown>).document = {
+    ...(globalThis.document as object),
+    documentElement: root,
+    querySelector: () => null,
+  };
+  return { attrs, classes, vars };
+}
 
 test('v10.1.0 defaults enable full-spectrum theme rotation on every open & resume', () => {
   freshLocalStorage();
@@ -30,6 +68,7 @@ test('v10.1.0 defaults enable full-spectrum theme rotation on every open & resum
 test('pre-v10.1.0 unconfigured autoRotate:false auto-upgrades once, while explicit opt-out persists', () => {
   freshLocalStorage();
   localStorage.setItem(ANTIGEM_THEME_KEY, JSON.stringify({ mode: 'light', autoRotate: false }));
+  assert.equal(getAntiGemState().mode, 'system', 'legacy light fallback upgrades to system Auto');
   assert.equal(getAntiGemState().autoRotate, true, 'legacy default false auto-upgrades to complete change');
   assert.equal(getAntiGemState().autoRotateScope, 'all');
 
@@ -40,7 +79,7 @@ test('pre-v10.1.0 unconfigured autoRotate:false auto-upgrades once, while explic
   assert.equal(getAntiGemState().autoRotate, false, 'explicit user toggle stays off');
 });
 
-test('full-spectrum resume rotation alternates Light and Dark worlds without writing synced storage', () => {
+test('full-spectrum resume rotation alternates Light and Dark worlds without writing synced storage or mutating Auto mode', () => {
   freshLocalStorage();
   setAutoRotateScope('all');
   setThemeAutoRotate(true);
@@ -54,6 +93,8 @@ test('full-spectrum resume rotation alternates Light and Dark worlds without wri
     assert.ok(theme, `picked theme ${id} exists`);
     seen.add(id);
     darknessSequence.push(theme.dark);
+    assert.equal(getAntiGemState().mode, 'system', 'Auto mode stays honest during rotationOverride');
+    assert.equal(resolveEffectiveDark(getAntiGemState()), theme.dark);
     assert.equal(getActiveTheme(getAntiGemState()).id, id);
     assert.equal(localStorage.getItem(ANTIGEM_THEME_KEY), stored, 'resume rotation never dirties cloud sync');
   }
@@ -89,6 +130,11 @@ test('Light-only and Dark-only scope locks strictly constrain auto-rotation', ()
     assert.equal(findTheme(picked)?.dark, true, `dark lock picked ${picked}`);
     assert.equal(resolveEffectiveDark(getAntiGemState()), true);
   }
+
+  setColorMode('light');
+  assert.equal(getAntiGemState().autoRotateScope, 'light');
+  setColorMode('system');
+  assert.equal(getAntiGemState().autoRotateScope, 'all');
 });
 
 test('selecting a Dark theme while in system Light mode immediately switches effective appearance', () => {
@@ -99,16 +145,48 @@ test('selecting a Dark theme while in system Light mode immediately switches eff
   assert.equal(getActiveTheme(getAntiGemState()).id, 'nebula');
 });
 
-test('Navbar & wallpaper frosted glass CSS prevent SyncBadge/PRO overlap and keep backdrops vivid', () => {
+test('Deep Ocean & Amber Night apply exact primary/partner CSS vars & ambient attribute without crimson clobber', () => {
+  freshLocalStorage();
+  const dom = installVarTrackingDom();
+
+  selectTheme('ocean');
+  applyThemeToDocument();
+  assert.equal(dom.attrs.get('data-ag-theme'), 'ocean');
+  assert.equal(dom.attrs.get('data-ag-wallpaper'), 'off');
+  assert.equal(dom.attrs.get('data-ag-ambient'), 'on');
+  assert.equal(dom.vars.get('--primary'), '198 93% 60%');
+  assert.ok(dom.vars.get('--ag-partner'));
+  assert.notEqual(dom.vars.get('--primary'), '351 81% 49%');
+
+  selectTheme('antigem_dark');
+  applyThemeToDocument();
+  assert.equal(dom.attrs.get('data-ag-theme'), 'antigem_dark');
+  assert.equal(dom.attrs.get('data-ag-ambient'), 'on');
+  assert.equal(dom.vars.get('--primary'), '32 95% 44%');
+
+  setWallpaperMode('none');
+  applyThemeToDocument();
+  assert.equal(dom.attrs.get('data-ag-wallpaper'), 'off');
+  assert.equal(dom.attrs.get('data-ag-ambient'), 'off');
+});
+
+test('useProfileStore never overwrites --primary with ACCENT_HSL & ambient glass/navbar rules are present', () => {
   const root = path.resolve(import.meta.dirname, '..');
+  const profileStore = fs.readFileSync(path.join(root, 'src/hooks/useProfileStore.ts'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'src/index.css'), 'utf8');
   const navbar = fs.readFileSync(path.join(root, 'src/components/Navbar.tsx'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const backdrop = fs.readFileSync(path.join(root, 'src/components/theme/WallpaperBackdrop.tsx'), 'utf8');
 
+  assert.doesNotMatch(profileStore, /--primary/);
+  assert.doesNotMatch(profileStore, /ACCENT_HSL/);
   assert.match(css, /button:not\(\.quiz-screen-card button\):not\(\.qmp-navbar button\)/);
   assert.match(css, /\.qmp-navbar button,\s*\.qmp-navbar \[role="button"\]\s*\{[\s\S]*min-width:\s*0;/);
   assert.match(css, /html\[data-ag-theme\]\[data-ag-wallpaper="on"\]\s+\.glass-card:not\(\.quiz-screen-card\)[\s\S]*0\.72/);
+  assert.match(css, /html\[data-ag-theme\]\[data-ag-ambient="on"\]\s+\.glass-card:not\(\.quiz-screen-card\)/);
+  assert.match(css, /var\(--ag-partner, var\(--accent\)\)/);
   assert.match(navbar, /flex items-center gap-1\.5 sm:gap-2 min-w-0 flex-1 overflow-hidden/);
   assert.match(navbar, /truncate min-w-0 text-left/);
   assert.match(app, /rotateThemeOnResume\(\)/);
+  assert.match(backdrop, /data-ag-backdrop="ambient"/);
 });

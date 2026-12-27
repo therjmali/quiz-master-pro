@@ -174,12 +174,12 @@ export default function ProgressGoalsShelf({
       <div
         className="px-5 pt-4 pb-5 text-primary-foreground relative overflow-hidden"
         style={{
-          background: 'linear-gradient(135deg, color-mix(in srgb, hsl(var(--primary)) 84%, #000) 0%, hsl(var(--primary)) 55%, color-mix(in srgb, hsl(var(--accent)) 38%, hsl(var(--primary)) 62%) 100%)',
+          background: 'linear-gradient(135deg, color-mix(in srgb, hsl(var(--primary)) 84%, #000) 0%, hsl(var(--primary)) 55%, color-mix(in srgb, hsl(var(--ag-partner, var(--accent))) 44%, hsl(var(--primary)) 56%) 100%)',
         }}
       >
         <div
           className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full opacity-25"
-          style={{ background: 'radial-gradient(circle, hsl(var(--accent)) 0%, transparent 70%)' }}
+          style={{ background: 'radial-gradient(circle, hsl(var(--ag-partner, var(--accent))) 0%, transparent 70%)' }}
         />
 
         {/* Top header row: Label + Title + Graph toggle */}

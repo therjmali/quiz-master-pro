@@ -1,4 +1,3 @@
-import { ACCENT_HSL } from '../utils/theme';
 import { useState, useCallback, useEffect } from 'react';
 
 const KEY = 'rjquiz:profile';
@@ -129,11 +128,6 @@ const DEFAULTS: ProfileData = {
   featureVisibility: { ...DEFAULT_VISIBILITY },
 };
 
-/** The accent colour is fixed (the palette picker was removed); a stored custom accent is ignored. */
-function applyAccentColor(_hex?: string) {
-  document.documentElement.style.setProperty('--primary', ACCENT_HSL);
-}
-
 /** Notify all other useProfileStore instances in the same tab */
 function broadcastProfileChange() {
   window.dispatchEvent(new Event('qmp-profile-change'));
@@ -149,7 +143,6 @@ export function useProfileStore() {
         ...raw,
         featureVisibility: { ...DEFAULT_VISIBILITY, ...(raw.featureVisibility || {}) },
       };
-      applyAccentColor(data.accentColor);
       return data;
     } catch { return DEFAULTS; }
   });
@@ -187,7 +180,6 @@ export function useProfileStore() {
           : prev.featureVisibility,
       };
       try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {}
-      if (updates.accentColor !== undefined) applyAccentColor(next.accentColor);
       broadcastProfileChange();
       return next;
     });
