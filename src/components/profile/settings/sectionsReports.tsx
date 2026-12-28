@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { SettingsSection, SettingRow, Segmented, Toggle, SubHeading } from './controls';
 import type { SectionProps } from './sectionsA';
 import { DEFAULT_REPORT_PREFS, useReportPrefs } from '../../../utils/reports/reportPrefs';
+import { REPORT_THEME_LIST, getThemeSwatches } from '../../../utils/reports/pdf/reportThemes';
 import {
   clearReportList, deleteSavedReport, getReportNotifyEnabled, hasNativeReportSaver, listSavedReports, openSavedReport, setReportNotifyEnabled, shareSavedReport, type SavedReport,
 } from '../../../platform/reportFiles';
@@ -30,6 +31,30 @@ export const ReportsSection = memo(function ReportsSection({ open, onToggle }: S
     <SettingsSection id="reports" icon={<FileText className="w-[18px] h-[18px]" />} open={open} onToggle={onToggle}
       onReset={changed ? () => { setPrefs(DEFAULT_REPORT_PREFS); setReportNotifyEnabled(true); setNotify(true); toast.success('Report settings reset'); } : undefined}>
       <SubHeading>Layout</SubHeading>
+      <SettingRow id="reportStyle" title="Report style" hint="Applies to PDF exports, Web pages, and in-app preview" inline={false}
+        control={
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Report style">
+            {REPORT_THEME_LIST.map(t => {
+              const active = (prefs.layoutTheme ?? 'theme') === t.id;
+              const sw = getThemeSwatches(t.id);
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setPrefs({ layoutTheme: t.id })}
+                  className={`qmp-pill-btn inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition-all active:scale-95 ${
+                    active ? 'border-primary bg-primary/14 text-foreground' : 'border-border bg-card/60 text-foreground/65 hover:text-foreground'
+                  }`}
+                >
+                  <span className="h-2.5 w-2.5 rounded-full border border-white/50" style={{ backgroundColor: sw[0] }} />
+                  <span>{t.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        } />
       <SettingRow id="reportColumns" title="Columns" hint="Two columns fit more on a page; one column is easier to annotate" inline={false}
         control={<Segmented label="Columns" value={String(prefs.columns) as '1' | '2'} options={[{ value: '2', label: '2 columns' }, { value: '1', label: '1 column' }]} onChange={v => setPrefs({ columns: v === '1' ? 1 : 2 })} />} />
       <SettingRow id="reportText" title="Text size" hint="Applies to PDF, preview and printouts" inline={false}

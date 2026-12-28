@@ -40,6 +40,7 @@ export const SETTINGS: SettingEntry[] = [
   // App updates
   { id: 'appUpdate', section: 'updates', title: 'Check for updates', hint: 'See what is new, then download and install the latest version in one tap', keywords: ['update', 'upgrade', 'version', 'install', 'apk', 'release', 'download', 'new version', 'latest'] },
   // Reports & downloads
+  { id: 'reportStyle', section: 'reports', title: 'Report style', hint: 'Match App, Obsidian, Emerald, Sapphire, Ivory or Purple theme', keywords: ['pdf', 'style', 'theme', 'layout', 'obsidian', 'emerald', 'sapphire', 'ivory', 'purple', 'pro max'] },
   { id: 'reportColumns', section: 'reports', title: 'Report columns', hint: 'One or two columns in PDF reports', keywords: ['pdf', 'layout', 'column', 'report', 'format'] },
   { id: 'reportText', section: 'reports', title: 'Report text size', hint: 'Small, medium or large text in reports', keywords: ['pdf', 'font', 'size', 'report', 'print'] },
   { id: 'reportPaper', section: 'reports', title: 'Paper size', hint: 'A4 or Letter', keywords: ['a4', 'letter', 'paper', 'pdf', 'print'] },

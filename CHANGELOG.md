@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [12.0.0] - 2026-12-28
+
+**Complete Pro Max Report Redesign Across Report Hub (`ReportDownloadPanel`), Preview Studio (`ReportPreviewPage`), Vector PDF Engine (`masterTemplate.ts`) & Offline Web HTML (`masterHtml.ts`).**
+
+### Added & Redesigned
+- **6 Pro Max Report Layout Themes (`reportThemes.ts`, `types.ts`, `reportPrefs.ts`):**
+  - Added selectable layout editions shared identically by PDF exports and Web HTML: **Match App (`theme`, default — dynamically synced to your active AntiGem theme)**, **Executive Obsidian**, **Clinical Emerald**, **Royal Sapphire**, **Editorial Ivory** (warm archival cream paper `#FFFDF8`), and **Classic Purple**, persisted in `qm-report-prefs-v1`.
+- **Reimagined Master PDF & Web HTML Architecture (`masterTemplate.ts`, `masterHtml.ts`):**
+  - Redesigned the report masthead with layered geometric facets, a top metallic crown bar, trophy emblem bezel, tier verdict badge (`Distinction / Great Attempt / Good Effort`), ascending telemetry bars, and a proportional Mastery Distribution Bar (Correct / Wrong / Skipped).
+  - Upgraded the 6-cell Telemetry Stats Bar with top accent indicator bars, added a compact Diagnostic Insights Strip (`Attempted % · Pace · Scope`), and added crisp vertical status accent rails inside question cards and refreshed Performance Summary banners while keeping all offline `cardModel` & exam-paper guarantees intact.
+  - Normalized all vector PDF colors in `masterTemplate.ts` to 6-digit hex + explicit `opacity` so `pdfWriter.ts` renders true vector translucency matching SVG preview.
+- **Pro Max Report Launch Hub & Preview Studio (`ReportDownloadPanel.tsx`, `ReportPreviewPage.tsx`, `sectionsReports.tsx`):**
+  - Redesigned `ReportDownloadPanel` with a prismatic studio header, live accuracy & mastery bar, inline Report Style swatch selector, frosted 4×2 Bento action tiles, and elevated Saved Reports drawer while keeping existing filter/grid accessibility & QA selectors intact.
+  - Upgraded `ReportPreviewPage` with a frosted Pro Max Studio top bar, active style indicator pill, interactive 6-style Document Style picker inside `Layout`, studio desk spotlight stage, and 2×2 Export & Share format cards (`PDF Edition`, `Web Page HTML`, `Word Document`, `Plain Text`).
+
 ## [11.0.0] - 2026-12-27
 
 **Deep Root-Cause Fix for Automatic Theme Application (`--primary` Override Removal), Procedural Ambient Aura Backdrops for All 44+ Themes, Harmonized Theme Gradients & Auto Mode Preservation.**

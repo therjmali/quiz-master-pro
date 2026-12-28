@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, FileType2, ListChecks, Loader2, Minus, Plus, Share2, Sparkles, X, Code2, Maximize2, Minimize2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, FileType2, ListChecks, Loader2, Minus, Palette, Plus, Share2, Sparkles, X, Code2, Maximize2, Minimize2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageView, ensureFontFaces } from './PdfPages';
 import type { ReportPreviewData } from './reportSession';
@@ -9,13 +9,14 @@ import { browserFontSource } from '../../utils/reports/pdf/browserFonts';
 import { buildMarkdownDoc, buildQuestionDoc, reportFilename, styleFor, KIND_TITLES, type Difficulty } from '../../utils/reports/pdf/model';
 import { htmlToBlocks } from '../../utils/reports/pdf/markdown';
 import type { AnswerMode, LaidOutReport, ReportDoc, ReportKind, ReportStyle } from '../../utils/reports/pdf/types';
+import { REPORT_THEME_LIST, getThemeSwatches } from '../../utils/reports/pdf/reportThemes';
+import { ANTIGEM_EVENT } from '../../utils/theme';
 import { announceSaved, exportReportDoc, friendlyError, openSavedReportToast, shareSavedReportToast, type ExportFormat } from '../../utils/reports/exportReport';
 import { useReportPrefs } from '../../utils/reports/reportPrefs';
 import { OverlayLayer } from '../ui/Overlay';
 import { ChoiceList, PopupSection, PopupShell, PopupTrigger, SwitchRow } from '../ui/ChoicePopup';
 import { shareSavedReport } from '../../platform/reportFiles';
 import type { PreviewFonts } from '../../utils/reports/pdf/reportFonts';
-
 import { syncFromCloud } from '../../platform/cloud/syncEngine';
 import { computeScrollHideDecision } from '../../platform/scrollChrome';
 
@@ -26,10 +27,10 @@ const TABS: { key: ReportKind; label: string; icon: string }[] = [
   { key: 'skipped', label: 'Skipped', icon: '⏭️' }, { key: 'exam', label: 'Exam paper', icon: '📝' }, { key: 'revision', label: 'Notes', icon: '📒' },
 ];
 const FORMATS: { fmt: ExportFormat; label: string; sub: string; Icon: typeof FileText }[] = [
-  { fmt: 'pdf', label: 'PDF', sub: 'Best for printing and sharing', Icon: FileText },
-  { fmt: 'doc', label: 'Word', sub: 'Editable .doc', Icon: FileType2 },
-  { fmt: 'text', label: 'Plain text', sub: 'Copy into any app', Icon: FileText },
-  { fmt: 'html', label: 'Web page', sub: 'Open in any browser', Icon: Code2 },
+  { fmt: 'pdf', label: 'PDF Edition', sub: 'Vector print quality', Icon: FileText },
+  { fmt: 'html', label: 'Web Page', sub: 'Pro Max offline HTML', Icon: Code2 },
+  { fmt: 'doc', label: 'Word Document', sub: 'Editable .doc format', Icon: FileType2 },
+  { fmt: 'text', label: 'Plain Text', sub: 'Clean copy & paste', Icon: FileText },
 ];
 const ANSWER_SHORT: Record<AnswerMode, string> = { inline: 'After each', key: 'At the end', none: 'Hidden' };
 const ANSWER_ICON: Record<AnswerMode, React.ReactNode> = { inline: <Eye className="h-4 w-4" />, key: <ListChecks className="h-4 w-4" />, none: <EyeOff className="h-4 w-4" /> };
@@ -55,6 +56,13 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
     kind: session?.kind ?? 'custom', answers: null, book: session?.rationale.showBook ?? true, ai: session?.rationale.showAi ?? true,
     difficulty: session?.difficulty ?? 'all', order: session?.order ?? 'attempt', rev: 0,
   });
+  const [appThemeTick, setAppThemeTick] = useState(0);
+  useEffect(() => {
+    const onTheme = () => setAppThemeTick(t => t + 1);
+    window.addEventListener(ANTIGEM_EVENT, onTheme);
+    return () => window.removeEventListener(ANTIGEM_EVENT, onTheme);
+  }, []);
+
   const [built, setBuilt] = useState<Built>({ status: 'loading', progress: null });
   const cacheRef = useRef<Map<string, Built>>(new Map());
   const renderIdRef = useRef(0);
@@ -82,15 +90,11 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
       if (next) {
         try {
           const el = containerRef.current;
-          if (el?.requestFullscreen) {
-            void el.requestFullscreen().catch(() => {});
-          }
+          if (el?.requestFullscreen) void el.requestFullscreen().catch(() => {});
         } catch { /* fallback to in-app fullscreen */ }
       } else {
         try {
-          if (document.fullscreenElement && document.exitFullscreen) {
-            void document.exitFullscreen().catch(() => {});
-          }
+          if (document.fullscreenElement && document.exitFullscreen) void document.exitFullscreen().catch(() => {});
         } catch { /* ignore */ }
       }
       return next;
@@ -98,28 +102,24 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
   }, []);
 
   useEffect(() => {
-    const onFsChange = () => {
-      if (!document.fullscreenElement) setFullScreen(false);
-    };
+    const onFsChange = () => { if (!document.fullscreenElement) setFullScreen(false); };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && fullScreen) {
         setFullScreen(false);
-        if (document.fullscreenElement && document.exitFullscreen) {
-          void document.exitFullscreen().catch(() => {});
-        }
+        if (document.fullscreenElement && document.exitFullscreen) void document.exitFullscreen().catch(() => {});
       }
     };
     document.addEventListener('fullscreenchange', onFsChange);
     window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('fullscreenchange', onFsChange);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => { document.removeEventListener('fullscreenchange', onFsChange); window.removeEventListener('keydown', onKey); };
   }, [fullScreen]);
 
   const patch = (p: Partial<Opts>) => setOpts(o => ({ ...o, ...p }));
+  const activeLayoutTheme = prefs.layoutTheme ?? 'theme';
+  const activeThemeMeta = REPORT_THEME_LIST.find(t => t.id === activeLayoutTheme) ?? REPORT_THEME_LIST[0];
+  const activeSwatches = getThemeSwatches(activeLayoutTheme);
 
-  // ── build + lay out whenever an option changes (cached per view, aborted on rapid tab switch) ──
+  // ── build + lay out whenever an option or layout style changes ──
   useEffect(() => {
     const srcPrev = prevSourceRef.current;
     if (!srcPrev || srcPrev.session !== session || srcPrev.html !== data.html || srcPrev.title !== data.title) {
@@ -127,7 +127,8 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
       prevSourceRef.current = { session, html: data.html, title: data.title };
     }
 
-    const cacheKey = `${opts.kind}|${opts.answers ?? 'auto'}|${opts.book}|${opts.ai}|${opts.difficulty}|${opts.order}|${opts.rev}|${prefs.columns}|${prefs.fontSize}|${prefs.paper}|${prefs.brand}|${prefs.showUserAnswer}`;
+    const themeSalt = activeLayoutTheme === 'theme' ? appThemeTick : 0;
+    const cacheKey = `${opts.kind}|${opts.answers ?? 'auto'}|${opts.book}|${opts.ai}|${opts.difficulty}|${opts.order}|${opts.rev}|${prefs.columns}|${prefs.fontSize}|${prefs.paper}|${prefs.brand}|${prefs.showUserAnswer}|${activeLayoutTheme}|${themeSalt}`;
     const cached = cacheRef.current.get(cacheKey);
     if (cached && cached.status !== 'loading') {
       setBuilt(cached.status === 'ready' ? { ...cached, renderId: ++renderIdRef.current } : cached);
@@ -158,7 +159,15 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
           doc = { kind: 'custom', title: data.title, meta: [new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })], blocks: htmlToBlocks(data.html || '') };
           if (!doc.blocks?.length) { setBuilt({ status: 'empty', why: 'There is nothing to show in this report.' }); return; }
         }
-        const base = styleFor(doc.kind, { columns: doc.blocks ? 1 : prefs.columns, fontSize: prefs.fontSize, paper: prefs.paper, brand: prefs.brand, showUserAnswer: prefs.showUserAnswer, examNumbers: prefs.examNumbers });
+        const base = styleFor(doc.kind, {
+          columns: doc.blocks ? 1 : prefs.columns,
+          fontSize: prefs.fontSize,
+          paper: prefs.paper,
+          brand: prefs.brand,
+          showUserAnswer: prefs.showUserAnswer,
+          examNumbers: prefs.examNumbers,
+          layoutTheme: activeLayoutTheme,
+        });
         const style: ReportStyle = { ...base, answers: opts.answers ?? base.answers };
         const totalItems = doc.items?.length ?? 0;
         const { report, fonts } = await preparePreviewReport(doc, style, browserFontSource, {
@@ -183,20 +192,14 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
         if (e instanceof ReportAbortedError || ac.signal.aborted) return;
         setBuilt({ status: 'error', message: friendlyError(e) });
         toast('Showing offline data. Tap to retry sync.', {
-          action: {
-            label: 'Retry',
-            onClick: () => {
-              void syncFromCloud('report-retry');
-              patch({ rev: opts.rev + 1 });
-            },
-          },
+          action: { label: 'Retry', onClick: () => { void syncFromCloud('report-retry'); patch({ rev: opts.rev + 1 }); } },
         });
       }
     };
 
     void Promise.resolve().then(run);
     return () => { ac.abort(); };
-  }, [opts, prefs.columns, prefs.fontSize, prefs.paper, prefs.brand, prefs.showUserAnswer, prefs.examNumbers, session, data.html, data.title]);
+  }, [opts, prefs.columns, prefs.fontSize, prefs.paper, prefs.brand, prefs.showUserAnswer, prefs.examNumbers, activeLayoutTheme, appThemeTick, session, data.html, data.title]);
 
   // ── page width follows the screen; pinch to zoom ──
   useEffect(() => {
@@ -232,23 +235,12 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
           lastY = y;
           return;
         }
-        if (now < lockedUntil) {
-          lastY = y;
-          return;
-        }
+        if (now < lockedUntil) { lastY = y; return; }
         const next = computeScrollHideDecision({
-          y,
-          prevY: lastY,
-          currentlyHidden: barsHiddenRef.current,
-          hideThreshold: 96,
-          downDelta: 14,
-          upDelta: 10,
-          topReveal: 48,
+          y, prevY: lastY, currentlyHidden: barsHiddenRef.current,
+          hideThreshold: 96, downDelta: 14, upDelta: 10, topReveal: 48,
         });
-        if (next !== barsHiddenRef.current) {
-          lockedUntil = now + 320;
-          setBarsHidden(next);
-        }
+        if (next !== barsHiddenRef.current) { lockedUntil = now + 320; setBarsHidden(next); }
         lastY = y;
       });
     };
@@ -257,11 +249,8 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
     return () => el.removeEventListener('scroll', onScroll);
   }, [fullScreen, popup, menu]);
 
-  useEffect(() => {
-    if (popup || menu || fullScreen) setBarsHidden(false);
-  }, [popup, menu, fullScreen, opts.kind]);
+  useEffect(() => { if (popup || menu || fullScreen) setBarsHidden(false); }, [popup, menu, fullScreen, opts.kind]);
   const fitWidth = Math.min(Math.max(boxW - (fullScreen ? 12 : 24), 240), fullScreen ? 980 : 860);
-  const pageWidth = Math.round(fitWidth * zoom);
   const onVisible = useCallback((i: number) => setPage(i + 1), []);
   const total = built.status === 'ready' ? built.report.pages.length : 0;
   const goto = (n: number) => {
@@ -300,9 +289,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
     setMenu(false); setBusy(fmt === 'pdf' ? 'Building your PDF…' : 'Saving…');
     try {
       const saved = await exportReportDoc(built.doc, built.style, fmt, {
-        filename: nameFor('x'),
-        onStage: s => setBusy(s),
-        prepared: { report: built.report, fonts: built.fonts },
+        filename: nameFor('x'), onStage: s => setBusy(s), prepared: { report: built.report, fonts: built.fonts },
       });
       if (share) { if (!(await shareSavedReport(saved))) announceSaved(saved, openSavedReportToast, shareSavedReportToast); }
       else announceSaved(saved, openSavedReportToast, shareSavedReportToast);
@@ -320,48 +307,63 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
   return (
     <OverlayLayer layer="panel">
     <div ref={containerRef} className="fixed inset-0 flex flex-col bg-background text-foreground" style={{ paddingTop: fullScreen ? '0px' : 'var(--qmp-inset-top, 0px)', zIndex: 'var(--qmp-z-panel)' }} data-screen="report-preview" data-fullscreen={fullScreen ? 'true' : undefined} data-bars-hidden={barsHidden ? 'true' : undefined}>
-      {/* Collapsible top bar + tabs + options + missing AI (smoothly auto-hides while reading reports) */}
+      {/* Pro Max collapsible studio top bar + tabs + options + missing AI */}
       {!fullScreen && (
       <div className={`qmp-report-topbar ${barsHidden ? 'is-hidden' : ''}`}>
         <div className="qmp-report-topbar-inner">
-          <header className="flex items-center gap-2 border-b border-border bg-card/80 px-3 py-2.5 backdrop-blur-xl">
-            <button type="button" onClick={onBack} aria-label="Back" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95"><ArrowLeft className="h-4 w-4" /></button>
+          <header className="relative flex items-center gap-2 border-b border-border bg-card/85 px-3 py-2.5 backdrop-blur-2xl">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-primary/70 via-[hsl(var(--ag-partner,var(--accent))/0.7)] to-primary/20" />
+            <button type="button" onClick={onBack} aria-label="Back" className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl border border-border bg-card/80 text-foreground/75 active:scale-95"><ArrowLeft className="h-4 w-4" /></button>
             <div className="min-w-0 flex-1">
-              <p className="text-[9px] font-black uppercase tracking-[0.14em] text-foreground/35">Report preview</p>
-              <h2 className="truncate text-[15px] font-black leading-tight">{activeTitle}</h2>
+              <div className="flex items-center gap-1.5">
+                <p className="text-[9px] font-black uppercase tracking-[0.14em] text-primary">Pro Max Studio</p>
+                {session && (
+                  <button
+                    type="button"
+                    onClick={() => setPopup('layout')}
+                    className="qmp-pill-btn hidden min-[370px]:inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-1.5 py-0.5 text-[9px] font-bold text-foreground/70 hover:border-primary/40"
+                    title="Change report style"
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: activeSwatches[0] }} />
+                    <span>{activeThemeMeta.short}</span>
+                  </button>
+                )}
+              </div>
+              <h2 className="truncate text-[14.5px] font-black leading-tight">{activeTitle}</h2>
             </div>
-            {built.status === 'ready' && <span className="hidden shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-black text-foreground/55 min-[380px]:inline">{page}/{total}</span>}
+            {built.status === 'ready' && <span className="hidden shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-black text-foreground/60 tabular-nums min-[400px]:inline">{page}/{total}</span>}
             <button type="button" onClick={() => void doExport('pdf')} disabled={built.status !== 'ready' || !!busy} aria-label="Download PDF"
-              className="flex h-10 items-center gap-1.5 rounded-2xl bg-primary px-3.5 text-[12px] font-black text-primary-foreground shadow-lg shadow-primary/25 transition-transform active:scale-95 disabled:opacity-40">
+              className="flex h-9 items-center gap-1.5 rounded-2xl bg-gradient-to-r from-primary to-[hsl(var(--ag-partner,var(--accent)))] px-3.5 text-[12px] font-black text-primary-foreground shadow-lg shadow-primary/25 transition-transform active:scale-95 disabled:opacity-40">
               <Download className="h-4 w-4" /> PDF
             </button>
             <button type="button" onClick={() => setMenu(true)} disabled={built.status !== 'ready' || !!busy} aria-label="More formats and share"
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground/70 active:scale-95 disabled:opacity-40"><Share2 className="h-4 w-4" /></button>
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl border border-border bg-card/80 text-foreground/75 active:scale-95 disabled:opacity-40"><Share2 className="h-4 w-4" /></button>
           </header>
 
-          {/* report type tabs */}
+          {/* Report type tabs */}
           {session && (
-            <nav className="flex gap-1.5 overflow-x-auto border-b border-border bg-card/40 px-3 py-2 [scrollbar-width:none]" role="tablist" aria-label="Report type">
+            <nav className="flex gap-1.5 overflow-x-auto border-b border-border bg-card/55 px-3 py-2 [scrollbar-width:none]" role="tablist" aria-label="Report type">
               {TABS.map(t => (
                 <button key={t.key} type="button" role="tab" aria-selected={opts.kind === t.key} onClick={() => patch({ kind: t.key, answers: null })}
-                  className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-2 text-[12px] font-black transition-all active:scale-95 ${opts.kind === t.key ? 'border-primary/40 bg-primary/15 text-primary' : 'border-transparent text-foreground/50'}`}>
+                  className={`qmp-pill-btn shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11.5px] font-black transition-all active:scale-95 ${opts.kind === t.key ? 'border-primary/40 bg-primary/14 text-primary shadow-sm' : 'border-transparent text-foreground/55 hover:text-foreground'}`}>
                   <span className="mr-1">{t.icon}</span>{t.label}
                 </button>
               ))}
             </nav>
           )}
 
-          {/* options: each one opens a small popup window listing every choice (nothing changes by a bare tap) */}
+          {/* Options row: popup triggers */}
           {session && opts.kind !== 'revision' && (
-            <div className="flex gap-1.5 overflow-x-auto border-b border-border bg-background px-3 py-2 [scrollbar-width:none]" aria-label="Report options">
+            <div className="flex gap-1.5 overflow-x-auto border-b border-border bg-background/90 px-3 py-2 [scrollbar-width:none]" aria-label="Report options">
               <PopupTrigger testId="opt-answers" icon={ANSWER_ICON[answerMode]} label="Answers" value={ANSWER_SHORT[answerMode]} active={answerMode !== 'none'} onClick={() => setPopup('answers')} />
               <PopupTrigger testId="opt-include" icon="📖" label="Include" value={`${includeCount} on`} active={includeCount > 0} onClick={() => setPopup('include')} />
-              <PopupTrigger testId="opt-layout" icon="▥" label="Layout" value={`${prefs.columns} col · ${SIZE_LABEL[prefs.fontSize]}`} onClick={() => setPopup('layout')} />
+              <PopupTrigger testId="opt-layout" icon={<Palette className="h-3.5 w-3.5" />} label="Layout" value={`${activeThemeMeta.short} · ${prefs.columns} col`} active={activeLayoutTheme !== 'theme'} onClick={() => setPopup('layout')} />
               <PopupTrigger testId="opt-questions" icon="🎚️" label="Questions" value={`${LEVEL_LABEL[opts.difficulty]} · ${opts.order === 'original' ? 'Book' : 'Attempt'}`} active={opts.difficulty !== 'all'} onClick={() => setPopup('questions')} />
             </div>
           )}
+
           {missingAi > 0 && (
-            <div className="flex items-center gap-2 border-b border-primary/20 bg-primary/5 px-3 py-2 text-[11px]">
+            <div className="flex items-center gap-2 border-b border-primary/20 bg-primary/6 px-3 py-2 text-[11px]">
               <Sparkles className="h-4 w-4 shrink-0 text-primary" />
               {aiProgress ? (
                 <>
@@ -370,7 +372,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
                 </>
               ) : (
                 <>
-                  <span className="flex-1 text-foreground/70">{missingAi} question{missingAi === 1 ? ' has' : 's have'} no AI explanation yet.</span>
+                  <span className="flex-1 text-foreground/75">{missingAi} question{missingAi === 1 ? ' has' : 's have'} no AI explanation yet.</span>
                   <button type="button" onClick={() => void generateAi()} className="rounded-full bg-primary px-3 py-1.5 font-black text-primary-foreground active:scale-95">Generate</button>
                 </>
               )}
@@ -380,7 +382,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
       </div>
       )}
 
-      {/* Ultra-premium floating Reading Status Pill when report bars auto-hide */}
+      {/* Floating Reading Status Pill when report bars auto-hide */}
       {!fullScreen && barsHidden && built.status === 'ready' && (
         <button
           type="button"
@@ -390,11 +392,12 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
           className="qmp-floating-status fixed left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-bold text-foreground transition-all active:scale-95 cursor-pointer"
           style={{ top: 'calc(var(--qmp-inset-top, 0px) + 10px)' }}
         >
-          <span className="max-w-[11rem] truncate font-black text-foreground/85">{activeTitle}</span>
+          <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: activeSwatches[0] }} />
+          <span className="max-w-[10.5rem] truncate font-black text-foreground/85">{activeTitle}</span>
           <span className="h-3 w-px bg-border" />
           <span className="tabular-nums text-primary font-black">{page}/{total}</span>
           <span className="text-foreground/45 tabular-nums">{Math.round(zoom * 100)}%</span>
-          <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[10px] font-black text-primary">Controls</span>
+          <span className="rounded-full bg-primary/14 px-2 py-0.5 text-[10px] font-black text-primary">Studio</span>
         </button>
       )}
 
@@ -413,38 +416,28 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
         </button>
       )}
 
-      {/* pages */}
+      {/* Studio Desk Viewport */}
       <main
         ref={scroller}
-        className="relative min-h-0 flex-1 overflow-auto bg-muted/60 px-3 pb-36 sm:pb-44 pt-4 [scroll-behavior:smooth] [overscroll-behavior:contain]"
+        className="relative min-h-0 flex-1 overflow-auto bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.07),transparent_58%)] bg-muted/65 px-3 pb-36 sm:pb-44 pt-4 [scroll-behavior:smooth] [overscroll-behavior:contain]"
         style={{ touchAction: 'pan-x pan-y pinch-zoom', scrollBehavior: 'smooth', overscrollBehavior: 'contain' }}
       >
         {built.status === 'loading' && (
           <div className="mx-auto mt-6 flex max-w-sm flex-col items-center gap-3 text-center" role="status">
             <Loader2 className="h-7 w-7 animate-spin text-primary" />
             <p className="text-sm font-bold">
-              {built.progress
-                ? `Laying out ${KIND_TITLES[opts.kind]}… ${built.progress.done}/${built.progress.total}`
-                : `Laying out ${KIND_TITLES[opts.kind]}…`}
+              {built.progress ? `Laying out ${KIND_TITLES[opts.kind]}… ${built.progress.done}/${built.progress.total}` : `Laying out ${KIND_TITLES[opts.kind]}…`}
             </p>
-            <div className="w-full animate-pulse rounded-[3px] bg-card shadow-lg" style={{ height: 380 }} />
+            <div className="w-full animate-pulse rounded-[5px] bg-card shadow-xl" style={{ height: 380 }} />
           </div>
         )}
         {built.status === 'error' && (
           <div className="mx-auto mt-10 max-w-sm rounded-3xl border border-amber-500/30 bg-amber-500/10 p-5 text-center" role="alert">
             <AlertTriangle className="mx-auto mb-2 h-6 w-6 text-amber-600 dark:text-amber-400" />
             <p className="text-sm font-black text-amber-900 dark:text-amber-200">Showing offline data</p>
-            <p className="mt-1 text-[12px] text-foreground/70">
-              {built.message || 'Remote data not yet synchronized. Operating in offline resilience mode.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                void syncFromCloud('report-fallback-retry');
-                patch({ rev: opts.rev + 1 });
-              }}
-              className="mt-3 rounded-2xl bg-primary px-4 py-2 text-[12px] font-black text-primary-foreground active:scale-95 shadow-sm"
-            >
+            <p className="mt-1 text-[12px] text-foreground/70">{built.message || 'Remote data not yet synchronized. Operating in offline resilience mode.'}</p>
+            <button type="button" onClick={() => { void syncFromCloud('report-fallback-retry'); patch({ rev: opts.rev + 1 }); }}
+              className="mt-3 rounded-2xl bg-primary px-4 py-2 text-[12px] font-black text-primary-foreground active:scale-95 shadow-sm">
               Retry Sync
             </button>
           </div>
@@ -478,26 +471,17 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
               data-testid="report-pages"
             >
               {built.report.pages.map((p, i) => (
-                <PageView
-                  key={`${built.renderId}-${i}`}
-                  page={p}
-                  set={built.fonts.set}
-                  width={fitWidth}
-                  index={i}
-                  onVisible={onVisible}
-                />
+                <PageView key={`${built.renderId}-${i}`} page={p} set={built.fonts.set} width={fitWidth} index={i} onVisible={onVisible} />
               ))}
             </div>
           </div>
         )}
       </main>
 
-      {/* floating page / zoom / full screen controls */}
+      {/* Floating page / zoom / full screen controls */}
       {built.status === 'ready' && (
         <div
-          className={`pointer-events-none absolute inset-x-0 flex justify-center px-2 transition-all duration-300 ${
-            barsHidden ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
-          }`}
+          className={`pointer-events-none absolute inset-x-0 flex justify-center px-2 transition-all duration-300 ${barsHidden ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
           style={{ bottom: 'calc(var(--qmp-inset-bottom, 0px) + 14px)' }}
         >
           <div className={`${barsHidden ? 'pointer-events-none' : 'pointer-events-auto'} flex items-center gap-0.5 sm:gap-1 rounded-full border border-border bg-card/90 p-1 shadow-2xl backdrop-blur-xl`}>
@@ -516,23 +500,15 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
             <button type="button" aria-label="Reset zoom to fit width" onClick={() => setZoom(1)} className="grid h-8 sm:h-9 min-w-[38px] sm:min-w-[42px] place-items-center rounded-full px-1 text-[10.5px] sm:text-[11px] font-black tabular-nums text-foreground/75 active:scale-90">{Math.round(zoom * 100)}%</button>
             <button type="button" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(3, +(z + 0.2).toFixed(2)))} className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full active:scale-90"><Plus className="h-4 w-4" /></button>
             <span className="mx-0.5 sm:mx-1 h-5 w-px bg-border" />
-            <button
-              type="button"
-              data-testid="report-fullscreen-btn"
-              aria-label={fullScreen ? 'Exit full screen' : 'Enter full screen'}
-              aria-pressed={fullScreen}
-              title={fullScreen ? 'Exit full screen' : 'Full screen'}
-              onClick={toggleFullScreen}
-              className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full transition-colors active:scale-90 ${fullScreen ? 'bg-primary text-primary-foreground' : 'text-foreground/75 hover:bg-foreground/5'}`}
-            >
+            <button type="button" data-testid="report-fullscreen-btn" aria-label={fullScreen ? 'Exit full screen' : 'Enter full screen'} aria-pressed={fullScreen} title={fullScreen ? 'Exit full screen' : 'Full screen'} onClick={toggleFullScreen}
+              className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full transition-colors active:scale-90 ${fullScreen ? 'bg-primary text-primary-foreground' : 'text-foreground/75 hover:bg-foreground/5'}`}>
               {fullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
           </div>
         </div>
       )}
 
-
-      {/* option popups */}
+      {/* Option popups */}
       <PopupShell open={popup === 'answers'} onClose={() => setPopup(null)} title="Answers" subtitle="Show or hide the answers" icon={ANSWER_ICON[answerMode]} testId="popup-answers">
         <ChoiceList label="Answers" value={answerMode} onSelect={v => { patch({ answers: v }); setPopup(null); }} options={[
           { value: 'inline', label: 'Show after each question', hint: 'Answer line right under every question', icon: <Eye className="h-4 w-4" /> },
@@ -540,19 +516,54 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
           { value: 'none', label: 'Hidden', hint: 'A clean paper without answers', icon: <EyeOff className="h-4 w-4" /> },
         ]} />
       </PopupShell>
+
       <PopupShell open={popup === 'include'} onClose={() => setPopup(null)} title="Include" subtitle="What to print with each question" icon="📖" testId="popup-include">
         {showUserToggle && <SwitchRow label="Your answer" hint="Marks the option you picked" icon="🙋" checked={prefs.showUserAnswer} onChange={v => setPrefs({ showUserAnswer: v })} />}
         <SwitchRow label="Book rationale" hint="The explanation from your notes" icon="📖" checked={opts.book} onChange={v => { patch({ book: v }); session?.onRationalePrefsChange?.({ showBook: v, showAi: opts.ai }); }} />
         <SwitchRow label="AI rationale" hint="Explanations written by your AI key" icon="💡" checked={opts.ai} onChange={v => { patch({ ai: v }); session?.onRationalePrefsChange?.({ showBook: opts.book, showAi: v }); }} />
       </PopupShell>
-      <PopupShell open={popup === 'layout'} onClose={() => setPopup(null)} title="Layout" subtitle="Columns and text size" icon="▥" testId="popup-layout">
+
+      <PopupShell open={popup === 'layout'} onClose={() => setPopup(null)} title="Pro Max Style & Layout" subtitle="Visual edition, columns & typography" icon={<Palette className="h-4 w-4" />} testId="popup-layout">
+        <PopupSection title="Document Style">
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Document style">
+            {REPORT_THEME_LIST.map(t => {
+              const active = activeLayoutTheme === t.id;
+              const sw = getThemeSwatches(t.id);
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setPrefs({ layoutTheme: t.id })}
+                  className={`flex items-start gap-2.5 rounded-2xl border p-2.5 text-left transition-all active:scale-[0.98] ${
+                    active ? 'border-primary bg-primary/12 shadow-sm' : 'border-border bg-card/70 hover:border-primary/35'
+                  }`}
+                >
+                  <div className="flex flex-col gap-0.5 pt-0.5 shrink-0" aria-hidden="true">
+                    <span className="h-3.5 w-3.5 rounded-md border border-white/40 shadow-sm" style={{ backgroundColor: sw[0] }} />
+                    <span className="h-1.5 w-3.5 rounded-full" style={{ backgroundColor: sw[2] }} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[11.5px] font-black text-foreground">{t.name}</p>
+                    <p className="line-clamp-2 text-[9.5px] leading-snug text-foreground/55 mt-0.5">{t.tagline}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </PopupSection>
         <PopupSection title="Columns">
           <ChoiceList label="Columns" value={prefs.columns} onSelect={v => { setPrefs({ columns: v === 1 ? 1 : 2 }); setPopup(null); }} options={[{ value: 2, label: '2 columns', hint: 'Compact, fits more per page', icon: '▥' }, { value: 1, label: '1 column', hint: 'Wide, easiest to read', icon: '▭' }]} />
         </PopupSection>
         <PopupSection title="Text size">
           <ChoiceList label="Text size" value={prefs.fontSize} onSelect={v => { setPrefs({ fontSize: v }); setPopup(null); }} options={[{ value: 'sm', label: 'Small', icon: 'A' }, { value: 'md', label: 'Medium', icon: 'A' }, { value: 'lg', label: 'Large', icon: 'A' }]} />
         </PopupSection>
+        <PopupSection title="Paper size">
+          <ChoiceList label="Paper size" value={prefs.paper} onSelect={v => { setPrefs({ paper: v }); setPopup(null); }} options={[{ value: 'a4', label: 'A4 Standard', icon: '📄' }, { value: 'letter', label: 'US Letter', icon: '📄' }]} />
+        </PopupSection>
       </PopupShell>
+
       <PopupShell open={popup === 'questions'} onClose={() => setPopup(null)} title="Questions" subtitle="Level and order" icon="🎚️" testId="popup-questions">
         <PopupSection title="Level">
           <ChoiceList label="Level" value={opts.difficulty} onSelect={v => { patch({ difficulty: v }); setPopup(null); }} options={[
@@ -566,26 +577,37 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
         </PopupSection>
       </PopupShell>
 
-      {/* formats sheet */}
+      {/* Pro Max Save / Share Formats Bottom Sheet */}
       {menu && (
-        <div className="fixed inset-0 flex items-end bg-black/50 backdrop-blur-sm" style={{ zIndex: 'calc(var(--qmp-z-panel) + 20)' }} onClick={() => setMenu(false)} role="dialog" aria-modal="true" aria-label="Download or share">
+        <div className="fixed inset-0 flex items-end bg-black/55 backdrop-blur-sm" style={{ zIndex: 'calc(var(--qmp-z-panel) + 20)' }} onClick={() => setMenu(false)} role="dialog" aria-modal="true" aria-label="Download or share">
           <div className="w-full rounded-t-3xl border-t border-border bg-card p-4 pb-6" style={{ paddingBottom: 'calc(var(--qmp-inset-bottom, 0px) + 20px)' }} onClick={e => e.stopPropagation()}>
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-foreground/15" />
-            <div className="mb-2 flex items-center justify-between"><h3 className="text-base font-black">Save or share</h3><button type="button" aria-label="Close" onClick={() => setMenu(false)} className="grid h-8 w-8 place-items-center rounded-full bg-foreground/5"><X className="h-4 w-4" /></button></div>
-            <div className="space-y-2">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black">Export &amp; Share</h3>
+                <p className="text-[11px] text-foreground/50">{activeThemeMeta.name} style · {total} page{total === 1 ? '' : 's'}</p>
+              </div>
+              <button type="button" aria-label="Close" onClick={() => setMenu(false)} className="grid h-8 w-8 place-items-center rounded-full bg-foreground/6"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
               {FORMATS.map(f => (
-                <button key={f.fmt} type="button" onClick={() => void doExport(f.fmt)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background/60 p-3 text-left active:scale-[0.99]">
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><f.Icon className="h-5 w-5" /></span>
-                  <span className="flex-1"><span className="block text-sm font-black">{f.label}</span><span className="block text-[11px] text-foreground/50">{f.sub}</span></span>
-                  <Download className="h-4 w-4 text-foreground/35" />
+                <button key={f.fmt} type="button" onClick={() => void doExport(f.fmt)} className="flex flex-col gap-1.5 rounded-2xl border border-border bg-background/65 p-3 text-left transition-all hover:border-primary/40 active:scale-[0.98]">
+                  <div className="flex items-center justify-between">
+                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/12 text-primary"><f.Icon className="h-4 w-4" /></span>
+                    <Download className="h-3.5 w-3.5 text-foreground/35" />
+                  </div>
+                  <div>
+                    <span className="block text-xs font-black">{f.label}</span>
+                    <span className="block text-[10px] text-foreground/50">{f.sub}</span>
+                  </div>
                 </button>
               ))}
-              <button type="button" onClick={() => void doExport('pdf', true)} className="flex w-full items-center gap-3 rounded-2xl bg-primary p-3 text-left text-primary-foreground active:scale-[0.99]">
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/20"><Share2 className="h-5 w-5" /></span>
-                <span className="flex-1"><span className="block text-sm font-black">Share PDF</span><span className="block text-[11px] opacity-80">WhatsApp, Drive, e-mail…</span></span>
-              </button>
             </div>
-            <p className="mt-3 text-center text-[10px] text-foreground/40">Reports are created on your device and work offline. Saved to Downloads/RJ QUIZ on Android.</p>
+            <button type="button" onClick={() => void doExport('pdf', true)} className="mt-2.5 flex w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-primary to-[hsl(var(--ag-partner,var(--accent)))] p-3.5 text-left text-primary-foreground shadow-lg shadow-primary/25 active:scale-[0.99]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/20"><Share2 className="h-5 w-5" /></span>
+              <span className="flex-1"><span className="block text-sm font-black">Share PDF Report</span><span className="block text-[11px] opacity-85">WhatsApp, Telegram, Drive, Email…</span></span>
+            </button>
+            <p className="mt-3 text-center text-[10px] text-foreground/45">Generated 100% offline. Saved to Downloads/RJ QUIZ on Android.</p>
           </div>
         </div>
       )}

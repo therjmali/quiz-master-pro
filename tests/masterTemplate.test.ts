@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { layoutMasterReport } from '../src/utils/reports/pdf/masterTemplate';
+import { resolveReportPalette } from '../src/utils/reports/pdf/reportThemes';
 import { docToMasterHtml } from '../src/utils/reports/pdf/masterHtml';
 import { layoutFor } from '../src/utils/reports/pdf/generate';
 import { measureText, type Face, type FontSet } from '../src/utils/reports/pdf/fontSet';
@@ -94,7 +95,8 @@ test('master template: summary card closes the last page and carries the real nu
   assert.ok(texts.includes('Quiz Summary'));
   assert.ok(texts.includes('Correct') && texts.includes('Wrong') && texts.includes('Skipped'));
   assert.ok(texts.includes('55%'), 'score banner shows the score from the summary');
-  const summary = report.pages[report.pages.length - 1].ops.filter(o => o.t === 'rect' && o.fill === '#4B2C7F' && o.r === 7 && o.w > 200 && o.h > 100) as any[];
+  const expectedHeroBg = resolveReportPalette(style.layoutTheme ?? 'theme').heroBg;
+  const summary = report.pages[report.pages.length - 1].ops.filter(o => o.t === 'rect' && o.fill === expectedHeroBg && o.r === 7 && o.w > 200 && o.h > 100) as any[];
   assert.equal(summary.length, 1, 'exactly one summary card, on the final page');
 });
 

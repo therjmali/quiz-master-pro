@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BarChart2, CheckSquare, ChevronRight, ClipboardList, Download, Eye, FileEdit, FileText, Loader2, Share2, SkipForward, BookOpen, XSquare } from 'lucide-react';
+import { BarChart2, CheckSquare, ClipboardList, Download, Eye, FileEdit, FileText, Loader2, Palette, Share2, SkipForward, XSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { generateRevisionSheet, explainQuestion } from 'zitejs/api';
 import type { AIMode, QuizResult, RationalePrefs, ReportOrder } from '../../types/quiz';
-import type { ReportKind } from '../../utils/reports/pdf/types';
+import type { ReportKind, ReportLayoutTheme } from '../../utils/reports/pdf/types';
 import { buildQuestionDoc, KIND_TITLES, reportFilename, styleFor, type Difficulty } from '../../utils/reports/pdf/model';
-import { loadReportPrefs } from '../../utils/reports/reportPrefs';
+import { loadReportPrefs, useReportPrefs } from '../../utils/reports/reportPrefs';
+import { REPORT_THEME_LIST, getThemeSwatches } from '../../utils/reports/pdf/reportThemes';
 import { summarizeResults, toCounts, type StatusCounts } from '../../utils/attemptStats';
 import { loadFullResults } from '../../utils/reports/loadFull';
 import { browserFontSource, warmBrowserFonts } from '../../utils/reports/pdf/browserFonts';
@@ -17,6 +18,7 @@ import RationaleControlsButton from '../RationaleControlsButton';
 import { warmPdfFontFaces } from './PdfPages';
 import ReportPreviewPage from './ReportPreviewPage';
 import type { ReportPreviewData, ReportSession } from './reportSession';
+import { formatNotesForReadability } from '../../utils/notesFormatter';
 
 export type { ReportPreviewData } from './reportSession';
 
@@ -43,8 +45,6 @@ interface Props {
   onDiffFilterChange?: (v: Difficulty) => void;
 }
 
-import { formatNotesForReadability } from '../../utils/notesFormatter';
-
 interface Card { type: ReportKind; label: string; desc: string; Icon: React.FC<{ className?: string }>; tone: string }
 const CARDS: Card[] = [
   { type: 'all', label: 'Full Report', desc: 'Every question with answers, your choices and explanations', Icon: BarChart2, tone: 'text-primary bg-primary/10 border-primary/20' },
@@ -66,6 +66,7 @@ export default function ReportDownloadPanel({
   const [diffLocal, setDiffLocal] = useState<Difficulty>('all');
   const difficulty = controlledDiffFilter ?? diffLocal;
   const setDifficulty = (d: Difficulty) => { if (onDiffFilterChange) onDiffFilterChange(d); else setDiffLocal(d); };
+  const [reportPrefs, setReportPrefs] = useReportPrefs();
   const [busy, setBusy] = useState<{ type: ReportKind; mode: 'preview' | 'pdf' } | null>(null);
   const [local, setLocal] = useState<ReportPreviewData | null>(null);
   const [recent, setRecent] = useState<SavedReport[]>(() => listSavedReports().slice(0, 5));
@@ -97,6 +98,13 @@ export default function ReportDownloadPanel({
   const counts = useMemo(() => ({ ...masterCounts, exam: masterCounts.all, revision: masterCounts.wrong }) as Record<ReportKind, number>, [masterCounts]);
   // When the difficulty pick narrows the export (and the caller's counts do not already include it), say how many questions the PDF holds.
   const exportScope = useMemo(() => (countsProp || difficulty === 'all' ? null : summarizeResults(filtered, difficulty)), [countsProp, filtered, difficulty]);
+
+  const attempted = masterCounts.correct + masterCounts.wrong;
+  const accuracy = attempted > 0 ? Math.round((masterCounts.correct / attempted) * 100) : 0;
+  const totalQ = Math.max(1, masterCounts.all);
+  const okPct = (masterCounts.correct / totalQ) * 100;
+  const noPct = (masterCounts.wrong / totalQ) * 100;
+  const skPct = Math.max(0, 100 - okPct - noPct);
 
   const makeSession = (full: QuizResult[], kind: ReportKind): ReportSession => {
     const subject = full[0]?.subject;
@@ -146,7 +154,6 @@ export default function ReportDownloadPanel({
       const data: ReportPreviewData = { title: `${KIND_TITLES[type]} — ${base}`, session: makeSession(full, type) };
       if (onOpenPreviewPage) onOpenPreviewPage(data); else setLocal(data);
     };
-    // Open immediately without async wait when filtered results already carry their question data.
     if (filtered.every(r => r.quizData?.length > 0)) {
       open(filtered);
       return;
@@ -174,31 +181,83 @@ export default function ReportDownloadPanel({
   };
 
   const [showSaved, setShowSaved] = useState(false);
-  const TILE: Record<ReportKind, { short: string; grad: string; ring: string; text: string }> = {
-    all: { short: 'Full', grad: 'from-primary/20 to-primary/5', ring: 'border-primary/30', text: 'text-primary' },
-    correct: { short: 'Correct', grad: 'from-emerald-500/20 to-emerald-500/5', ring: 'border-emerald-500/30', text: 'text-emerald-500' },
-    wrong: { short: 'Mistakes', grad: 'from-red-500/20 to-red-500/5', ring: 'border-red-500/30', text: 'text-red-500' },
-    skipped: { short: 'Skipped', grad: 'from-amber-500/20 to-amber-500/5', ring: 'border-amber-500/30', text: 'text-amber-500' },
-    notes: { short: 'Full', grad: 'from-accent/20 to-accent/5', ring: 'border-accent/30', text: 'text-accent' },
-    exam: { short: 'Exam', grad: 'from-teal-500/20 to-teal-500/5', ring: 'border-teal-500/30', text: 'text-teal-500' },
-    revision: { short: 'Notes', grad: 'from-accent/20 to-accent/5', ring: 'border-accent/30', text: 'text-accent' },
-    custom: { short: 'Report', grad: 'from-slate-500/20 to-slate-500/5', ring: 'border-slate-500/30', text: 'text-slate-500' },
+  const TILE: Record<ReportKind, { short: string; grad: string; ring: string; text: string; pill: string }> = {
+    all: { short: 'Full', grad: 'from-primary/18 via-primary/8 to-transparent', ring: 'border-primary/30 hover:border-primary/50', text: 'text-primary', pill: 'bg-primary/15 text-primary' },
+    correct: { short: 'Correct', grad: 'from-emerald-500/18 via-emerald-500/6 to-transparent', ring: 'border-emerald-500/30 hover:border-emerald-500/50', text: 'text-emerald-500', pill: 'bg-emerald-500/15 text-emerald-500' },
+    wrong: { short: 'Mistakes', grad: 'from-red-500/18 via-red-500/6 to-transparent', ring: 'border-red-500/30 hover:border-red-500/50', text: 'text-red-500', pill: 'bg-red-500/15 text-red-500' },
+    skipped: { short: 'Skipped', grad: 'from-amber-500/18 via-amber-500/6 to-transparent', ring: 'border-amber-500/30 hover:border-amber-500/50', text: 'text-amber-500', pill: 'bg-amber-500/15 text-amber-500' },
+    notes: { short: 'Full', grad: 'from-accent/18 via-accent/6 to-transparent', ring: 'border-accent/30', text: 'text-accent', pill: 'bg-accent/15 text-accent' },
+    exam: { short: 'Exam', grad: 'from-teal-500/18 via-teal-500/6 to-transparent', ring: 'border-teal-500/30 hover:border-teal-500/50', text: 'text-teal-500', pill: 'bg-teal-500/15 text-teal-500' },
+    revision: { short: 'Notes', grad: 'from-accent/18 via-accent/6 to-transparent', ring: 'border-accent/30 hover:border-accent/50', text: 'text-accent', pill: 'bg-accent/15 text-accent' },
+    custom: { short: 'Report', grad: 'from-slate-500/18 via-slate-500/6 to-transparent', ring: 'border-slate-500/30', text: 'text-slate-500', pill: 'bg-slate-500/15 text-slate-500' },
   };
 
   return (
-    <section className="glass-card relative mb-4 overflow-hidden p-4" aria-label="Reports">
-      <div className="pointer-events-none absolute -left-10 -top-10 h-36 w-36 rounded-full bg-primary/10 blur-3xl" />
+    <section className="glass-prismatic relative mb-4 overflow-hidden rounded-3xl border border-border p-4 sm:p-5 shadow-lg" aria-label="Reports">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-primary/80 via-[hsl(var(--ag-partner,var(--accent))/0.8)] to-primary/25" />
+      <div className="pointer-events-none absolute -left-10 -top-10 h-36 w-36 rounded-full bg-primary/12 blur-3xl" />
+
+      {/* Studio Header */}
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.12em] text-foreground/35">Reports &amp; downloads</p>
-          <h3 className="text-lg font-black leading-tight text-foreground">Download your report</h3>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[9.5px] font-black uppercase tracking-[0.14em] text-primary">
+              Pro Max Studio
+            </span>
+            {masterCounts.all > 0 && (
+              <span className="text-[10px] font-extrabold text-foreground/55 tabular-nums">{accuracy}% accuracy</span>
+            )}
+          </div>
+          <h3 className="mt-1 text-lg font-black leading-tight text-foreground tracking-tight">Download your report</h3>
         </div>
         <RationaleControlsButton prefs={rationalePrefs} onChange={onRationalePrefsChange} reportHelper={reportHelper} onReportHelperChange={onReportHelperChange} />
       </div>
       <p className="relative mt-0.5 whitespace-nowrap text-[11px] text-foreground/50" data-testid="reports-subtitle">Made on your device. Works offline. Saved to Downloads.</p>
 
-      {/* filters: one straight, swipeable capsule line */}
-      <div className="qmp-capsules relative mt-3" data-testid="report-filters">
+      {/* Mastery distribution strip */}
+      {masterCounts.all > 0 && (
+        <div className="relative mt-2.5 space-y-1" aria-hidden="true">
+          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-foreground/[0.08]">
+            {okPct > 0 && <div className="h-full bg-emerald-500 transition-all duration-500" style={{ width: `${okPct}%` }} />}
+            {noPct > 0 && <div className="h-full bg-rose-500 transition-all duration-500" style={{ width: `${noPct}%` }} />}
+            {skPct > 0 && <div className="h-full bg-amber-500 transition-all duration-500" style={{ width: `${skPct}%` }} />}
+          </div>
+        </div>
+      )}
+
+      {/* Pro Max Report Layout Style Swatch Strip */}
+      <div className="relative mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]" data-testid="report-style-strip" aria-label="Report style preset">
+        <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-black uppercase tracking-wider text-foreground/45 pr-0.5">
+          <Palette className="h-3 w-3 text-primary" /> Style
+        </span>
+        {REPORT_THEME_LIST.map(t => {
+          const active = (reportPrefs.layoutTheme ?? 'theme') === t.id;
+          const sw = getThemeSwatches(t.id as ReportLayoutTheme);
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => { setReportPrefs({ layoutTheme: t.id }); toast.success(`Report layout: ${t.name}`); }}
+              aria-pressed={active}
+              title={t.tagline}
+              className={`qmp-pill-btn inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold transition-all active:scale-95 ${
+                active
+                  ? 'border-primary bg-primary/14 text-foreground shadow-sm'
+                  : 'border-border bg-card/60 text-foreground/60 hover:text-foreground'
+              }`}
+            >
+              <span className="flex items-center -space-x-1" aria-hidden="true">
+                <span className="h-2.5 w-2.5 rounded-full border border-white/60" style={{ backgroundColor: sw[0] }} />
+                <span className="h-2.5 w-2.5 rounded-full border border-white/60" style={{ backgroundColor: sw[2] }} />
+              </span>
+              <span>{t.short}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filters: one straight, swipeable capsule line */}
+      <div className="qmp-capsules relative mt-2.5" data-testid="report-filters">
         <button type="button" className="qmp-capsule" aria-pressed={reportOrder === 'original'} onClick={() => onOrderChange('original')}>📖 Book order</button>
         <button type="button" className="qmp-capsule" aria-pressed={reportOrder === 'attempt'} onClick={() => onOrderChange('attempt')}>🎯 Attempt order</button>
         {DIFFS.map(d => (
@@ -214,7 +273,7 @@ export default function ReportDownloadPanel({
         </p>
       )}
 
-      {/* compact grid: two straight lines of squircle tiles */}
+      {/* Pro Max 4x2 Bento Report Grid: equal squircles, leading label + trailing count preserved */}
       <div className="relative mt-3 grid grid-cols-4 gap-2" role="list" data-testid="report-grid">
         {CARDS.map(c => {
           const t = TILE[c.type];
@@ -222,42 +281,49 @@ export default function ReportDownloadPanel({
           const disabled = !!busy || filtered.length === 0;
           const isBusy = busy?.type === c.type;
           return (
-            <div key={c.type} role="listitem" className={`relative rounded-[22px] border bg-gradient-to-b ${t.grad} ${t.ring} shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]`}>
+            <div key={c.type} role="listitem" className={`group relative overflow-hidden rounded-[22px] border bg-gradient-to-b ${t.grad} ${t.ring} bg-card/65 backdrop-blur-sm shadow-[0_8px_20px_-14px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.28)] transition-all`}>
               <button type="button" onClick={() => void preview(c.type)} disabled={disabled} aria-label={`Preview ${c.label}`} title={c.desc}
-                className="flex h-[84px] w-full flex-col items-center justify-center gap-1 rounded-[22px] px-1 pt-1 active:scale-95 disabled:opacity-45 transition-transform">
-                {isBusy && busy?.mode === 'preview' ? <Loader2 className={`h-5 w-5 animate-spin ${t.text}`} /> : <c.Icon className={`h-5 w-5 ${t.text}`} />}
+                className="flex h-[88px] w-full flex-col items-center justify-center gap-1 rounded-[22px] px-1 pt-2 active:scale-95 disabled:opacity-45 transition-transform">
                 <span className="text-[11px] font-black leading-none text-foreground">{t.short}</span>
-                <span className="h-3 text-[9px] font-bold leading-none text-foreground/45">{c.type !== 'revision' ? n : ''}</span>
+                <span className={`grid h-8 w-8 place-items-center rounded-xl border border-current/15 ${t.pill} transition-transform group-hover:scale-105`}>
+                  {isBusy && busy?.mode === 'preview' ? <Loader2 className={`h-4 w-4 animate-spin ${t.text}`} /> : <c.Icon className={`h-4 w-4 ${t.text}`} />}
+                </span>
+                <span className="h-3 text-[9.5px] font-extrabold tabular-nums leading-none text-foreground/55">{c.type !== 'revision' ? n : ''}</span>
               </button>
               <button type="button" onClick={() => void quickPdf(c.type)} disabled={disabled} aria-label={c.type === 'revision' ? `Open ${c.label}` : `Download ${c.label} as PDF`}
-                style={{ minHeight: 0, minWidth: 0 }} className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground shadow-md active:scale-90 disabled:opacity-40">
+                style={{ minHeight: 0, minWidth: 0 }} className="qmp-pill-btn absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground shadow-md active:scale-90 disabled:opacity-40">
                 {isBusy && busy?.mode === 'pdf' ? <Loader2 className="h-3 w-3 animate-spin" /> : c.type === 'revision' ? <Eye className="h-3 w-3" /> : <Download className="h-3 w-3" />}
               </button>
             </div>
           );
         })}
-        <div role="listitem" className="relative rounded-[22px] border border-border bg-gradient-to-b from-foreground/[0.06] to-foreground/[0.02]">
+        <div role="listitem" className={`group relative overflow-hidden rounded-[22px] border bg-gradient-to-b from-foreground/[0.08] to-foreground/[0.02] bg-card/65 shadow-[0_8px_20px_-14px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.22)] transition-all ${showSaved ? 'border-primary/45 ring-1 ring-primary/25' : 'border-border hover:border-primary/30'}`}>
           <button type="button" onClick={() => setShowSaved(v => !v)} aria-pressed={showSaved} aria-label="Recently saved reports"
-            className="flex h-[84px] w-full flex-col items-center justify-center gap-1 rounded-[22px] px-1 pt-1 active:scale-95 transition-transform">
-            <FileText className="h-5 w-5 text-foreground/60" />
+            className="flex h-[88px] w-full flex-col items-center justify-center gap-1 rounded-[22px] px-1 pt-2 active:scale-95 transition-transform">
             <span className="text-[11px] font-black leading-none text-foreground">Saved</span>
-            <span className="h-3 text-[9px] font-bold leading-none text-foreground/45">{recent.length || ''}</span>
+            <span className="grid h-8 w-8 place-items-center rounded-xl border border-border bg-card/70 text-foreground/65 transition-transform group-hover:scale-105">
+              <FileText className="h-4 w-4" />
+            </span>
+            <span className="h-3 text-[9.5px] font-extrabold tabular-nums leading-none text-foreground/55">{recent.length || ''}</span>
           </button>
         </div>
       </div>
 
       {showSaved && (
-        <div className="relative mt-3">
-          {recent.length === 0 ? <p className="rounded-xl border border-border bg-card/50 px-3 py-3 text-center text-[12px] text-foreground/45">Reports you download appear here.</p> : (
+        <div className="relative mt-3.5 rounded-2xl border border-border/80 bg-card/70 p-2.5">
+          {recent.length === 0 ? <p className="py-3 text-center text-[12px] text-foreground/45">Reports you download appear here.</p> : (
             <ul className="space-y-1.5">
               {recent.map(r => (
-                <li key={r.id} className="flex items-center gap-2.5 rounded-xl border border-border bg-card/50 px-3 py-2">
-                  <FileText className="h-4 w-4 shrink-0 text-primary" />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-[12px] font-bold text-foreground">{r.name}</span><span className="block text-[10px] text-foreground/40">{when(r.savedAt)} · {size(r.size)}{r.pages ? ` · ${r.pages} pages` : ''}</span></span>
+                <li key={r.id} className="flex items-center gap-2.5 rounded-xl border border-border/80 bg-background/60 px-3 py-2">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary"><FileText className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] font-bold text-foreground">{r.name}</span>
+                    <span className="block text-[10px] text-foreground/45">{when(r.savedAt)} · {size(r.size)}{r.pages ? ` · ${r.pages} pages` : ''}</span>
+                  </span>
                   {hasNativeReportSaver() && r.uri && (
                     <>
-                      <button type="button" aria-label={`Open ${r.name}`} onClick={async () => { if (!(await openSavedReport(r))) toast.error('No app can open this file, or it was moved. Try Share.'); }} className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-bold active:scale-95">Open</button>
-                      <button type="button" aria-label={`Share ${r.name}`} onClick={() => void shareSavedReport(r)} className="grid h-7 w-7 place-items-center rounded-lg border border-border active:scale-95"><Share2 className="h-3.5 w-3.5" /></button>
+                      <button type="button" aria-label={`Open ${r.name}`} onClick={async () => { if (!(await openSavedReport(r))) toast.error('No app can open this file, or it was moved. Try Share.'); }} className="qmp-pill-btn rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold active:scale-95">Open</button>
+                      <button type="button" aria-label={`Share ${r.name}`} onClick={() => void shareSavedReport(r)} className="qmp-pill-btn grid h-7 w-7 place-items-center rounded-lg border border-border bg-card active:scale-95"><Share2 className="h-3.5 w-3.5" /></button>
                     </>
                   )}
                 </li>

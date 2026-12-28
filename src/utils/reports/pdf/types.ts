@@ -55,10 +55,13 @@ export interface ReportDoc {
 }
 
 export type ReportTemplate = 'classic' | 'master';
+export type ReportLayoutTheme = 'theme' | 'obsidian' | 'emerald' | 'sapphire' | 'ivory' | 'purple';
 
 export interface ReportStyle {
   /** Visual template: the classic exam-paper format, or the premium "Master" dashboard report. */
   template?: ReportTemplate;
+  /** Pro Max visual color/layout theme shared by PDF and Web HTML reports. */
+  layoutTheme?: ReportLayoutTheme;
   columns: 1 | 2;
   fontSize: 'sm' | 'md' | 'lg';
   answers: AnswerMode;
@@ -74,7 +77,7 @@ export interface ReportStyle {
   examNumbers?: boolean;
 }
 
-export const DEFAULT_STYLE: ReportStyle = { template: 'master', columns: 2, fontSize: 'md', answers: 'inline', showUserAnswer: true, paper: 'a4', brand: 'RJ QUIZ', header: true };
+export const DEFAULT_STYLE: ReportStyle = { template: 'master', layoutTheme: 'theme', columns: 2, fontSize: 'md', answers: 'inline', showUserAnswer: true, paper: 'a4', brand: 'RJ QUIZ', header: true };
 
 /* ───────── layout output ───────── */
 export type Op =

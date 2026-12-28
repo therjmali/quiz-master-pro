@@ -41,8 +41,9 @@ export function styleFor(kind: ReportKind, base: Partial<ReportStyle> = {}, exam
   const answers: AnswerMode = kind === 'exam' ? (examInline ? 'inline' : 'key') : 'inline';
   // An exam paper keeps the classic two-column paper look; every other report gets the premium dashboard.
   const template = base.template ?? (kind === 'exam' ? 'classic' : 'master');
+  const layoutTheme = base.layoutTheme ?? s.layoutTheme ?? 'theme';
   // Always prefix question text with question number in all reports and exam papers
-  return { ...s, template, answers, showUserAnswer: kind === 'all' || kind === 'wrong' ? s.showUserAnswer : false, mono: kind === 'exam' ? true : undefined, examNumbers: true };
+  return { ...s, template, layoutTheme, answers, showUserAnswer: kind === 'all' || kind === 'wrong' ? s.showUserAnswer : false, mono: kind === 'exam' ? true : undefined, examNumbers: true };
 }
 
 const correctOf = (q: QuizQuestion): string[] => (q.kind === 'multiple' ? correctOptionsOf(q) : (q.correctAnswers && q.correctAnswers.length ? q.correctAnswers : [q.correctAnswer])).filter(Boolean);
