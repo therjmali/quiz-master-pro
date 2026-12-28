@@ -1060,6 +1060,16 @@ export default function QuizScreen({
           navOpen={navOpen}
           onToggleNav={() => setNavOpen(o => !o)}
           saveSignal={saveSignal}
+          userAnswers={userAnswers}
+          flaggedQuestions={flaggedQuestions}
+          visited={visited}
+          expired={forcedNext}
+          canJump={canJump}
+          onJump={idx => {
+            if (isLiveMode && feedbackState) setFeedbackState(null);
+            onJump(idx);
+            if (isPaperMode) scrollToPaperQuestion(idx);
+          }}
         />
 
         {/* ═══ CONTENT SCROLL ═══ */}
@@ -1078,7 +1088,7 @@ export default function QuizScreen({
               <button onClick={doResume} className="flex items-center gap-2.5 bg-primary hover:brightness-110 text-primary-foreground font-black text-sm px-8 py-3.5 rounded-2xl shadow-lg shadow-primary/25 transition-all active:scale-[0.97]">
                 <Play className="w-5 h-5" /> Resume Quiz
               </button>
-              <p className="text-[10px] text-foreground/20 mt-4">Q {currentIndex + 1}/{quizData.length} · {answeredCount} answered</p>
+              <p className="text-xs font-semibold text-foreground/50 mt-4 tabular-nums">Q {currentIndex + 1}/{quizData.length} · {answeredCount} answered</p>
             </div>
           )}
 
@@ -1132,18 +1142,6 @@ export default function QuizScreen({
           onPrev={handleHeaderPrev}
           onNext={handleHeaderNext}
           onFinish={handleSubmitAll}
-          userAnswers={userAnswers}
-          flaggedQuestions={flaggedQuestions}
-          visited={visited}
-          bookmarked={bookmarkedMap}
-          correctnessMap={correctnessMap}
-          expired={forcedNext}
-          canJump={canJump}
-          onJump={idx => {
-            if (isLiveMode && feedbackState) setFeedbackState(null);
-            onJump(idx);
-            if (isPaperMode) scrollToPaperQuestion(idx);
-          }}
         />
       </div>
 

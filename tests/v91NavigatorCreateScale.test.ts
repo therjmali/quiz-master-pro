@@ -63,10 +63,15 @@ test('v9.1.0 UI regression checks: non-blocking bookmark status, horizontal foot
   const header = read('src/components/quiz/PremiumHeader.tsx');
   assert.match(header, /top-bookmark-status/, 'PremiumHeader renders non-blocking inline bookmark badge');
   assert.match(header, /bookmarked=\{bookmarked\}/, 'Top horizontal SegmentedProgress reflects bookmarks');
+  assert.match(header, /HeaderQuestionDock/, 'PremiumHeader embeds horizontal question status dock');
+
+  const dock = read('src/components/quiz/HeaderQuestionDock.tsx');
+  assert.match(dock, /header-question-dock/, 'HeaderQuestionDock exposes data-testid');
+  assert.match(dock, /resolveQuestionNavStatus/, 'HeaderQuestionDock pill status is mode-aware');
+  assert.match(dock, /getVisiblePillWindow/, 'HeaderQuestionDock uses O(1) horizontal virtualization');
 
   const footer = read('src/components/quiz/PremiumFooter.tsx');
-  assert.match(footer, /footer-question-strip/, 'PremiumFooter renders uncollapsed horizontal scrolling question strip');
-  assert.match(footer, /resolveQuestionNavStatus/, 'PremiumFooter pill status is mode-aware');
+  assert.doesNotMatch(footer, /footer-question-strip/, 'PremiumFooter stays single-row compact without redundant bottom question strip');
 
   const setup = read('src/components/setup/SetupScreen.tsx');
   const previewPos = setup.indexOf('data-testid="open-preview-btn"');

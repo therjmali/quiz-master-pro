@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [12.1.0] - 2026-12-29
+
+**Pro Max Unified Top-Bar Question Dock & Ultra-Compact Single-Row Action Footer (`HeaderQuestionDock`, `PremiumHeader`, `PremiumFooter`, `index.css`).**
+
+### Added & Redesigned
+- **Shifted Horizontal Question Scroller Into Top Header Capsule (`HeaderQuestionDock.tsx`, `PremiumHeader.tsx`, `index.css`):**
+  - Moved the O(1) virtualized horizontal question number scroller (`1, 2, 3...`, up to 10,000 questions) out of the bottom footer and into a frosted recessed glass dock (`data-testid="header-question-dock"`) inside `PremiumHeader`.
+  - Anchored the question navigator chevron (`⌄`) right beside `Q#/#` (eliminating the dead empty middle stretch on wide tablets/landscape) and placed the horizontal pill dock directly into that inline middle slot at `@media (min-width: 720px)` with **zero extra header height**, wrapping cleanly to a compact top sub-row on narrow portrait phones (`< 720px`).
+  - Added compact mode-aware telemetry micro-counters (`✓/✕/○` in Instant mode, `●/○` in Exam mode, plus `🔖` / `🚩` counts when non-zero), smooth left/right gradient edge masks when scrollable, `ResizeObserver`-backed responsive layout & centering, mouse-wheel horizontal panning, and a slimmed 8px `SegmentedProgress` hairline edge.
+- **Single-Row Action Footer (`PremiumFooter.tsx`, `index.css`):**
+  - Stripped redundant duplicate footer status counters, secondary progress line, and bottom pill row so `PremiumFooter` renders a single compact action row (`Previous`, `Submit All` with inline `answered/total` counter chip, and `Next` / `Finish`), reclaiming significant vertical canvas for quiz questions and improving paused disabled opacity balance.
+
 ## [12.0.0] - 2026-12-28
 
 **Complete Pro Max Report Redesign Across Report Hub (`ReportDownloadPanel`), Preview Studio (`ReportPreviewPage`), Vector PDF Engine (`masterTemplate.ts`) & Offline Web HTML (`masterHtml.ts`).**

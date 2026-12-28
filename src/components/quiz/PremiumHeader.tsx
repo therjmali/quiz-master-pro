@@ -6,6 +6,7 @@ import {
 import { formatTimeColon } from '../../utils/scoring';
 import { QuizSettings } from '../../types/quiz';
 import CountdownCircle from './CountdownCircle';
+import HeaderQuestionDock from './HeaderQuestionDock';
 import SegmentedProgress from './SegmentedProgress';
 import { useZoom, ZOOM_DEFAULT } from '../../platform/zoom';
 
@@ -55,6 +56,13 @@ interface Props {
   onOpenMode?: () => void;
   onOpenSkin?: () => void;
   skinLabel?: string;
+  // Compact header question navigator dock (shifted out of footer)
+  userAnswers?: (string | null)[];
+  flaggedQuestions?: boolean[];
+  visited?: Set<number>;
+  expired?: readonly boolean[];
+  canJump?: (idx: number) => boolean;
+  onJump?: (idx: number) => void;
 }
 
 const diffDot = (d?: string) =>
@@ -90,6 +98,7 @@ export default function PremiumHeader({
   currentDifficulty, navOpen = false, onToggleNav,
   saveSignal = 0,
   modeLabel, onOpenMode, onOpenSkin, skinLabel,
+  userAnswers, flaggedQuestions, visited, expired, canJump, onJump,
 }: Props) {
   const [showSaved, setShowSaved] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -128,7 +137,7 @@ export default function PremiumHeader({
           aria-expanded={navOpen}
           aria-controls="qnav-grid"
           aria-label={`Question ${currentIndex + 1} of ${totalQuestions}. ${answeredCount} answered. ${navOpen ? 'Hide' : 'Show'} question navigator`}
-          className="qh-lead"
+          className={`qh-lead ${navOpen ? 'is-nav-open' : ''}`}
         >
           {perQ ? <CountdownCircle timeLeft={timeLeft} totalTime={perQTotal} /> : <ProgressRing pct={answeredPct} />}
           <span className="qh-text">
@@ -150,6 +159,24 @@ export default function PremiumHeader({
           </span>
           <ChevronDown className={`qh-chev ${navOpen ? 'is-open' : ''}`} aria-hidden="true" />
         </button>
+
+        {/* ── Compact Horizontal Question Dock (occupies center space cleanly) ── */}
+        {totalQuestions > 0 && onJump && userAnswers && (
+          <HeaderQuestionDock
+            currentIndex={currentIndex}
+            totalQuestions={totalQuestions}
+            answeredCount={answeredCount}
+            isLiveMode={_isLiveMode}
+            userAnswers={userAnswers}
+            flaggedQuestions={flaggedQuestions}
+            visited={visited}
+            bookmarked={bookmarked}
+            correctnessMap={correctnessMap}
+            expired={expired}
+            canJump={canJump}
+            onJump={onJump}
+          />
+        )}
 
         {/* ── Timer pill ── */}
         {settings.timerMode === 'total' ? (
