@@ -11,8 +11,8 @@
  *   - lists without a natural `id` (history, trash) are converted to id-keyed maps for merging, which
  *     is what lets two phones add different quizzes and both keep them.
  *
- * Never leaves the device on purpose: AI provider keys, caches (rationale/notes), drafts, install and
- * onboarding flags, the active quiz session, backup bookkeeping and this module's own sync metadata.
+ * Never leaves the device on purpose: AI provider keys, caches (rationale/notes), themes/wallpapers/skins,
+ * install and onboarding flags, the active quiz session, backup bookkeeping and this module's own sync metadata.
  */
 import { STORE, idbGet, idbPut, idbDelete } from '../idb';
 import { stableStringify } from './merge3';
@@ -68,16 +68,7 @@ const LS_SECTIONS: SectionInfo[] = [
   { key: 'qmp_training_rationale', label: 'Training rationale mode', group: 'preferences' },
   { key: 'qmp_study_reminder', label: 'Daily reminder', group: 'preferences' },
   { key: 'qmp_study_reminders', label: 'Reminder settings', group: 'preferences' },
-  { key: 'qmp_theme', label: 'Theme', group: 'preferences' },
-  { key: 'qmp_antigem_theme_v1', label: 'AntiGem Theme & Wallpaper settings', group: 'preferences' },
-  { key: 'qmp_accent_hsl', label: 'Accent colour', group: 'preferences' },
-  { key: 'qmp_accent_hex', label: 'Accent colour (hex)', group: 'preferences' },
   { key: 'qmp_font_size', label: 'Text size', group: 'preferences' },
-  { key: 'qmp_glass_intensity', label: 'Glass intensity', group: 'preferences' },
-  { key: 'qmp_quiz_skin', label: 'Quiz skin', group: 'preferences' },
-  { key: 'qmp_quiz_skins', label: 'Quiz skins', group: 'preferences' },
-  { key: 'qmp_quiz_skin_v2', label: 'App & Quiz skin', group: 'preferences' },
-  { key: 'qmp_skin_auto_rotate_v1', label: 'Auto-change skin on app open', group: 'preferences' },
   { key: 'qmp_profile', label: 'Profile', group: 'preferences' },
   { key: 'rjquiz:profile', label: 'Profile (display)', group: 'preferences' },
   { key: 'qmp_widget_config_v1', label: 'Home widget customization', group: 'preferences' },
@@ -119,6 +110,7 @@ export const LS_WATCH_KEYS: ReadonlySet<string> = new Set([
 export const DEVICE_ONLY_ITEMS = [
   'AI provider keys',
   'AI caches (rationales, revision notes)',
+  'Theme, wallpaper & quiz skin of this device',
   'Text typed in the quiz creator box (not yet a quiz)',
   'Install, onboarding and tip flags',
   'Automatic-backup files and settings of this device',

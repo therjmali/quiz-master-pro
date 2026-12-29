@@ -62,6 +62,8 @@ interface Props {
   onAdvanceAfterExpiry?: (idx: number) => void;
   onToggleFlag: (idx: number) => void;
   onExitQuiz: () => void;
+  /** Restart the active quiz cleanly from Q1 with the same questions and settings. */
+  onRestartQuiz?: () => void;
   /** Apply new settings to the running quiz (re-seeds the clocks, saves the session, offers Undo). */
   onApplySettings?: (next: QuizSettings, policy: ClockPolicy) => void;
   /** Daily study streak in days (shown in the 🔥 chip while no answers are revealed). */
@@ -235,7 +237,7 @@ export default function QuizScreen({
   timeLeftPerQ, totalTimeLeft, forcedNext, settings,
   rationaleCache = {}, getAiRationale,
   onAnswer, onNext, onPrev, onJump,
-  onFinish, onSubmitNow, onTimeExpired, onAdvanceAfterExpiry, onToggleFlag, onExitQuiz, onApplySettings, studyStreak: _studyStreak = 0,
+  onFinish, onSubmitNow, onTimeExpired, onAdvanceAfterExpiry, onToggleFlag, onExitQuiz, onRestartQuiz, onApplySettings, studyStreak: _studyStreak = 0,
   onEditQuestion,
   isPaused: externalPaused, onPauseChange,
   saveSignal,
@@ -245,6 +247,8 @@ export default function QuizScreen({
   useImmersiveQuiz(); // hide the system status bar while the quiz is on screen, restore it on leaving
   const [showExitDialog, setShowExitDialog] = useState(false);
   const [showSubmitDialog, setShowSubmitDialog] = useState(false);
+  const [showRestartDialog, setShowRestartDialog] = useState(false);
+  const pausedBeforeRestartRef = useRef(false);
   const [navOpen, setNavOpen] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [feedbackState, setFeedbackState] = useState<{ idx: number; answer: string } | null>(null);
@@ -963,6 +967,30 @@ export default function QuizScreen({
     );
   };
 
+  const openRestartDialog = useCallback(() => {
+    pausedBeforeRestartRef.current = paused;
+    if (!paused) doPause();
+    setShowRestartDialog(true);
+  }, [paused, doPause]);
+
+  const cancelRestartDialog = useCallback(() => {
+    setShowRestartDialog(false);
+    if (!pausedBeforeRestartRef.current) doResume();
+  }, [doResume]);
+
+  const confirmRestartQuiz = useCallback(() => {
+    setShowRestartDialog(false);
+    setNavOpen(false);
+    setFeedbackState(null);
+    setPendingMap({});
+    setDirectPendingMap({});
+    setVisited(new Set([0]));
+    onRestartQuiz?.();
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+    });
+  }, [onRestartQuiz]);
+
   const handleSubmitAll = () => {
     if (answeredCount === 0) {
       toast.error('Answer at least one question before submitting');
@@ -973,6 +1001,31 @@ export default function QuizScreen({
 
   return (
     <>
+      {/* Restart Quiz Confirmation Dialog */}
+      <AlertDialog
+        open={showRestartDialog}
+        onOpenChange={(open) => {
+          if (!open) cancelRestartDialog();
+          else setShowRestartDialog(true);
+        }}
+      >
+        <AlertDialogContent className="qmp-dialog-track bg-card border-border">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-foreground font-bold text-lg">Restart this quiz?</AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground">
+              Start fresh from <strong className="text-primary font-bold">Q1</strong> with the same {quizData.length} questions, timer, and quiz settings.
+              {answeredCount > 0
+                ? ` Your ${answeredCount} answered progress, flags, and elapsed time on this attempt will be reset.`
+                : ' All flags and timers will be reset to zero.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <AlertDialogCancel onClick={cancelRestartDialog} className="bg-muted border-border text-foreground hover:bg-muted/80 w-full sm:w-auto">Keep Going</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmRestartQuiz} data-testid="confirm-restart-quiz" className="bg-amber-600 hover:bg-amber-500 text-white border-none w-full sm:w-auto font-black">Restart Fresh</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Exit Dialog */}
       <AlertDialog open={showExitDialog} onOpenChange={(open) => { setShowExitDialog(open); if (!open) doResume(); }}>
         <AlertDialogContent className="qmp-dialog-track bg-card border-border">
@@ -1056,6 +1109,7 @@ export default function QuizScreen({
           modeLabel={isLiveMode ? 'Instant' : settings.mockExamMode ? 'Mock exam' : 'Exam'}
           skinLabel={`${skinInfo.emoji} ${skinInfo.name}`}
           onEditQuestion={onEditQuestion && q?.kind !== 'multiple' ? () => { doPause(); setEditingQuestionIdx(currentIndex); } : undefined}
+          onRestartQuiz={onRestartQuiz ? openRestartDialog : undefined}
           currentDifficulty={q?.difficulty}
           navOpen={navOpen}
           onToggleNav={() => setNavOpen(o => !o)}

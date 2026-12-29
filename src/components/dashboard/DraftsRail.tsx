@@ -17,8 +17,6 @@ export default function DraftsRail({ onResume }: { onResume: (id: string) => voi
   const parts = drafts.length - own;
 
   const resume = (d: Draft) => {
-    const elsewhere = d.deviceId && d.deviceId !== me;
-    if (elsewhere && Date.now() - d.savedAt < 3 * 60_000 && !window.confirm(`“${d.title}” was just used on ${d.deviceName}. Resume it here anyway? The newest save wins.`)) return;
     onResume(d.id);
   };
   const del = (d: Draft) => {

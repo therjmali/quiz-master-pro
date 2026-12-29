@@ -172,7 +172,7 @@ export function QuizProvider({
         quiz.timerRef.current = null;
       }
     };
-  }, [screen, quiz.quizData.length]); // eslint-disable-line
+  }, [screen, quiz.quizData.length, quiz.sessionNonce]); // eslint-disable-line
 
   // ── Finish quiz ──
   const doFinishQuiz = useCallback(

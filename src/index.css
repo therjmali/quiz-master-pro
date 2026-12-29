@@ -3192,19 +3192,20 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
   row-gap: 5px;
   padding: 6px 10px 4px;
 }
+.qh-nav-hub { display: contents; }
+.qh-hub-div { display: none; }
 .qh-lead {
   grid-area: lead;
   justify-self: start;
   max-width: 100%;
   min-width: 0;
   display: flex; align-items: center; gap: 8px;
-  padding: 2px 8px 2px 2px; border-radius: 18px;
+  padding: 2px 6px 2px 2px; border-radius: 14px;
   background: none; border: 0; text-align: left; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.2s ease;
 }
 .qh-lead:hover { background: hsl(var(--foreground) / 0.045); }
-.qh-lead.is-nav-open { background: hsl(var(--primary) / 0.10); }
 .qh-lead:active { background: hsl(var(--foreground) / 0.07); }
 .qh-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .qh-title { display: flex; align-items: center; font-size: 15px; font-weight: 900; line-height: 1.1; letter-spacing: -0.01em; color: hsl(var(--foreground)); white-space: nowrap; }
@@ -3224,9 +3225,7 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
   background: hsl(var(--foreground) / 0.08); color: hsl(var(--foreground) / 0.65); border: 1px solid hsl(var(--border));
 }
 .qh-sub { font-size: 11px; font-weight: 600; line-height: 1.1; color: hsl(var(--foreground) / 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.qh-chev { width: 15px; height: 15px; flex-shrink: 0; margin-left: 2px; color: hsl(var(--foreground) / 0.42); transition: transform 0.25s ease; }
-.qh-chev.is-open { transform: rotate(180deg); color: hsl(var(--primary)); }
-.qh-ring { position: relative; width: 40px; height: 40px; flex-shrink: 0; }
+.qh-ring { position: relative; width: 38px; height: 38px; flex-shrink: 0; }
 .qh-ring-label {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
@@ -3245,10 +3244,10 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
   grid-area: dock;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   min-height: 36px;
-  padding: 2px 5px;
+  padding: 2px 4px 2px 5px;
   border-radius: 13px;
   border: 1px solid color-mix(in srgb, hsl(var(--primary)) 16%, hsl(var(--border)));
   background: color-mix(in srgb, hsl(var(--primary)) 5%, hsl(var(--background) / 0.58));
@@ -3259,18 +3258,25 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
   background: color-mix(in srgb, hsl(var(--primary)) 8%, hsl(var(--background) / 0.45));
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.05);
 }
-.qh-dock-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.qh-expand-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
   flex-shrink: 0;
-  padding: 0 7px 0 3px;
-  border-right: 1px solid hsl(var(--foreground) / 0.10);
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  border: 1px solid hsl(var(--foreground) / 0.12);
+  background: hsl(var(--background) / 0.72);
+  color: hsl(var(--foreground) / 0.65);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.qh-expand-btn:hover { border-color: hsl(var(--primary) / 0.4); color: hsl(var(--primary)); }
+.qh-expand-btn:active { transform: scale(0.9); }
+.qh-expand-btn.is-open {
+  background: hsl(var(--primary) / 0.15);
+  border-color: hsl(var(--primary) / 0.42);
+  color: hsl(var(--primary));
 }
 .qh-dock-scroller {
   display: flex;
@@ -3315,17 +3321,51 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
   .qh-row { padding: 7px 14px 4px; column-gap: 8px; }
   .qh-actions { gap: 6px; }
   .qh-btn { width: 38px; height: 38px; }
-  .qh-ring { width: 42px; height: 42px; }
+  .qh-ring { width: 40px; height: 40px; }
 }
 @media (min-width: 720px) {
   .qh-row {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "lead dock timer actions";
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "hub timer actions";
     column-gap: 10px;
     row-gap: 0;
-    padding: 7px 16px 5px;
+    padding: 6px 16px 4px;
   }
-  .qh-dock { min-height: 38px; padding: 3px 7px; border-radius: 14px; }
+  .qh-nav-hub {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    grid-area: hub;
+    justify-self: start;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 0;
+    padding: 3px 5px 3px 5px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, hsl(var(--primary)) 16%, hsl(var(--border)));
+    background: color-mix(in srgb, hsl(var(--primary)) 5%, hsl(var(--background) / 0.60));
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.08);
+    overflow: hidden;
+  }
+  .app-dark .qh-nav-hub {
+    background: color-mix(in srgb, hsl(var(--primary)) 8%, hsl(var(--background) / 0.45));
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.05);
+  }
+  .qh-lead { flex: 0 0 auto; padding: 1px 4px 1px 2px; border-radius: 12px; }
+  .qh-hub-div { display: block; width: 1px; height: 24px; flex-shrink: 0; background: hsl(var(--foreground) / 0.11); }
+  .qh-dock {
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .app-dark .qh-dock {
+    background: transparent;
+    box-shadow: none;
+  }
 }
 .qh-menu {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 80; min-width: 230px; padding: 6px;
@@ -3371,7 +3411,7 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
 }
 .prem-paper-item.is-active-paper { border-color: hsl(var(--primary) / 0.6); box-shadow: 0 0 0 2px hsl(var(--primary) / 0.16); }
 /* Segmented progress: one block per question. Neutral = not attempted, primary = attempted, outlined = where you are. */
-.qh-seg-track { display: flex; gap: 2.5px; padding: 2px 10px 3px; height: 8px; align-items: stretch; background: transparent; }
+.qh-seg-track { display: flex; gap: 2px; padding: 1px 10px 2px; height: 6px; align-items: stretch; background: transparent; }
 .qh-seg-track.is-dense { gap: 1px; }
 .qh-seg { position: relative; flex: 1 1 0; min-width: 0; border-radius: 999px; background: hsl(var(--foreground) / 0.13); transition: background-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease; }
 .qh-seg.is-done { background: hsl(var(--primary)); }

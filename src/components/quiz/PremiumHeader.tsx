@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Clock, Flag, Settings2, LogOut, Pause, Play, Bookmark, Pencil, ZoomIn,
-  MoreHorizontal, ChevronDown, Zap, Palette, Layers, ScrollText,
+  MoreHorizontal, Zap, Palette, Layers, ScrollText, RotateCcw,
 } from 'lucide-react';
 import { formatTimeColon } from '../../utils/scoring';
 import { QuizSettings } from '../../types/quiz';
@@ -56,6 +56,8 @@ interface Props {
   onOpenMode?: () => void;
   onOpenSkin?: () => void;
   skinLabel?: string;
+  /** Restart the active quiz cleanly from Q1 (confirmation handled by caller). */
+  onRestartQuiz?: () => void;
   // Compact header question navigator dock (shifted out of footer)
   userAnswers?: (string | null)[];
   flaggedQuestions?: boolean[];
@@ -98,10 +100,12 @@ export default function PremiumHeader({
   currentDifficulty, navOpen = false, onToggleNav,
   saveSignal = 0,
   modeLabel, onOpenMode, onOpenSkin, skinLabel,
+  onRestartQuiz,
   userAnswers, flaggedQuestions, visited, expired, canJump, onJump,
 }: Props) {
   const [showSaved, setShowSaved] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [centerNonce, setCenterNonce] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
   const zoom = useZoom();
   const isDefault = zoom === ZOOM_DEFAULT;
@@ -124,59 +128,99 @@ export default function PremiumHeader({
 
   const perQ = settings.timerMode === 'per-question';
   const answeredPct = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0;
-  const left = totalQuestions - answeredCount;
+  const left = Math.max(0, totalQuestions - answeredCount);
+  const showCorrectness = _isLiveMode && !!correctnessMap;
+
+  const counts = useMemo(() => {
+    let correct = 0;
+    let wrong = 0;
+    let flagged = 0;
+    let marked = 0;
+    for (let i = 0; i < totalQuestions; i++) {
+      if (showCorrectness && userAnswers?.[i] !== null && userAnswers?.[i] !== undefined) {
+        if (correctnessMap?.[i] === true) correct++;
+        else if (correctnessMap?.[i] === false) wrong++;
+      }
+      if (flaggedQuestions?.[i]) flagged++;
+      if (bookmarked?.[i]) marked++;
+    }
+    return { correct, wrong, flagged, marked };
+  }, [totalQuestions, showCorrectness, userAnswers, correctnessMap, flaggedQuestions, bookmarked]);
+
   const closeAnd = (fn?: () => void) => () => { setMenuOpen(false); fn?.(); };
+  const hasDock = totalQuestions > 0 && !!onJump && !!userAnswers;
 
   return (
     <div className="qh premium-quiz-header flex-shrink-0 sticky top-0 z-30">
       <div className="qh-row">
-        {/* ── Lead: ring + question + stats (tap = question navigator) ── */}
-        <button
-          type="button"
-          onClick={onToggleNav}
-          aria-expanded={navOpen}
-          aria-controls="qnav-grid"
-          aria-label={`Question ${currentIndex + 1} of ${totalQuestions}. ${answeredCount} answered. ${navOpen ? 'Hide' : 'Show'} question navigator`}
-          className={`qh-lead ${navOpen ? 'is-nav-open' : ''}`}
-        >
-          {perQ ? <CountdownCircle timeLeft={timeLeft} totalTime={perQTotal} /> : <ProgressRing pct={answeredPct} />}
-          <span className="qh-text">
-            <span className="qh-title">
-              Q{currentIndex + 1}<span className="qh-of">/{totalQuestions}</span>
-              <span className="qh-dot" title={currentDifficulty || 'medium'} aria-hidden="true">{diffDot(currentDifficulty)}</span>
-              {showSaved && <span className="qh-saved" aria-hidden="true">💾</span>}
-              {bookmarkNotice && (
-                <span
-                  key={bookmarkNotice.nonce}
-                  data-testid="top-bookmark-status"
-                  className={`qh-bm-status ${bookmarkNotice.action === 'added' ? 'is-added' : 'is-removed'}`}
-                >
-                  {bookmarkNotice.action === 'added' ? '🔖 Bookmarked' : 'Bookmark removed'}
-                </span>
-              )}
+        {/* ── Unified Lead Status + Horizontal Question Dock Hub ── */}
+        <div className="qh-nav-hub" data-testid="header-nav-hub">
+          <button
+            type="button"
+            onClick={() => (hasDock ? setCenterNonce(n => n + 1) : onToggleNav?.())}
+            aria-label={`Question ${currentIndex + 1} of ${totalQuestions}. ${answeredCount} attempted, ${left} left.${hasDock ? ' Tap to center active question.' : ''}`}
+            className="qh-lead"
+          >
+            {perQ ? <CountdownCircle timeLeft={timeLeft} totalTime={perQTotal} /> : <ProgressRing pct={answeredPct} />}
+            <span className="qh-text">
+              <span className="qh-title">
+                Q{currentIndex + 1}<span className="qh-of">/{totalQuestions}</span>
+                <span className="qh-dot" title={currentDifficulty || 'medium'} aria-hidden="true">{diffDot(currentDifficulty)}</span>
+                {showSaved && <span className="qh-saved" aria-hidden="true">💾</span>}
+                {bookmarkNotice && (
+                  <span
+                    key={bookmarkNotice.nonce}
+                    data-testid="top-bookmark-status"
+                    className={`qh-bm-status ${bookmarkNotice.action === 'added' ? 'is-added' : 'is-removed'}`}
+                  >
+                    {bookmarkNotice.action === 'added' ? '🔖 Bookmarked' : 'Bookmark removed'}
+                  </span>
+                )}
+              </span>
+              <span className="qh-sub">
+                {showCorrectness ? (
+                  <>
+                    <span className="text-emerald-500 font-extrabold">✓{counts.correct}</span>
+                    <span className="mx-1 opacity-40">·</span>
+                    <span className="text-rose-500 font-extrabold">✕{counts.wrong}</span>
+                    <span className="mx-1 opacity-40">·</span>
+                    <span>○{left}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-primary font-extrabold">●{answeredCount}</span>
+                    <span className="mx-1 opacity-40">·</span>
+                    <span>○{left}</span>
+                  </>
+                )}
+                {counts.marked > 0 && <span className="ml-1.5 text-blue-500 font-bold">🔖{counts.marked}</span>}
+                {counts.flagged > 0 && <span className="ml-1.5 text-amber-500 font-bold">🚩{counts.flagged}</span>}
+              </span>
             </span>
-            <span className="qh-sub"><span className="qh-s-wide">{answeredCount} answered · {left} left</span><span className="qh-s-narrow">{answeredCount}✓ · {left} left</span></span>
-          </span>
-          <ChevronDown className={`qh-chev ${navOpen ? 'is-open' : ''}`} aria-hidden="true" />
-        </button>
+          </button>
 
-        {/* ── Compact Horizontal Question Dock (occupies center space cleanly) ── */}
-        {totalQuestions > 0 && onJump && userAnswers && (
-          <HeaderQuestionDock
-            currentIndex={currentIndex}
-            totalQuestions={totalQuestions}
-            answeredCount={answeredCount}
-            isLiveMode={_isLiveMode}
-            userAnswers={userAnswers}
-            flaggedQuestions={flaggedQuestions}
-            visited={visited}
-            bookmarked={bookmarked}
-            correctnessMap={correctnessMap}
-            expired={expired}
-            canJump={canJump}
-            onJump={onJump}
-          />
-        )}
+          {hasDock && (
+            <>
+              <span className="qh-hub-div" aria-hidden="true" />
+              <HeaderQuestionDock
+                currentIndex={currentIndex}
+                totalQuestions={totalQuestions}
+                isLiveMode={_isLiveMode}
+                userAnswers={userAnswers}
+                flaggedQuestions={flaggedQuestions}
+                visited={visited}
+                bookmarked={bookmarked}
+                correctnessMap={correctnessMap}
+                expired={expired}
+                canJump={canJump}
+                onJump={onJump}
+                navOpen={navOpen}
+                onToggleNav={onToggleNav}
+                centerNonce={centerNonce}
+              />
+            </>
+          )}
+        </div>
 
         {/* ── Timer pill ── */}
         {settings.timerMode === 'total' ? (
@@ -241,6 +285,16 @@ export default function PremiumHeader({
                   <button role="menuitem" data-testid="menu-skin" className="qh-menu-item" onClick={closeAnd(onOpenSkin)}><Palette className="w-4 h-4" />App &amp; Quiz skin{skinLabel && <span className="qh-menu-tag">{skinLabel}</span>}</button>
                 )}
                 <div className="qh-menu-sep" aria-hidden="true" />
+                {onRestartQuiz && (
+                  <button
+                    role="menuitem"
+                    data-testid="menu-restart"
+                    className="qh-menu-item text-amber-600 dark:text-amber-400"
+                    onClick={closeAnd(onRestartQuiz)}
+                  >
+                    <RotateCcw className="w-4 h-4" />Restart quiz
+                  </button>
+                )}
                 <button role="menuitem" className="qh-menu-item" onClick={closeAnd(() => window.dispatchEvent(new Event('qmp:zoom-panel')))}>
                   <ZoomIn className="w-4 h-4" />Interface zoom <span className={`ml-auto text-xs font-black ${isDefault ? 'text-foreground/40' : 'text-amber-500'}`}>{zoom}%</span>
                 </button>

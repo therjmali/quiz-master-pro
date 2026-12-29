@@ -4,6 +4,7 @@ import { AssetStorageService } from '../storage/AssetStorageService';
 import { reconfigure, type ClockPolicy } from '../utils/quizReconfig';
 import { QuizQuestion, QuizSettings, QuizResult, Screen } from '../types/quiz';
 import { calculateScore } from '../utils/scoring';
+import { totalTimerSeconds } from '../utils/examModes';
 import { saveConfidenceRecord } from '../utils/confidenceTracker';
 import { addWrongQuestionsToSR } from '../utils/spacedRepetition';
 import { toast } from 'sonner';
@@ -35,6 +36,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
   const [hasSavedSession, setHasSavedSession] = useState(checkSavedSession);
   const [confidenceLevels, setConfidenceLevels] = useState<('sure' | 'guessing' | null)[]>([]);
   const [adaptiveDifficulty, setAdaptiveDifficulty] = useState<string>('medium');
+  const [sessionNonce, setSessionNonce] = useState(0);
 
   const quizDataRef = useRef<QuizQuestion[]>([]);
   const userAnswersRef = useRef<(string | null)[]>([]);
@@ -199,6 +201,75 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     setConfidenceLevels(new Array(ordered.length).fill(null));
     setIsPaused(false);
     setAdaptiveDifficulty('medium');
+    setSessionNonce(n => n + 1);
+  }, [settingsRef]);
+
+  /**
+   * Restart the active quiz cleanly from Q1 using the exact same questions & settings ("same details"),
+   * wiping current answers, flags, expired locks, clocks, and any half-done draft progress.
+   */
+  const restartQuiz = useCallback(() => {
+    const current = quizDataRef.current;
+    if (!current.length) return;
+    if (timerRef.current) clearInterval(timerRef.current);
+    finishedRef.current = false;
+    removeDraftForQuiz(current);
+    lastDraftAtRef.current = 0;
+    lastDraftSigRef.current = '';
+    questionTimingsRef.current = [];
+    questionStartAccRef.current = 0;
+
+    const s = settingsRef.current;
+    const secondsPerQuestion = s.timerMode === 'per-question' ? s.timerValue * (s.timerUnit === 'min' ? 60 : 1) : 0;
+    const totalSeconds = totalTimerSeconds(s, current.length);
+    const initialTimePerQ = new Array(current.length).fill(secondsPerQuestion);
+    const freshQuestions = [...current];
+    const freshAnswers = new Array(freshQuestions.length).fill(null);
+    const freshFlags = new Array(freshQuestions.length).fill(false);
+    const freshForced = new Array(freshQuestions.length).fill(false);
+    const freshConf = new Array(freshQuestions.length).fill(null);
+
+    quizDataRef.current = freshQuestions;
+    userAnswersRef.current = freshAnswers;
+    flaggedRef.current = freshFlags;
+    accTimeRef.current = 0;
+    currentIdxRef.current = 0;
+    forcedNextRef.current = freshForced;
+    totalTimeLeftRef.current = totalSeconds;
+    timeLeftPerQRef.current = initialTimePerQ;
+    isPausedRef.current = false;
+
+    setQuizData(freshQuestions);
+    setCurrentIndex(0);
+    setUserAnswers(freshAnswers);
+    setFlaggedQuestions(freshFlags);
+    setAccumulatedTime(0);
+    setTotalTimeLeft(totalSeconds);
+    setTimeLeftPerQ(initialTimePerQ);
+    setForcedNext(freshForced);
+    setConfidenceLevels(freshConf);
+    setAdaptiveDifficulty('medium');
+    setIsPaused(false);
+    setHasSavedSession(false);
+    setSessionNonce(n => n + 1);
+
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        quizData: freshQuestions,
+        settings: s,
+        currentIndex: 0,
+        userAnswers: freshAnswers,
+        flaggedQuestions: freshFlags,
+        accumulatedTime: 0,
+        timeLeftPerQ: initialTimePerQ,
+        forcedNext: freshForced,
+        totalTimeLeft: totalSeconds,
+        savedAt: Date.now(),
+        targetFolderId: targetFolderIdRef.current,
+      }));
+    } catch { /* storage full */ }
+
+    toast.success('🔄 Quiz restarted from Q1', { duration: 2200 });
   }, [settingsRef]);
 
   const handleResumeSession = useCallback((announce?: string) => {
@@ -398,7 +469,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     // State
     quizData, currentIndex, userAnswers, flaggedQuestions, accumulatedTime,
     timeLeftPerQ, forcedNext, totalTimeLeft, isPaused, hasSavedSession,
-    confidenceLevels, adaptiveDifficulty,
+    confidenceLevels, adaptiveDifficulty, sessionNonce,
     // Setters
     setQuizData, setCurrentIndex, setUserAnswers, setFlaggedQuestions,
     setAccumulatedTime, setTimeLeftPerQ, setForcedNext, setTotalTimeLeft,
@@ -408,7 +479,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     forcedNextRef, isPausedRef, totalTimeLeftRef, timeLeftPerQRef, timerRef,
     questionTimingsRef, questionStartAccRef, doFinishQuizRef,
     // Actions
-    startQuiz, handleResumeSession, resumeFromDraft, saveDraftNow, handleExitQuiz, handleToggleFlag, markFinished,
+    startQuiz, restartQuiz, handleResumeSession, resumeFromDraft, saveDraftNow, handleExitQuiz, handleToggleFlag, markFinished,
     handleTimeExpired, recordCurrentQuestionTime, buildResult, reconfigureRunning, restoreRunning,
     saveSessionToStorage, saveSessionNow, discardSession,
     SESSION_KEY,

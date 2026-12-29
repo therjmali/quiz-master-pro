@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [12.2.0] - 2026-12-29
+
+**Unified Merged Quiz Header Capsule, Right-Corner Expand Control, In-Quiz Restart Option, Per-Device Themes & Instant Cross-Device Drafts.**
+
+### Added & Fixed
+- **Unified Merged Quiz Header Hub (`HeaderQuestionDock.tsx`, `PremiumHeader.tsx`, `index.css`):**
+  - Merged the progress circle / `Q#/#` status summary (`.qh-lead`) and horizontal scrollable question strip into one cohesive frosted glass capsule (`.qh-nav-hub`) with a single clean non-duplicated status indicator (`●attempted · ○left` or `✓correct · ✕wrong · ○left` plus bookmark/flag badges when active).
+  - Removed the left-side uncollapse chevron from `Q#/#` and anchored the expand/collapse grid trigger (`[data-testid="dock-expand-btn"]`) cleanly inside the **right-hand corner of the horizontal question pill bar**.
+  - Tapping the left `Q#/#` counter smoothly re-centers the horizontal pill scroller on the current question, while the right-corner button expands/collapses the full multi-row `PremiumQuestionNav` grid; slimmed `<SegmentedProgress>` down to a 6px hairline bar.
+- **Restart Quiz Option Inside 3-Dot `⋯` Menu (`PremiumHeader.tsx`, `QuizScreen.tsx`, `useQuizSession.ts`, `QuizProvider.tsx`):**
+  - Added **Restart quiz** (`[data-testid="menu-restart"]`) inside the `⋯` menu with a pause-safe confirmation dialog (`Restart this quiz?` -> `Restart Fresh`) that resets answers, flags, expired locks, elapsed/per-question/total clocks, and active session/draft cleanly back to Q1 while keeping the exact same quiz questions, settings, and details.
+- **Device-Local Themes & Zero-Prompt Cross-Device Drafts (`cloud/sections.ts`, `DraftsRail.tsx`):**
+  - Removed all theme, wallpaper, accent, glass, and quiz-skin keys (`qmp_antigem_theme_v1`, `qmp_theme`, `qmp_quiz_skin*`, etc.) from `LS_SECTIONS` in `cloud/sections.ts` and documented them under `DEVICE_ONLY_ITEMS` so each device maintains its own independent theme without device-to-device syncing.
+  - Removed the confirmation prompt when resuming another device's draft in `DraftsRail.tsx` so drafts made on any device open immediately on tap.
+
 ## [12.1.0] - 2026-12-29
 
 **Pro Max Unified Top-Bar Question Dock & Ultra-Compact Single-Row Action Footer (`HeaderQuestionDock`, `PremiumHeader`, `PremiumFooter`, `index.css`).**

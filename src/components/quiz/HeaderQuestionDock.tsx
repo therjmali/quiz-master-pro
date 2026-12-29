@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { getVisiblePillWindow, resolveQuestionNavStatus } from '../../utils/quizNav';
 
 interface Props {
   currentIndex: number;
   totalQuestions: number;
-  answeredCount: number;
   isLiveMode: boolean;
   userAnswers: (string | null)[];
   flaggedQuestions?: boolean[];
@@ -15,6 +14,11 @@ interface Props {
   expired?: readonly boolean[];
   canJump?: (idx: number) => boolean;
   onJump: (idx: number) => void;
+  /** Expanded grid state — toggled by the right-corner chevron button inside this bar. */
+  navOpen?: boolean;
+  onToggleNav?: () => void;
+  /** Bumped when tapping the left status cluster to re-center on the active question. */
+  centerNonce?: number;
 }
 
 const PILL_WIDTH = 30;
@@ -24,7 +28,6 @@ const PILL_STRIDE = PILL_WIDTH + PILL_GAP;
 export default function HeaderQuestionDock({
   currentIndex,
   totalQuestions,
-  answeredCount,
   isLiveMode,
   userAnswers,
   flaggedQuestions,
@@ -34,30 +37,28 @@ export default function HeaderQuestionDock({
   expired,
   canJump,
   onJump,
+  navOpen = false,
+  onToggleNav,
+  centerNonce = 0,
 }: Props) {
   const mode: 'live' | 'submit' = isLiveMode ? 'live' : 'submit';
   const showCorrectness = isLiveMode && !!correctnessMap;
 
-  const dockRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const hasCenteredRef = useRef(false);
-  const [dockWidth, setDockWidth] = useState(0);
   const [scrollState, setScrollState] = useState({ left: 0, width: 280 });
 
   useEffect(() => {
     hasCenteredRef.current = false;
   }, [totalQuestions]);
 
-  // Measure dock + horizontal scroller viewport cleanly via ResizeObserver (with window fallback)
+  // Measure horizontal scroller viewport via ResizeObserver (with window fallback)
   useEffect(() => {
     const scroller = scrollerRef.current;
-    const dock = dockRef.current;
     if (!scroller) return;
 
     const sync = () => {
       const vw = scroller.clientWidth || 280;
-      const dw = dock?.clientWidth || vw;
-      setDockWidth(prev => (prev === dw ? prev : dw));
       setScrollState(prev => (prev.width === vw && prev.left === scroller.scrollLeft
         ? prev
         : { left: scroller.scrollLeft, width: vw }));
@@ -67,14 +68,13 @@ export default function HeaderQuestionDock({
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(sync);
       ro.observe(scroller);
-      if (dock && dock !== scroller) ro.observe(dock);
       return () => ro.disconnect();
     }
     window.addEventListener('resize', sync);
     return () => window.removeEventListener('resize', sync);
   }, []);
 
-  // Auto-scroll smoothly horizontally to keep the current question pill centered
+  // Auto-scroll smoothly horizontally to keep current question centered (or on explicit center tap)
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el || totalQuestions <= 0) return;
@@ -91,29 +91,7 @@ export default function HeaderQuestionDock({
       el.scrollLeft = targetLeft;
     }
     setScrollState({ left: targetLeft, width: vw });
-  }, [currentIndex, totalQuestions, scrollState.width]);
-
-  const counts = useMemo(() => {
-    let correct = 0;
-    let wrong = 0;
-    let flagged = 0;
-    let marked = 0;
-    for (let i = 0; i < totalQuestions; i++) {
-      if (showCorrectness && userAnswers[i] !== null && userAnswers[i] !== undefined) {
-        if (correctnessMap?.[i] === true) correct++;
-        else if (correctnessMap?.[i] === false) wrong++;
-      }
-      if (flaggedQuestions?.[i]) flagged++;
-      if (bookmarked?.[i]) marked++;
-    }
-    return {
-      correct,
-      wrong,
-      left: Math.max(0, totalQuestions - answeredCount),
-      flagged,
-      marked,
-    };
-  }, [totalQuestions, showCorrectness, userAnswers, correctnessMap, flaggedQuestions, bookmarked, answeredCount]);
+  }, [currentIndex, totalQuestions, scrollState.width, centerNonce]);
 
   const win = useMemo(
     () => getVisiblePillWindow(totalQuestions, scrollState.left, scrollState.width, currentIndex, PILL_STRIDE, 24),
@@ -134,30 +112,8 @@ export default function HeaderQuestionDock({
         ? 'is-mask-r'
         : '';
 
-  // Keep status telemetry crisp when there is comfortable dock space; prioritize pills if tight
-  const showMeta = dockWidth === 0 || dockWidth >= 250;
-
   return (
-    <div ref={dockRef} className="qh-dock" data-testid="header-question-dock">
-      {showMeta && (
-        <div className="qh-dock-meta" aria-hidden="true">
-          {showCorrectness ? (
-            <>
-              <span className="inline-flex items-center gap-0.5 text-emerald-500">✓{counts.correct}</span>
-              <span className="inline-flex items-center gap-0.5 text-rose-500">✕{counts.wrong}</span>
-              <span className="text-foreground/45">○{counts.left}</span>
-            </>
-          ) : (
-            <>
-              <span className="text-primary">●{answeredCount}</span>
-              <span className="text-foreground/45">○{counts.left}</span>
-            </>
-          )}
-          {counts.marked > 0 && <span className="text-blue-500">🔖{counts.marked}</span>}
-          {counts.flagged > 0 && <span className="text-amber-500">🚩{counts.flagged}</span>}
-        </div>
-      )}
-
+    <div className="qh-dock" data-testid="header-question-dock">
       <div
         ref={scrollerRef}
         onScroll={e => {
@@ -252,6 +208,22 @@ export default function HeaderQuestionDock({
         })}
         {win.rightPadPx > 0 && <div className="shrink-0" style={{ width: win.rightPadPx }} aria-hidden="true" />}
       </div>
+
+      {/* Right-corner expand/uncollapse control inside the horizontal scroll bar */}
+      {onToggleNav && (
+        <button
+          type="button"
+          onClick={onToggleNav}
+          aria-expanded={navOpen}
+          aria-controls="qnav-grid"
+          data-testid="dock-expand-btn"
+          title={navOpen ? 'Collapse question grid' : 'Expand all questions'}
+          aria-label={navOpen ? 'Collapse question grid' : 'Expand all questions'}
+          className={`qh-expand-btn ${navOpen ? 'is-open' : ''}`}
+        >
+          <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${navOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

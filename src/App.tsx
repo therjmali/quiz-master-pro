@@ -1200,6 +1200,7 @@ function AppScreens({
               }}
               onToggleFlag={quiz.handleToggleFlag}
               onExitQuiz={() => { quiz.handleExitQuiz(); navigateTo('dashboard'); }}
+              onRestartQuiz={quiz.restartQuiz}
               isPaused={quiz.isPaused} onPauseChange={quiz.setIsPaused}
               onApplySettings={applyRunningSettings}
               studyStreak={streak}

@@ -132,12 +132,12 @@ test('a version conflict (another device pushed first) is merged and retried tra
   await on(a, () => syncNow('a1'));
   await on(b, () => syncNow('b1'));
   a.dev.edit('qmp_pinned', ['x']);
-  b.dev.edit('qmp_theme', { __raw: 'dark' });
+  b.dev.edit('qmp_font_size', { __raw: 'large' });
   // While B is about to push, A sneaks in a push.
   cloud.beforePush = () => { cloud.seed({ ...cloud.data(), qmp_pinned: ['x'] }); };
   const rb = await on(b, async () => { noteLocalChange(); return syncNow('b2'); });
   assert.equal(rb.ok, true);
-  assert.deepEqual(Object.keys(cloud.data()).sort(), ['qmp_pinned', 'qmp_settings', 'qmp_theme']);
+  assert.deepEqual(Object.keys(cloud.data()).sort(), ['qmp_font_size', 'qmp_pinned', 'qmp_settings']);
   assert.deepEqual(b.dev.data.qmp_pinned, ['x']);
   assert.ok(cloud.pushes >= 2);
 });
@@ -158,11 +158,11 @@ test('first contact with an account that already has different data asks before 
 test('first-sync choice "cloud" replaces the device, "device" replaces the cloud, "merge" combines', async () => {
   // cloud
   cloud = new FakeCloud(); cloud.seed({ qmp_settings: settings({ theme: 'light' }), qmp_pinned: ['c'] });
-  let p = new Phone('B'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' })); p.dev.edit('qmp_theme', { __raw: 'x' });
+  let p = new Phone('B'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' })); p.dev.edit('qmp_font_size', { __raw: 'x' });
   await on(p, () => syncNow('boot'));
   await on(p, () => resolveFirstSync('cloud'));
   assert.deepEqual(p.dev.data, cloud.data());
-  assert.equal('qmp_theme' in p.dev.data, false, 'device-only section removed by "use cloud"');
+  assert.equal('qmp_font_size' in p.dev.data, false, 'device-only section removed by "use cloud"');
   // device
   cloud = new FakeCloud(); cloud.seed({ qmp_settings: settings({ theme: 'light' }), qmp_pinned: ['c'] });
   p = new Phone('C'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' }));
@@ -171,11 +171,11 @@ test('first-sync choice "cloud" replaces the device, "device" replaces the cloud
   assert.deepEqual(cloud.data(), { qmp_settings: settings({ theme: 'amoled' }) });
   // merge
   cloud = new FakeCloud(); cloud.seed({ qmp_settings: settings({ theme: 'light' }), qmp_pinned: ['c'] });
-  p = new Phone('D'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' })); p.dev.edit('qmp_theme', { __raw: 'x' });
+  p = new Phone('D'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' })); p.dev.edit('qmp_font_size', { __raw: 'x' });
   await on(p, () => syncNow('boot'));
   await on(p, () => resolveFirstSync('merge'));
-  assert.deepEqual(Object.keys(cloud.data()).sort(), ['qmp_pinned', 'qmp_settings', 'qmp_theme']);
-  assert.deepEqual(Object.keys(p.dev.data).sort(), ['qmp_pinned', 'qmp_settings', 'qmp_theme']);
+  assert.deepEqual(Object.keys(cloud.data()).sort(), ['qmp_font_size', 'qmp_pinned', 'qmp_settings']);
+  assert.deepEqual(Object.keys(p.dev.data).sort(), ['qmp_font_size', 'qmp_pinned', 'qmp_settings']);
 });
 
 test('data written on the device while the sync is in flight is never overwritten', async () => {
