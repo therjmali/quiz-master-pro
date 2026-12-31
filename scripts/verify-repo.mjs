@@ -625,7 +625,19 @@ if (checkDist) {
   check('v13 P0-D2: timestamp preservation, folder relinking, cloud shard dedup & repair tools wired', dateFmt.includes('resolveEditedTimestamp') && histEdit.includes('syncFolderLinksAfterEdit') && repair.includes('previewHistoryRepair') && repair.includes('repairHistoryData') && code('src/platform/cloud/sections.ts').includes('historyMonthKey(entry.item.timestamp)'), 'D2 date & repair integrity');
   check('v13 P0-D3: weighted averages, exact pass/perfect checks, raw gain%, 1/3 preset & floor indicator', scoring.includes('weightedAveragePct') && scoring.includes('isExactPass') && scoring.includes('isExactPerfect') && scoring.includes('rawPercentage') && scoring.includes('formatNegMarks') && hero.includes('rawPercentage(') && hero.includes('isExactPass(') && code('src/components/stats/DailyQuizLog.tsx').includes('% of time') && !code('src/components/stats/DailyQuizLog.tsx').includes('≥75%'), 'D3 scoring accuracy');
   check('v13 Sec 6-7 & P1-P2: live menu status card, Score Explainer, Data repair UI, NORCET preset, instant results & UI polish', hdr.includes('menu-quiz-status') && hero.includes('score-explainer-toggle') && dataSec.includes('repairHistoryData(') && tpl.includes('NORCET_PRESET') && res.includes("useState<RevealPhase>('complete')") && !res.includes('truncate max-w-[200px]') && code('src/components/BottomNav.tsx').includes('resultOrigin') && sess.includes('userAnswers, flaggedQuestions, currentIndex'), 'v13 UX & features');
-  check('v13 release files: CHANGELOG, package.json, package-lock.json and ui-qa-v13 wired', read('CHANGELOG.md').includes('## [13.0.0]') && exists('scripts/ui-qa-v13.mjs') && pkg.version === '13.0.0' && pkg.scripts?.['test:ui:v13'] === 'node scripts/ui-qa-v13.mjs' && read('package-lock.json').includes('"version": "13.0.0"'), 'v13 release metadata');
+  check('v13 release files: CHANGELOG, package.json, package-lock.json and ui-qa-v13 wired', read('CHANGELOG.md').includes('## [13.0.0]') && exists('scripts/ui-qa-v13.mjs') && /^13\./.test(pkg.version) && pkg.scripts?.['test:ui:v13'] === 'node scripts/ui-qa-v13.mjs', 'v13 release metadata');
+}
+
+// ---------------------------------------------------------------- v13.1.0 Download Report Book Answer toggle & Pro Max B&W Exam Paper
+{
+  const code = rel => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  const types = code('src/utils/reports/pdf/types.ts');
+  const model = code('src/utils/reports/pdf/model.ts');
+  const cardModel = code('src/utils/reports/pdf/cardModel.ts');
+  const layout = code('src/utils/reports/pdf/layout.ts');
+  const preview = code('src/components/reports/ReportPreviewPage.tsx');
+  check('v13.1 report book answer toggle & monochrome exam paper contracts', types.includes('showBookAnswer') && model.includes('showBookAnswer') && cardModel.includes('showBookAnswer') && layout.includes('GENERAL INSTRUCTIONS:') && preview.includes('Book answer (Correct answer)'), 'report bookAnswer / exam paper');
+  check('v13.1 release metadata: CHANGELOG, package.json & package-lock.json at 13.1.0', read('CHANGELOG.md').includes('## [13.1.0]') && pkg.version === '13.1.0' && read('package-lock.json').includes('"version": "13.1.0"') && exists('tests/examPaperAndBookAnswer.test.ts'), 'v13.1 release metadata');
 }
 
 // ---------------------------------------------------------------- report

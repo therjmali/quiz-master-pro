@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [13.1.0] - 2026-12-31
+
+**Download Report `Book Answer (Correct Answer)` Include Control & Pro Max Monochrome Exam Paper Layout.**
+
+### Added & Refined
+- **Include -> `Book answer (Correct answer)` Toggle (`ReportPreviewPage.tsx`, `types.ts`, `model.ts`, `cardModel.ts`, `masterTemplate.ts`, `masterHtml.ts`, `formats.ts`):**
+  - Added **Book answer (Correct answer)** inside the Report Studio `Include` modal across Full Report (`all`, `correct`, `wrong`, `skipped`) and Paper Mode (`exam`).
+  - Defaults **ON** in Full Report/Result views and **OFF** in Exam Paper (`Paper mode`) so test sheets remain clean and blank until toggled ON or `After each` is chosen; also surfaces `Your answer` on attempted Exam Paper sessions (OFF by default).
+  - Turning Book Answer ON in Full Report renders soft rounded highlight pills behind winning options and handles direct-answer / non-option questions (`options: []`); turning it OFF hides all correct-option checkmarks and highlights without hiding rationales or user wrong picks.
+  - Trimmed the `Include` popup subtitle (`Choose what to show per item`) so mobile modal headers no longer clip.
+- **Ultra-Premium Strictly Monochrome Pro Max Exam Paper Layout (`layout.ts`, `formats.ts`, `ReportPreviewPage.tsx`):**
+  - Upgraded the PDF, Preview SVG, Offline HTML, Word (`.doc`), and Plain Text Exam Paper engine while strictly preserving pure B&W ink-saver grayscale output: architectural monochrome masthead banner, 4-tile Specification Strip (`QUESTIONS`, `MAX MARKS`, `ORDER`, `ANSWER KEY`), vector-lined Candidate Write-In Strip (`Name`, `Roll / ID`, `Score`), General Instructions bar, running headers on pages 2+, pill-anchored `Q#` stems, hollow/filled OMR option circles with optional 2x2 single-column grids, framed `Ans. -` callout boxes when Book Answer is active, and a structured multi-cell OMR `Answer Key` matrix.
+  - Added unit tests in `tests/examPaperAndBookAnswer.test.ts` covering Full Report & Exam Paper `showBookAnswer` toggles, B&W color purity, HTML/Word/Text parity, real PDF output, and UI wiring.
+
 ## [13.0.0] - 2026-12-31
 
 **P0–P2 Data Integrity, Scoring Accuracy, Live Quiz Status Menu Card, Results Explainer, Data Self-Check & NORCET Preset Release.**

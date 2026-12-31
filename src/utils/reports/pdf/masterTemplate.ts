@@ -302,8 +302,9 @@ function questionCard(it: ReportItem, style: ReportStyle, p: ReportPalette, set:
 
   /* options: list with green/red answer emphasis (no separate "Ans. -" line) */
   const opts = it.options ?? [];
-  const marks = markedOptions(it, { inlineAnswers: inline, showUserAnswer: style.showUserAnswer });
-  const emph = emphasisOptions(it, { inlineAnswers: inline, showUserAnswer: style.showUserAnswer });
+  const showBookAns = style.showBookAnswer !== false;
+  const marks = markedOptions(it, { inlineAnswers: inline, showUserAnswer: style.showUserAnswer, showBookAnswer: showBookAns });
+  const emph = emphasisOptions(it, { inlineAnswers: inline, showUserAnswer: style.showUserAnswer, showBookAnswer: showBookAns });
   const markR = fOpt * 0.5;
   const markW = marks.ok.some(Boolean) || marks.no.some(Boolean) ? markR * 2 + 8 : 0;
   const optX = textX + 3;
@@ -313,12 +314,31 @@ function questionCard(it: ReportItem, style: ReportStyle, p: ReportPalette, set:
     const bold = emph.ok[i] || emph.no[i];
     const ink = emph.ok[i] ? p.okInk : emph.no[i] ? p.noInk : p.ink2;
     const lines = wrap(set, o || '—', Math.max(20, rightEdge - optX - hang - markW), fOpt, bold, 24);
+    const optRows = Math.max(1, lines.length);
+    if (emph.ok[i] || emph.no[i]) {
+      ops.push(box(optX - 4, y - 0.5, rightEdge - (optX - 4), optRows * optLH + 1, {
+        fill: emph.ok[i] ? '#DCFCE7' : '#FEE2E2',
+        r: 3.5,
+        opacity: emph.ok[i] ? 0.72 : 0.6,
+      }));
+    }
     const base = y + fOpt * 0.95;
     ops.push(txt(optX, base, `(${LETTER(i)})`, bold ? ink : p.ink, { bold: true, size: fOpt }));
     lines.forEach((ln, li) => ops.push(txt(optX + hang, base + li * optLH, ln, ink, { bold, size: fOpt })));
     if (marks.ok[i] || marks.no[i]) ops.push(...decorOps({ k: 'mark', mark: marks.ok[i] ? 'ok' : 'no', cx: rightEdge - markR, r: markR }, 0, base - fOpt * 0.36));
-    y += Math.max(1, lines.length) * optLH + 1.8 * sc;
+    y += optRows * optLH + 2.0 * sc;
   });
+
+  if (inline && showBookAns && (it.correct?.length ?? 0) > 0 && !emph.ok.some(Boolean)) {
+    const ansText = it.correct.join(', ');
+    const lines = wrap(set, ansText, Math.max(20, rightEdge - optX - (markR * 2 + 12)), fOpt, true, 12);
+    const optRows = Math.max(1, lines.length);
+    ops.push(box(optX - 4, y - 0.5, rightEdge - (optX - 4), optRows * optLH + 1, { fill: '#DCFCE7', r: 3.5, opacity: 0.75 }));
+    const base = y + fOpt * 0.95;
+    lines.forEach((ln, li) => ops.push(txt(optX, base + li * optLH, ln, p.okInk, { bold: true, size: fOpt })));
+    ops.push(...decorOps({ k: 'mark', mark: 'ok', cx: rightEdge - markR, r: markR }, 0, base - fOpt * 0.36));
+    y += optRows * optLH + 2.2 * sc;
+  }
 
   /* rationale: divider + 📖 (and 🤖) bullets, no text labels */
   if (inline) {

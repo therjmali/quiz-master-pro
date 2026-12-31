@@ -67,6 +67,8 @@ export interface ReportStyle {
   answers: AnswerMode;
   /** Show "Your answer" (and "Not attempted") lines under each answer. */
   showUserAnswer: boolean;
+  /** Show / highlight the Book Answer (Correct Answer) on each question (default ON in Full report, OFF in Exam paper). */
+  showBookAnswer?: boolean;
   paper: 'a4' | 'letter';
   brand: string;
   /** Title band + summary chips on the first page. */
@@ -77,7 +79,7 @@ export interface ReportStyle {
   examNumbers?: boolean;
 }
 
-export const DEFAULT_STYLE: ReportStyle = { template: 'master', layoutTheme: 'theme', columns: 2, fontSize: 'md', answers: 'inline', showUserAnswer: true, paper: 'a4', brand: 'RJ QUIZ', header: true };
+export const DEFAULT_STYLE: ReportStyle = { template: 'master', layoutTheme: 'theme', columns: 2, fontSize: 'md', answers: 'inline', showUserAnswer: true, showBookAnswer: true, paper: 'a4', brand: 'RJ QUIZ', header: true };
 
 /* ───────── layout output ───────── */
 export type Op =

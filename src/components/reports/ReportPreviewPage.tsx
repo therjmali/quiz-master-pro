@@ -40,7 +40,7 @@ const SIZE_LABEL = { sm: 'Small', md: 'Medium', lg: 'Large' } as const;
 type PopupName = 'answers' | 'include' | 'layout' | 'questions' | null;
 const DIFFS: Difficulty[] = ['all', 'easy', 'medium', 'hard'];
 
-interface Opts { kind: ReportKind; answers: AnswerMode | null; book: boolean; ai: boolean; difficulty: Difficulty; order: 'original' | 'attempt'; rev: number }
+interface Opts { kind: ReportKind; answers: AnswerMode | null; bookAnswer: boolean; examShowUser: boolean; book: boolean; ai: boolean; difficulty: Difficulty; order: 'original' | 'attempt'; rev: number }
 type Built =
   | { status: 'loading'; progress: { done: number; total: number } | null }
   | { status: 'error'; message: string }
@@ -52,8 +52,10 @@ const MAX_CACHED_VIEWS = 12;
 export default function ReportPreviewPage({ data, onBack }: { data: ReportPreviewData; onBack: () => void }) {
   const session = data.session;
   const [prefs, setPrefs] = useReportPrefs();
+  const initialKind = session?.kind ?? 'custom';
   const [opts, setOpts] = useState<Opts>({
-    kind: session?.kind ?? 'custom', answers: null, book: session?.rationale.showBook ?? true, ai: session?.rationale.showAi ?? true,
+    kind: initialKind, answers: null, bookAnswer: initialKind !== 'exam', examShowUser: false,
+    book: session?.rationale.showBook ?? true, ai: session?.rationale.showAi ?? true,
     difficulty: session?.difficulty ?? 'all', order: session?.order ?? 'attempt', rev: 0,
   });
   const [appThemeTick, setAppThemeTick] = useState(0);
@@ -128,7 +130,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
     }
 
     const themeSalt = activeLayoutTheme === 'theme' ? appThemeTick : 0;
-    const cacheKey = `${opts.kind}|${opts.answers ?? 'auto'}|${opts.book}|${opts.ai}|${opts.difficulty}|${opts.order}|${opts.rev}|${prefs.columns}|${prefs.fontSize}|${prefs.paper}|${prefs.brand}|${prefs.showUserAnswer}|${activeLayoutTheme}|${themeSalt}`;
+    const cacheKey = `${opts.kind}|${opts.answers ?? 'auto'}|${opts.bookAnswer}|${opts.examShowUser}|${opts.book}|${opts.ai}|${opts.difficulty}|${opts.order}|${opts.rev}|${prefs.columns}|${prefs.fontSize}|${prefs.paper}|${prefs.brand}|${prefs.showUserAnswer}|${prefs.examNumbers}|${activeLayoutTheme}|${themeSalt}`;
     const cached = cacheRef.current.get(cacheKey);
     if (cached && cached.status !== 'loading') {
       setBuilt(cached.status === 'ready' ? { ...cached, renderId: ++renderIdRef.current } : cached);
@@ -164,11 +166,13 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
           fontSize: prefs.fontSize,
           paper: prefs.paper,
           brand: prefs.brand,
-          showUserAnswer: prefs.showUserAnswer,
+          showUserAnswer: doc.kind === 'exam' ? opts.examShowUser : prefs.showUserAnswer,
+          showBookAnswer: opts.bookAnswer,
           examNumbers: prefs.examNumbers,
           layoutTheme: activeLayoutTheme,
+          ...(opts.answers ? { answers: opts.answers } : {}),
         });
-        const style: ReportStyle = { ...base, answers: opts.answers ?? base.answers };
+        const style: ReportStyle = { ...base, answers: opts.answers ?? base.answers, showBookAnswer: opts.bookAnswer };
         const totalItems = doc.items?.length ?? 0;
         const { report, fonts } = await preparePreviewReport(doc, style, browserFontSource, {
           signal: ac.signal,
@@ -297,10 +301,12 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
   };
 
   const items = built.status === 'ready' ? built.doc.items : undefined;
-  const showUserToggle = !!items && (opts.kind === 'all' || opts.kind === 'wrong');
-  const answerMode = built.status === 'ready' ? built.style.answers : (opts.answers ?? 'inline');
   const isExam = opts.kind === 'exam';
-  const includeCount = (showUserToggle && prefs.showUserAnswer ? 1 : 0) + (opts.book ? 1 : 0) + (opts.ai ? 1 : 0);
+  const hasAttempted = !!items && items.some(i => i.status === 'correct' || i.status === 'wrong');
+  const showUserToggle = !!items && (opts.kind === 'all' || opts.kind === 'wrong' || (isExam && hasAttempted));
+  const userChecked = isExam ? opts.examShowUser : prefs.showUserAnswer;
+  const answerMode = built.status === 'ready' ? built.style.answers : (opts.answers ?? (isExam ? 'key' : 'inline'));
+  const includeCount = (opts.bookAnswer ? 1 : 0) + (showUserToggle && userChecked ? 1 : 0) + (opts.book ? 1 : 0) + (opts.ai ? 1 : 0);
   const scopeBaseTitle = session ? (session.scope === 'quiz' ? (session.results[0]?.quizTitle || 'Quiz') : 'Profile Analysis') : data.title;
   const activeTitle = built.status === 'ready' ? built.doc.title : (session ? `${KIND_TITLES[opts.kind]} — ${scopeBaseTitle}` : data.title);
 
@@ -322,10 +328,10 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
                     type="button"
                     onClick={() => setPopup('layout')}
                     className="qmp-pill-btn hidden min-[370px]:inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-1.5 py-0.5 text-[9px] font-bold text-foreground/70 hover:border-primary/40"
-                    title="Change report style"
+                    title={isExam ? 'Change paper layout' : 'Change report style'}
                   >
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: activeSwatches[0] }} />
-                    <span>{activeThemeMeta.short}</span>
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: isExam ? '#111111' : activeSwatches[0] }} />
+                    <span>{isExam ? 'B&W Paper' : activeThemeMeta.short}</span>
                   </button>
                 )}
               </div>
@@ -344,7 +350,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
           {session && (
             <nav className="flex gap-1.5 overflow-x-auto border-b border-border bg-card/55 px-3 py-2 [scrollbar-width:none]" role="tablist" aria-label="Report type">
               {TABS.map(t => (
-                <button key={t.key} type="button" role="tab" aria-selected={opts.kind === t.key} onClick={() => patch({ kind: t.key, answers: null })}
+                <button key={t.key} type="button" role="tab" aria-selected={opts.kind === t.key} onClick={() => patch({ kind: t.key, answers: null, bookAnswer: t.key !== 'exam', examShowUser: false })}
                   className={`qmp-pill-btn shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11.5px] font-black transition-all active:scale-95 ${opts.kind === t.key ? 'border-primary/40 bg-primary/14 text-primary shadow-sm' : 'border-transparent text-foreground/55 hover:text-foreground'}`}>
                   <span className="mr-1">{t.icon}</span>{t.label}
                 </button>
@@ -357,7 +363,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
             <div className="flex gap-1.5 overflow-x-auto border-b border-border bg-background/90 px-3 py-2 [scrollbar-width:none]" aria-label="Report options">
               <PopupTrigger testId="opt-answers" icon={ANSWER_ICON[answerMode]} label="Answers" value={ANSWER_SHORT[answerMode]} active={answerMode !== 'none'} onClick={() => setPopup('answers')} />
               <PopupTrigger testId="opt-include" icon="📖" label="Include" value={`${includeCount} on`} active={includeCount > 0} onClick={() => setPopup('include')} />
-              <PopupTrigger testId="opt-layout" icon={<Palette className="h-3.5 w-3.5" />} label="Layout" value={`${activeThemeMeta.short} · ${prefs.columns} col`} active={activeLayoutTheme !== 'theme'} onClick={() => setPopup('layout')} />
+              <PopupTrigger testId="opt-layout" icon={<Palette className="h-3.5 w-3.5" />} label="Layout" value={isExam ? `B&W Paper · ${prefs.columns} col` : `${activeThemeMeta.short} · ${prefs.columns} col`} active={!isExam && activeLayoutTheme !== 'theme'} onClick={() => setPopup('layout')} />
               <PopupTrigger testId="opt-questions" icon="🎚️" label="Questions" value={`${LEVEL_LABEL[opts.difficulty]} · ${opts.order === 'original' ? 'Book' : 'Attempt'}`} active={opts.difficulty !== 'all'} onClick={() => setPopup('questions')} />
             </div>
           )}
@@ -447,7 +453,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
             <p className="text-3xl">🗂️</p>
             <p className="mt-2 text-sm font-black">Nothing to show here</p>
             <p className="mt-1 text-[12px] text-foreground/55">{built.why}</p>
-            {session && opts.kind !== 'all' && <button type="button" onClick={() => patch({ kind: 'all', answers: null, difficulty: 'all' })} className="mt-3 rounded-2xl border border-border px-4 py-2 text-[12px] font-bold active:scale-95">Show full report</button>}
+            {session && opts.kind !== 'all' && <button type="button" onClick={() => patch({ kind: 'all', answers: null, bookAnswer: true, examShowUser: false, difficulty: 'all' })} className="mt-3 rounded-2xl border border-border px-4 py-2 text-[12px] font-bold active:scale-95">Show full report</button>}
           </div>
         )}
         {built.status === 'ready' && (
@@ -510,20 +516,46 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
 
       {/* Option popups */}
       <PopupShell open={popup === 'answers'} onClose={() => setPopup(null)} title="Answers" subtitle="Show or hide the answers" icon={ANSWER_ICON[answerMode]} testId="popup-answers">
-        <ChoiceList label="Answers" value={answerMode} onSelect={v => { patch({ answers: v }); setPopup(null); }} options={[
+        <ChoiceList label="Answers" value={answerMode} onSelect={v => { patch({ answers: v, bookAnswer: v === 'inline' }); setPopup(null); }} options={[
           { value: 'inline', label: 'Show after each question', hint: 'Answer line right under every question', icon: <Eye className="h-4 w-4" /> },
           { value: 'key', label: 'Show at the end', hint: 'One answer key after the last question', icon: <ListChecks className="h-4 w-4" /> },
           { value: 'none', label: 'Hidden', hint: 'A clean paper without answers', icon: <EyeOff className="h-4 w-4" /> },
         ]} />
       </PopupShell>
 
-      <PopupShell open={popup === 'include'} onClose={() => setPopup(null)} title="Include" subtitle="What to print with each question" icon="📖" testId="popup-include">
-        {showUserToggle && <SwitchRow label="Your answer" hint="Marks the option you picked" icon="🙋" checked={prefs.showUserAnswer} onChange={v => setPrefs({ showUserAnswer: v })} />}
+      <PopupShell open={popup === 'include'} onClose={() => setPopup(null)} title="Include" subtitle="Choose what to show per item" icon="📖" testId="popup-include">
+        <SwitchRow
+          label="Book answer (Correct answer)"
+          hint={isExam ? 'Marks the right option & answer line on each question' : 'Highlights & marks the right option'}
+          icon="✅"
+          checked={opts.bookAnswer}
+          onChange={v => {
+            if (v) {
+              patch(isExam ? { bookAnswer: true, ...(answerMode === 'none' ? { answers: 'inline' } : {}) } : { bookAnswer: true, ...(answerMode !== 'inline' ? { answers: 'inline' } : {}) });
+            } else {
+              patch(isExam ? { bookAnswer: false, ...(answerMode === 'inline' ? { answers: 'key' } : {}) } : { bookAnswer: false });
+            }
+          }}
+        />
+        {showUserToggle && (
+          <SwitchRow
+            label="Your answer"
+            hint="Marks the option you picked"
+            icon="🙋"
+            checked={userChecked}
+            onChange={v => (isExam ? patch({ examShowUser: v }) : setPrefs({ showUserAnswer: v }))}
+          />
+        )}
         <SwitchRow label="Book rationale" hint="The explanation from your notes" icon="📖" checked={opts.book} onChange={v => { patch({ book: v }); session?.onRationalePrefsChange?.({ showBook: v, showAi: opts.ai }); }} />
         <SwitchRow label="AI rationale" hint="Explanations written by your AI key" icon="💡" checked={opts.ai} onChange={v => { patch({ ai: v }); session?.onRationalePrefsChange?.({ showBook: opts.book, showAi: v }); }} />
       </PopupShell>
 
-      <PopupShell open={popup === 'layout'} onClose={() => setPopup(null)} title="Pro Max Style & Layout" subtitle="Visual edition, columns & typography" icon={<Palette className="h-4 w-4" />} testId="popup-layout">
+      <PopupShell open={popup === 'layout'} onClose={() => setPopup(null)} title={isExam ? 'Exam Paper Layout' : 'Pro Max Style & Layout'} subtitle={isExam ? 'B&W print paper · columns & size' : 'Visual edition, columns & typography'} icon={<Palette className="h-4 w-4" />} testId="popup-layout">
+        {isExam && (
+          <div className="rounded-2xl border border-border bg-foreground/[0.04] px-3 py-2 text-[11px] font-semibold text-foreground/70">
+            Paper mode uses crisp ink-saver Monochrome B&amp;W for clean exam printing.
+          </div>
+        )}
         <PopupSection title="Document Style">
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Document style">
             {REPORT_THEME_LIST.map(t => {
@@ -585,7 +617,7 @@ export default function ReportPreviewPage({ data, onBack }: { data: ReportPrevie
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-black">Export &amp; Share</h3>
-                <p className="text-[11px] text-foreground/50">{activeThemeMeta.name} style · {total} page{total === 1 ? '' : 's'}</p>
+                <p className="text-[11px] text-foreground/50">{isExam ? 'Monochrome B&W Paper' : `${activeThemeMeta.name} style`} · {total} page{total === 1 ? '' : 's'}</p>
               </div>
               <button type="button" aria-label="Close" onClick={() => setMenu(false)} className="grid h-8 w-8 place-items-center rounded-full bg-foreground/6"><X className="h-4 w-4" /></button>
             </div>

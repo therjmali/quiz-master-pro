@@ -46,29 +46,37 @@ export function rationaleBullets(text: string | undefined | null): string[] {
   return out;
 }
 
+export interface OptionMarkOpts {
+  inlineAnswers: boolean;
+  showUserAnswer: boolean;
+  showBookAnswer?: boolean;
+}
+
 /**
- * Which options get the green check: the correct one on every card (so a skipped question still shows its answer),
+ * Which options get the green check: the correct one on every card when `showBookAnswer` is enabled (so a skipped question still shows its answer),
  * and a red cross on the wrong pick of an attempted question. Only when answers are shown after each question.
  */
-export function markedOptions(it: ReportItem, opts: { inlineAnswers: boolean; showUserAnswer: boolean }): { ok: boolean[]; no: boolean[] } {
+export function markedOptions(it: ReportItem, opts: OptionMarkOpts): { ok: boolean[]; no: boolean[] } {
   const ok = it.options.map(() => false), no = it.options.map(() => false);
   if (!opts.inlineAnswers || it.status === 'unknown') return { ok, no };
+  const showCorrect = opts.showBookAnswer !== false;
   it.options.forEach((o, i) => {
     const t = o.trim();
-    if (it.correct.some(c => c.trim() === t)) ok[i] = true;
+    if (showCorrect && it.correct.some(c => c.trim() === t)) ok[i] = true;
     else if (opts.showUserAnswer && it.status === 'wrong' && it.user !== null && String(it.user).trim() === t) no[i] = true;
   });
   return { ok, no };
 }
 
 /**
- * Which option TEXTS are drawn bold + coloured (green = the answer, red = your wrong pick). This replaces the old separate
+ * Which option TEXTS are drawn bold + coloured (green = the answer when `showBookAnswer` is enabled, red = your wrong pick). This replaces the old separate
  * "Ans. - (B) …" line, so unlike the check marks it also covers an item without a status (the answer must still show somewhere).
  * Only when answers are shown after each question.
  */
-export function emphasisOptions(it: ReportItem, opts: { inlineAnswers: boolean; showUserAnswer: boolean }): { ok: boolean[]; no: boolean[] } {
+export function emphasisOptions(it: ReportItem, opts: OptionMarkOpts): { ok: boolean[]; no: boolean[] } {
   if (!opts.inlineAnswers) return { ok: it.options.map(() => false), no: it.options.map(() => false) };
   const m = markedOptions(it, opts);
-  const ok = it.options.map(o => it.correct.some(c => c.trim() === o.trim()));
+  const showCorrect = opts.showBookAnswer !== false;
+  const ok = showCorrect ? it.options.map(o => it.correct.some(c => c.trim() === o.trim())) : it.options.map(() => false);
   return { ok, no: m.no };
 }

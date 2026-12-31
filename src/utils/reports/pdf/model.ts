@@ -35,15 +35,25 @@ export function reportFilename(kind: ReportKind, results: QuizResult[], ext: str
   return ['RJQuiz', KIND_FILE[kind], title, subject, d].filter(Boolean).join('_') + '.' + ext;
 }
 
-/** How a kind should look by default (the user can override answers / user-answer in the preview). */
+/** How a kind should look by default (the user can override answers / user-answer / book-answer in the preview). */
 export function styleFor(kind: ReportKind, base: Partial<ReportStyle> = {}, examInline = false): ReportStyle {
   const s: ReportStyle = { ...DEFAULT_STYLE, ...base };
-  const answers: AnswerMode = kind === 'exam' ? (examInline ? 'inline' : 'key') : 'inline';
-  // An exam paper keeps the classic two-column paper look; every other report gets the premium dashboard.
+  const answers: AnswerMode = base.answers ?? (kind === 'exam' ? (examInline ? 'inline' : 'key') : 'inline');
+  // An exam paper keeps the classic monochrome paper look; every other report gets the premium dashboard.
   const template = base.template ?? (kind === 'exam' ? 'classic' : 'master');
   const layoutTheme = base.layoutTheme ?? s.layoutTheme ?? 'theme';
+  const showBookAnswer = base.showBookAnswer ?? (kind === 'exam' ? examInline || answers === 'inline' : true);
   // Always prefix question text with question number in all reports and exam papers
-  return { ...s, template, layoutTheme, answers, showUserAnswer: kind === 'all' || kind === 'wrong' ? s.showUserAnswer : false, mono: kind === 'exam' ? true : undefined, examNumbers: true };
+  return {
+    ...s,
+    template,
+    layoutTheme,
+    answers,
+    showUserAnswer: kind === 'all' || kind === 'wrong' ? s.showUserAnswer : (kind === 'exam' ? base.showUserAnswer === true : false),
+    showBookAnswer,
+    mono: kind === 'exam' ? true : undefined,
+    examNumbers: true,
+  };
 }
 
 const correctOf = (q: QuizQuestion): string[] => (q.kind === 'multiple' ? correctOptionsOf(q) : (q.correctAnswers && q.correctAnswers.length ? q.correctAnswers : [q.correctAnswer])).filter(Boolean);

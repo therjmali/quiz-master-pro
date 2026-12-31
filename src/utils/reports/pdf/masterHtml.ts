@@ -272,16 +272,20 @@ function renderReportVisualBlocks(blocks?: readonly VisualContentBlock[], imageU
 function questionCard(it: ReportItem, style: ReportStyle): string {
   const st = STATUS[it.status] ?? STATUS.unknown;
   const inline = style.answers === 'inline';
+  const showBookAns = style.showBookAnswer !== false;
   const options = it.options ?? [];
   const lvl = levelOf(it.difficulty);
-  const m = markedOptions(it, { inlineAnswers: inline, showUserAnswer: style.showUserAnswer });
-  const em = emphasisOptions(it, { inlineAnswers: inline, showUserAnswer: style.showUserAnswer });
+  const m = markedOptions(it, { inlineAnswers: inline, showUserAnswer: style.showUserAnswer, showBookAnswer: showBookAns });
+  const em = emphasisOptions(it, { inlineAnswers: inline, showUserAnswer: style.showUserAnswer, showBookAnswer: showBookAns });
   const icon = it.status === 'correct' || it.status === 'wrong' || it.status === 'skipped' ? STATUS_EMOJI[it.status] : '';
   const label = it.status === 'correct' ? 'Correct' : it.status === 'wrong' ? 'Incorrect' : it.status === 'skipped' ? 'Skipped' : '';
 
   const head = `<div class="qh">${icon ? `<span class="st" role="img" aria-label="${label}">${icon}</span>` : ''}<span class="qn">Q${it.n}.</span>${lvl ? `<span class="dl" role="img" aria-label="${lvl}">${DIFF_EMOJI[lvl]}</span>` : ''}<span class="qt">${esc(it.question || '(no question text)')}</span></div>${renderReportVisualBlocks(it.visualBlocks, it.imageUrl)}`;
-  const opts = options.length
-    ? `<div class="opts">${options.map((o, i) => `<div class="opt${em.ok[i] ? ' is-ok' : em.no[i] ? ' is-no' : ''}"><span class="ot"><b>(${L(i)})</b> ${esc(o)}${renderReportVisualBlocks(it.optionBlocks?.[i])}</span>${m.ok[i] ? '<span class="mk ok" aria-label="Correct answer">✓</span>' : m.no[i] ? '<span class="mk no" aria-label="Your answer">✗</span>' : ''}</div>`).join('')}</div>`
+  const directAns = (inline && showBookAns && (it.correct?.length ?? 0) > 0 && !em.ok.some(Boolean))
+    ? `<div class="opt is-ok"><span class="ot">${esc(it.correct.join(', '))}</span><span class="mk ok" aria-label="Correct answer">✓</span></div>`
+    : '';
+  const opts = (options.length || directAns)
+    ? `<div class="opts">${options.map((o, i) => `<div class="opt${em.ok[i] ? ' is-ok' : em.no[i] ? ' is-no' : ''}"><span class="ot"><b>(${L(i)})</b> ${esc(o)}${renderReportVisualBlocks(it.optionBlocks?.[i])}</span>${m.ok[i] ? '<span class="mk ok" aria-label="Correct answer">✓</span>' : m.no[i] ? '<span class="mk no" aria-label="Your answer">✗</span>' : ''}</div>`).join('')}${directAns}</div>`
     : '';
   const rat = (emoji: string, text: string | undefined, ratBlocks?: VisualContentBlock[]) => {
     const bullets = rationaleBullets(text);
