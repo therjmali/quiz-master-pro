@@ -625,7 +625,7 @@ if (checkDist) {
   check('v13 P0-D2: timestamp preservation, folder relinking, cloud shard dedup & repair tools wired', dateFmt.includes('resolveEditedTimestamp') && histEdit.includes('syncFolderLinksAfterEdit') && repair.includes('previewHistoryRepair') && repair.includes('repairHistoryData') && code('src/platform/cloud/sections.ts').includes('historyMonthKey(entry.item.timestamp)'), 'D2 date & repair integrity');
   check('v13 P0-D3: weighted averages, exact pass/perfect checks, raw gain%, 1/3 preset & floor indicator', scoring.includes('weightedAveragePct') && scoring.includes('isExactPass') && scoring.includes('isExactPerfect') && scoring.includes('rawPercentage') && scoring.includes('formatNegMarks') && hero.includes('rawPercentage(') && hero.includes('isExactPass(') && code('src/components/stats/DailyQuizLog.tsx').includes('% of time') && !code('src/components/stats/DailyQuizLog.tsx').includes('≥75%'), 'D3 scoring accuracy');
   check('v13 Sec 6-7 & P1-P2: live menu status card, Score Explainer, Data repair UI, NORCET preset, instant results & UI polish', hdr.includes('menu-quiz-status') && hero.includes('score-explainer-toggle') && dataSec.includes('repairHistoryData(') && tpl.includes('NORCET_PRESET') && res.includes("useState<RevealPhase>('complete')") && !res.includes('truncate max-w-[200px]') && code('src/components/BottomNav.tsx').includes('resultOrigin') && sess.includes('userAnswers, flaggedQuestions, currentIndex'), 'v13 UX & features');
-  check('v13 release files: CHANGELOG, package.json, package-lock.json and ui-qa-v13 wired', read('CHANGELOG.md').includes('## [13.0.0]') && exists('scripts/ui-qa-v13.mjs') && /^13\./.test(pkg.version) && pkg.scripts?.['test:ui:v13'] === 'node scripts/ui-qa-v13.mjs', 'v13 release metadata');
+  check('v13 release files: CHANGELOG, package.json, package-lock.json and ui-qa-v13 wired', read('CHANGELOG.md').includes('## [13.0.0]') && exists('scripts/ui-qa-v13.mjs') && /^1[3-9]\./.test(pkg.version) && pkg.scripts?.['test:ui:v13'] === 'node scripts/ui-qa-v13.mjs', 'v13 release metadata');
 }
 
 // ---------------------------------------------------------------- v13.1.0 Download Report Book Answer toggle & Pro Max B&W Exam Paper
@@ -637,7 +637,22 @@ if (checkDist) {
   const layout = code('src/utils/reports/pdf/layout.ts');
   const preview = code('src/components/reports/ReportPreviewPage.tsx');
   check('v13.1 report book answer toggle & monochrome exam paper contracts', types.includes('showBookAnswer') && model.includes('showBookAnswer') && cardModel.includes('showBookAnswer') && layout.includes('GENERAL INSTRUCTIONS:') && preview.includes('Book answer (Correct answer)'), 'report bookAnswer / exam paper');
-  check('v13.1 release metadata: CHANGELOG, package.json & package-lock.json at 13.1.0', read('CHANGELOG.md').includes('## [13.1.0]') && pkg.version === '13.1.0' && read('package-lock.json').includes('"version": "13.1.0"') && exists('tests/examPaperAndBookAnswer.test.ts'), 'v13.1 release metadata');
+  check('v13.1 release metadata: CHANGELOG, tests & version sequence preserved', read('CHANGELOG.md').includes('## [13.1.0]') && /^1[3-9]\./.test(pkg.version) && exists('tests/examPaperAndBookAnswer.test.ts'), 'v13.1 release metadata');
+}
+
+// ---------------------------------------------------------------- v15.0.0 Saved Quiz Identity, Card States, Practice Parentage, Repair & P1 Fixes
+{
+  const code = rel => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  const saved = code('src/utils/savedQuizSession.ts');
+  const link = code('src/utils/historyLink.ts');
+  const draftsCode = code('src/utils/drafts.ts');
+  const repair = code('src/utils/historyRepair.ts');
+  const weak = code('src/components/results/WeakTopicsSummary.tsx');
+  const fm = code('src/components/library/FileManager.tsx');
+  const tm = code('src/platform/textMotion.ts');
+  check('v15 P0: savedQuizSession, unified historyLink, 50 drafts & data repair contracts', saved.includes('buildSavedQuizStartPlan') && saved.includes('buildPracticeMistakesPlan') && saved.includes('deriveSavedCardState') && link.includes('sourceFileId') && draftsCode.includes('MAX_DRAFTS = 50') && repair.includes('scanBackupDateConflicts') && repair.includes('findLeftoverTitleRepairs'), 'v15 P0 & repair');
+  check('v15 P1: difficulty guard, 2-line wrap default, unified week, subject badge & direct trash', !weak.includes('q.difficulty.charAt') && tm.includes("mode: 'static'") && code('src/components/library/SummaryStatsStrip.tsx').includes("resolveStatsRangeBounds('week')") && fm.includes('getSubjectColors') && exists('scripts/ui-qa-v15.mjs') && pkg.scripts?.['test:ui:v15'] === 'node scripts/ui-qa-v15.mjs', 'v15 P1 & QA wiring');
+  check('v15.0.0 release metadata: CHANGELOG, package.json, package-lock.json & tests/v15Fixes.test.ts', read('CHANGELOG.md').includes('## [15.0.0]') && pkg.version === '15.0.0' && read('package-lock.json').includes('"version": "15.0.0"') && exists('tests/v15Fixes.test.ts'), 'v15.0.0 release metadata');
 }
 
 // ---------------------------------------------------------------- report

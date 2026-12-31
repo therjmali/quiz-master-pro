@@ -157,10 +157,10 @@ export default function OverflowText({
   const distance = Math.max(1, textWidth + gapPx);
   const durationSec = Math.max(4, Math.min(28, distance / SPEED_PX_PER_SEC[speed]));
 
-  if (!overflows || effectiveMode === 'static') {
+  if (effectiveMode === 'static' || !overflows) {
     return (
-      <Tag ref={containerRef as React.RefObject<never>} className={`block min-w-0 truncate ${className}`}>
-        <span ref={measureRef} className="inline-block whitespace-nowrap">{children}</span>
+      <Tag ref={containerRef as React.RefObject<never>} className={`block min-w-0 line-clamp-2 break-words ${className}`}>
+        <span ref={measureRef} className={effectiveMode === 'static' ? 'inline break-words' : 'inline-block whitespace-nowrap'}>{children}</span>
       </Tag>
     );
   }

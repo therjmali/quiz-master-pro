@@ -720,7 +720,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
               <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
                 <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">⏱ Study</div>
                 <div className="text-sm font-black text-foreground mt-0.5">{fmtHours(monthHours)}</div>
-                <div className="text-[10px] text-foreground/45">~{fmtHours(monthAvgDailySec)}/day</div>
+                <div className="text-[10px] text-foreground/45" title="Average study time across active days">~{fmtHours(monthAvgDailySec)}/active day</div>
               </div>
               <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
                 <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">✓ Quizzes</div>

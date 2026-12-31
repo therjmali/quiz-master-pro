@@ -229,35 +229,40 @@ export default function FolderStatsPanel({ node, history }: { node: FileNode; hi
             <div className="relative z-10">
               <p className="text-[10px] font-black text-foreground/35 uppercase tracking-widest mb-1.5">Score Trend</p>
               <div className="bg-foreground/[0.03] border border-border/50 rounded-2xl p-3">
-                <svg viewBox="0 0 200 40" className="w-full h-12" preserveAspectRatio="none">
-                  {/* Grid lines */}
-                  <line x1="0" y1="10" x2="200" y2="10" stroke="currentColor" strokeWidth="0.3" className="text-foreground/10" />
-                  <line x1="0" y1="20" x2="200" y2="20" stroke="currentColor" strokeWidth="0.3" className="text-foreground/10" />
-                  <line x1="0" y1="30" x2="200" y2="30" stroke="currentColor" strokeWidth="0.3" className="text-foreground/10" />
-                  {/* Area fill */}
-                  <polygon
-                    points={`0,40 ${perf.scores.map((s, i) => `${(i / Math.max(perf.scores.length - 1, 1)) * 200},${40 - (s / 100) * 40}`).join(' ')} 200,40`}
-                    className={pctColor(perf.avgPercentage)}
-                    fill="currentColor" opacity="0.08"
-                  />
-                  {/* Line */}
-                  <polyline
-                    points={perf.scores.map((s, i) => `${(i / Math.max(perf.scores.length - 1, 1)) * 200},${40 - (s / 100) * 40}`).join(' ')}
-                    fill="none" stroke="currentColor" strokeWidth="2"
-                    className={pctColor(perf.avgPercentage)}
-                    strokeLinecap="round" strokeLinejoin="round"
-                  />
-                  {/* Dots */}
-                  {perf.scores.map((s, i) => (
-                    <circle key={i}
-                      cx={(i / Math.max(perf.scores.length - 1, 1)) * 200}
-                      cy={40 - (s / 100) * 40}
-                      r="2.5" fill="currentColor"
-                      className={pctColor(s)}
+                <div className="relative w-full h-12">
+                  <svg viewBox="0 0 200 40" className="w-full h-full" preserveAspectRatio="none">
+                    {/* Grid lines */}
+                    <line x1="0" y1="10" x2="200" y2="10" stroke="currentColor" strokeWidth="0.6" vectorEffect="non-scaling-stroke" className="text-foreground/10" />
+                    <line x1="0" y1="20" x2="200" y2="20" stroke="currentColor" strokeWidth="0.6" vectorEffect="non-scaling-stroke" className="text-foreground/10" />
+                    <line x1="0" y1="30" x2="200" y2="30" stroke="currentColor" strokeWidth="0.6" vectorEffect="non-scaling-stroke" className="text-foreground/10" />
+                    {/* Area fill */}
+                    <polygon
+                      points={`0,40 ${perf.scores.map((s, i) => `${(i / Math.max(perf.scores.length - 1, 1)) * 200},${40 - (s / 100) * 40}`).join(' ')} 200,40`}
+                      className={pctColor(perf.avgPercentage)}
+                      fill="currentColor" opacity="0.08"
                     />
-                  ))}
-                </svg>
-                <div className="flex items-center justify-between mt-1">
+                    {/* Line (non-scaling-stroke stays crisp; circular dots rendered as CSS discs below) */}
+                    <polyline
+                      points={perf.scores.map((s, i) => `${(i / Math.max(perf.scores.length - 1, 1)) * 200},${40 - (s / 100) * 40}`).join(' ')}
+                      fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"
+                      className={pctColor(perf.avgPercentage)}
+                      strokeLinecap="round" strokeLinejoin="round"
+                    />
+                  </svg>
+                  {perf.scores.map((s, i) => {
+                    const leftPct = (i / Math.max(perf.scores.length - 1, 1)) * 100;
+                    const topPct = 100 - Math.max(0, Math.min(100, s));
+                    const clr = s >= 80 ? 'bg-emerald-500' : s >= 60 ? 'bg-amber-500' : 'bg-red-500';
+                    return (
+                      <span
+                        key={i}
+                        className={`pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card ${clr}`}
+                        style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between mt-1.5">
                   <span className="text-[8px] text-foreground/20">{perf.scores.length} attempts</span>
                   <div className="flex items-center gap-1">
                     <span className="text-[8px] text-foreground/25">First: {perf.scores[0]}%</span>

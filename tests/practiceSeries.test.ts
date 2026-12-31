@@ -105,7 +105,7 @@ test('series: 100 questions in 4 parts -> 4 drafts of 25, named by range, part 1
 
   createSeriesDrafts(series, 9000);
   const list = listDrafts();
-  assert.equal(list.length, 9, '5 own + 4 practice parts');
+  assert.equal(list.length, MAX_DRAFTS + 4, `${MAX_DRAFTS} own + 4 practice parts`);
   assert.equal(list.filter(d => !d.series).length, MAX_DRAFTS);
   assert.deepEqual(list.filter(d => d.series).map(d => d.series!.part), [1, 2, 3, 4], 'Part 1 is the newest, so it reads first');
 });

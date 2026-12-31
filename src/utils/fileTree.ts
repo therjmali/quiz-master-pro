@@ -1,4 +1,4 @@
-import { QuizQuestion } from '../types/quiz';
+import { QuizQuestion, QuizSettings } from '../types/quiz';
 import { idbGet, idbSet } from './indexedDB';
 import type { QuestionVisualFields } from '../question/visualParse';
 import { toLocalDateISO } from './dateFormat';
@@ -38,6 +38,8 @@ export interface FileNode {
   sourceResultId?: string;
   sourceTimestamp?: number;
   quizHash?: string;
+  /** Saved quiz-specific rules overrides (applied when starting from this card). */
+  rules?: Partial<QuizSettings>;
   // Bookmark-specific
   bookmarkData?: BookmarkData;
 }
@@ -618,7 +620,7 @@ export function renameNode(root: FileNode, nodeId: string, newName: string): Fil
 }
 
 /** Update node properties */
-export function updateNode(root: FileNode, nodeId: string, patch: Partial<Pick<FileNode, 'name' | 'icon' | 'posterUrl' | 'description' | 'tags' | 'questions' | 'sourceResultId' | 'sourceTimestamp' | 'quizHash'>>): FileNode {
+export function updateNode(root: FileNode, nodeId: string, patch: Partial<Pick<FileNode, 'name' | 'icon' | 'posterUrl' | 'description' | 'tags' | 'questions' | 'sourceResultId' | 'sourceTimestamp' | 'quizHash' | 'rules'>>): FileNode {
   const node = findNode(root, nodeId);
   if (node) {
     Object.assign(node, patch);

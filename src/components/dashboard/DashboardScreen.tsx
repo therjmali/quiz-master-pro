@@ -381,7 +381,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
         <SmartNudgeBanner history={history} onAction={onStartCreate} />
       )}
 
-      {/* Drafts: every quiz you left (max 5), also from your other devices */}
+      {/* Drafts: every quiz you left (max 50), also from your other devices */}
       {onResumeDraft && <DraftsRail onResume={onResumeDraft} />}
 
       {/* Fallback if the app was killed before the first draft was written */}
@@ -607,7 +607,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
 
       {/* Learning Intelligence */}
       {filteredHistory.length >= 2 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch [&>*:last-child:nth-child(odd)]:md:col-span-2">
           {vis.dashboardWidgets && vis.examReadiness && (
             <WidgetErrorBoundary name="Exam Readiness">
               <ExamReadinessCard history={filteredHistory} />

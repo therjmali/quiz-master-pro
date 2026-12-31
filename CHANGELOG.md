@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [15.0.0] - 2026-12-31
+
+**P0 Saved Quiz Session Identity, Unified Matching, 3-State Folder Cards, Practice Mistakes Parentage, Backup Date & Title Repair, and P1 Stability/Layout Polish Release.**
+
+### Fixed (P0 Identity, Links, Dates & Practice Flow)
+- **Saved-Quiz Session Starter (`savedQuizSession.ts`, `App.tsx`, `FileManager.tsx`, `useQuizSession.ts`, `QuizProvider.tsx`):**
+  - Added `buildSavedQuizStartPlan()` so opening a saved quiz applies the card's title, subject, and saved rules (else active default template rules) — never inheriting leftover session titles, subjects, or mock flags — while stamping `sourceFileId` and `quizHash` across sessions, drafts, and completed attempts without duplicating folder cards.
+- **Folder Date Preservation & 3-State Cards (`FileManager.tsx`, `savedQuizSession.ts`):**
+  - Added `deriveSavedCardState()` showing `Not started` (`Added DD/MM/YYYY` from `createdAt`), `In progress · x/N` (`Saved DD/MM/YYYY` and draft progress ring), and `Completed` / `Retake · x/N` (latest attempt `%`, Pass/Fail, attempt count, and latest attempt date) — never displaying `node.updatedAt` for linked quizzes.
+  - Pre-filled the Organizer `Edit Details` dialog from linked attempt metadata and delegated unchanged timestamps cleanly through `resolveEditedTimestamp()` + `<DmyDateInput>`, preventing unrelated edits from zeroing or overwriting attempt dates.
+- **Unified Linking & Drafts (`historyLink.ts`, `drafts.ts`, `useQuizSession.ts`):**
+  - Unified `resolveLinkedResults()` matching order (`id / sourceTimestamp` -> `sourceFileId` -> `quizHash` across summary & full records -> retake family -> conservative legacy rules).
+  - Raised `MAX_DRAFTS` from `5` to `50` and persisted `sourceFileId`, `quizHash`, and `practiceMeta` on active sessions and drafts so interrupted practice/retake runs resume cleanly.
+- **Practice Mistakes Parentage (`savedQuizSession.ts`, `QuizProvider.tsx`, `LibraryScreen.tsx`, `App.tsx`):**
+  - Unified "Practice mistakes" across Results, Library History, and Folders via `buildPracticeMistakesPlan()` / `startPracticeFromResult()`, always recording `attemptType: 'practice'`, `parentQuizId`, `parentQuizTimestamp`, parent title, and parent subject.
+
+### Added (Section 4 Data Self-Check & Repair)
+- **Backup Overwritten-Date & Leftover-Title Recovery (`backup/engine.ts`, `historyRepair.ts`, `sectionsPlatform.tsx`):**
+  - Added `readBackupSections()`, `scanBackupDateConflicts()`, and `findLeftoverTitleRepairs()` to preview earlier backup timestamps (matched by `id`) and mismatched leftover titles (matched by `quizHash` to saved files) alongside orphan & folder-link repairs, paired with one-tap `Safety backup JSON` export.
+
+### Fixed (P1 Crashes, Charts, Typography & Layout Polish)
+- **Crash & Normalization Hardening (`WeakTopicsSummary.tsx`, `historyStore.ts`, `useHistorySync.ts`, `useQuestionFix.tsx`):**
+  - Guarded missing `q.difficulty` in `WeakTopicsSummary.tsx`, added `normalizeLoadedQuestion()` / `normalizeLoadedResult()` defaults on history load, and recomputed `quizHash` when "Apply to all" updates saved files.
+- **Charts, Cards, Typography & Responsive Polish (`FolderStatsBar.tsx`, `FileManager.tsx`, `textMotion.ts`, `OverflowText.tsx`, `SummaryStatsStrip.tsx`, `LibraryScreen.tsx`, `StudyCalendar.tsx`, `Navbar.tsx`, `index.css`, `HeroClock.tsx`, `DashboardScreen.tsx`, `PremiumHeader.tsx`, `LibraryToolbar.tsx`):**
+  - Rendered circular CSS dot markers over non-scaling SVG Score Trend curves in `FolderStatsBar` (no oval distortion), removed duplicate percentage/question counts on folder cards, wired folder Trash directly to Delete confirmation, and aligned folder subject tags with `getSubjectColors()`.
+  - Defaulted long titles to a readable 2-line wrap (`mode: 'static'`), unified `"This Week"` boundaries via `resolveStatsRangeBounds('week')`, clarified `~.../active day` in `StudyCalendar`, strengthened the `.qmp-navbar` scrim against scrolled bleed-through, populated `HeroClock` landscape telemetry, and bumped `⋯` menu status text to `>= 12px`.
+
 ## [13.1.0] - 2026-12-31
 
 **Download Report `Book Answer (Correct Answer)` Include Control & Pro Max Monochrome Exam Paper Layout.**

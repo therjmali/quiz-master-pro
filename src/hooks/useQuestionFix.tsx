@@ -7,6 +7,7 @@ import { getQuizDetailFromIDB, storeQuizDetail, IDB_HISTORY_KEY } from './useHis
 import { setHistory as setHistoryStore } from '../utils/historyStore';
 import { idbSet } from '../utils/indexedDB';
 import { loadFileTree, saveFileTree, type FileNode } from '../utils/fileTree';
+import { quizHashFor } from '../utils/quizHash';
 import { loadMistakeStore, saveMistakeStore } from '../utils/globalMistakes';
 import { refreshOriginalScoreAfterFix } from '../utils/negativeMarkingStore';
 import { isAnswerCorrect } from '../question/answers';
@@ -62,7 +63,7 @@ function mapTree(root: FileNode, matchKey: string, change: FixChange, options: r
     let next = n;
     if (n.type === 'file' && n.questions?.length) {
       const out = fixQuestionList(n.questions, matchKey, change, options);
-      if (out.changed > 0) { files++; next = { ...next, questions: out.list, updatedAt: Date.now() }; }
+      if (out.changed > 0) { files++; next = { ...next, questions: out.list, quizHash: out.list ? quizHashFor(out.list) : next.quizHash, updatedAt: Date.now() }; }
     }
     if (n.type === 'bookmark' && n.bookmarkData && questionKey(n.bookmarkData.question) === matchKey && sameOptionSet(n.bookmarkData.options, options)) {
       const b = n.bookmarkData;

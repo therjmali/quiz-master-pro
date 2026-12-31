@@ -82,6 +82,9 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
           timeLeftPerQ: timeLeftPerQRef.current, forcedNext: forcedNextRef.current,
           totalTimeLeft: totalTimeLeftRef.current, savedAt: Date.now(),
           targetFolderId: targetFolderIdRef.current,
+          sourceFileId: sourceFileIdRef.current,
+          quizHash: sourceQuizHashRef.current,
+          practiceMeta: practiceMetaRef.current,
         }));
       } catch { /* storage full */ }
     }, 350);
@@ -103,6 +106,9 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     timeLeftPerQ: timeLeftPerQRef.current, forcedNext: forcedNextRef.current,
     totalTimeLeft: totalTimeLeftRef.current, savedAt: Date.now(),
     targetFolderId: targetFolderIdRef.current,
+    sourceFileId: sourceFileIdRef.current,
+    quizHash: sourceQuizHashRef.current,
+    practiceMeta: practiceMetaRef.current,
   }), [settingsRef]);
   /**
    * Keeps the quiz in Drafts (max 5, one per quiz, synced). `force` (leaving, background) always saves.
@@ -130,6 +136,9 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
         timeLeftPerQ: timeLeftPerQRef.current, forcedNext: forcedNextRef.current,
         totalTimeLeft: totalTimeLeftRef.current, savedAt: Date.now(),
         targetFolderId: targetFolderIdRef.current,
+        sourceFileId: sourceFileIdRef.current,
+        quizHash: sourceQuizHashRef.current,
+        practiceMeta: practiceMetaRef.current,
       }));
     } catch {}
   }, [settingsRef]);
@@ -146,6 +155,9 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
         timeLeftPerQ: timeLeftPerQRef.current, forcedNext: forcedNextRef.current,
         totalTimeLeft: totalTimeLeftRef.current, savedAt: Date.now(),
         targetFolderId: targetFolderIdRef.current,
+        sourceFileId: sourceFileIdRef.current,
+        quizHash: sourceQuizHashRef.current,
+        practiceMeta: practiceMetaRef.current,
       }));
     } catch {}
   }, [settingsRef, saveDraftNow]);
@@ -190,22 +202,32 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     return () => clearInterval(interval);
   }, [saveSessionNow]);
 
-  // Practice metadata stored when startQuiz is called with practice info
-  const practiceMetaRef = useRef<{ attemptType?: 'main' | 'practice'; attemptNumber?: number; parentQuizTimestamp?: number; parentQuizId?: string } | null>(null);
+  // Practice & source identity metadata stored when startQuiz is called
+  const practiceMetaRef = useRef<{ attemptType?: 'main' | 'practice'; attemptNumber?: number; parentQuizTimestamp?: number; parentQuizId?: string; sourceFileId?: string } | null>(null);
+  const sourceFileIdRef = useRef<string | undefined>(undefined);
+  const sourceQuizHashRef = useRef<string | undefined>(undefined);
 
   // Target folder for auto-filing after quiz completion
   const targetFolderIdRef = useRef<string | null>(null);
   const [targetFolderId, setTargetFolderId] = useState<string | null>(null);
   useEffect(() => { targetFolderIdRef.current = targetFolderId; }, [targetFolderId]);
 
-  const startQuiz = useCallback((questions: QuizQuestion[], practiceMeta?: { attemptType?: 'main' | 'practice'; attemptNumber?: number; parentQuizTimestamp?: number; parentQuizId?: string }) => {
+  const startQuiz = useCallback((questions: QuizQuestion[], practiceMeta?: { attemptType?: 'main' | 'practice'; attemptNumber?: number; parentQuizTimestamp?: number; parentQuizId?: string; sourceFileId?: string; quizHash?: string }) => {
     if (timerRef.current) clearInterval(timerRef.current);
     finishedRef.current = false; // a new run of a quiz
     localStorage.removeItem(SESSION_KEY);
     setHasSavedSession(false);
     questionTimingsRef.current = [];
     questionStartAccRef.current = 0;
-    practiceMetaRef.current = practiceMeta || null;
+    sourceFileIdRef.current = practiceMeta?.sourceFileId;
+    sourceQuizHashRef.current = practiceMeta?.quizHash || quizHashFor(questions) || undefined;
+    practiceMetaRef.current = practiceMeta?.attemptType ? {
+      attemptType: practiceMeta.attemptType,
+      attemptNumber: practiceMeta.attemptNumber,
+      parentQuizTimestamp: practiceMeta.parentQuizTimestamp,
+      parentQuizId: practiceMeta.parentQuizId,
+      sourceFileId: practiceMeta.sourceFileId,
+    } : null;
     const s = settingsRef.current;
     const { ordered, secondsPerQuestion: tl, totalSeconds: totalSecs } = prepareQuiz(questions, s);
     totalTimeLeftRef.current = totalSecs;
@@ -287,6 +309,9 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
         totalTimeLeft: totalSeconds,
         savedAt: Date.now(),
         targetFolderId: targetFolderIdRef.current,
+        sourceFileId: sourceFileIdRef.current,
+        quizHash: sourceQuizHashRef.current,
+        practiceMeta: practiceMetaRef.current,
       }));
     } catch { /* storage full */ }
 
@@ -298,10 +323,14 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
       const raw = localStorage.getItem(SESSION_KEY);
       if (!raw) return false;
       finishedRef.current = false;
-      practiceMetaRef.current = null; // a resumed quiz is a normal quiz, never a left-over practice link from an earlier run
+      practiceMetaRef.current = null; // a resumed quiz clears any stale practice link unless saved draft carried one
       const { quizData: qd, settings: qs, currentIndex: ci, userAnswers: ua,
         flaggedQuestions: fq, accumulatedTime: at, timeLeftPerQ: tl,
-        forcedNext: fn, totalTimeLeft: ttl, targetFolderId: savedFolderId } = JSON.parse(raw);
+        forcedNext: fn, totalTimeLeft: ttl, targetFolderId: savedFolderId,
+        sourceFileId: savedFileId, quizHash: savedHash, practiceMeta: savedPracticeMeta } = JSON.parse(raw);
+      sourceFileIdRef.current = savedFileId;
+      sourceQuizHashRef.current = savedHash || (qd?.length ? quizHashFor(qd) : undefined);
+      if (savedPracticeMeta) practiceMetaRef.current = savedPracticeMeta;
       if (savedFolderId) { setTargetFolderId(savedFolderId); targetFolderIdRef.current = savedFolderId; }
       const currentSettings = settingsRef.current;
       // The quiz's OWN saved settings win (timer, marks, mode…); app-wide settings only fill in what the
@@ -404,7 +433,10 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
       quizTitle: normalizeQuizTitle(s.quizTitle || '') || undefined,
       subject: normalizeQuizTitle(s.subject || '') || undefined,
       passMark: s.passMark, questionTimings,
-      quizHash: quizHashFor(qd) || undefined,
+      quizHash: sourceQuizHashRef.current || quizHashFor(qd) || undefined,
+      ...(sourceFileIdRef.current || practiceMetaRef.current?.sourceFileId
+        ? { sourceFileId: sourceFileIdRef.current || practiceMetaRef.current?.sourceFileId }
+        : {}),
       scoring: { marksPerQuestion: s.marksPerQuestion, negativeMarking: s.negativeMarking, negativeMarks: s.negativeMarks, ...(s.partialMarking ? { partialMarking: true } : {}) },
       confidenceLevels: confidences.some(c => c !== null) ? [...confidences] : undefined,
       attemptType: practiceMetaRef.current?.attemptType || 'main',

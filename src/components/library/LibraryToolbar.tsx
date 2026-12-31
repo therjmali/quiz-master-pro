@@ -91,7 +91,7 @@ export function ToolbarButton({ icon, label, title, onClick, active = false, bad
       }}
       className={`relative flex-1 min-w-0 h-[46px] rounded-xl flex flex-col items-center justify-center gap-[3px] transition-all active:scale-95 ${
         active ? activeCls : 'text-foreground/45 hover:text-foreground/75 hover:bg-foreground/5'
-      } ${disabled ? 'opacity-35' : ''}`}
+      } ${disabled ? 'opacity-55' : ''}`}
     >
       <span className="relative flex items-center justify-center">
         {icon}
@@ -193,7 +193,7 @@ export function SessionToolbarButton({ history, value, onChange }: {
   const label = value === 'main' ? 'Mode' : value === 'all_practice' ? 'Practice' : `P${value}`;
 
   if (practiceCount === 0) {
-    return <ToolbarButton icon={icon} label="Mode" title="Quiz mode" disabled disabledHint="No practice sessions yet — everything here is a main quiz" />;
+    return <ToolbarButton icon={icon} label="Mode" title="Quiz mode (Practice unlocks after practicing mistakes or retaking)" disabled disabledHint="Practice sessions appear here once you practice mistakes or retake a quiz" />;
   }
 
   return (

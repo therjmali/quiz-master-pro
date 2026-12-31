@@ -1,7 +1,12 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { loadQuizQuestions } from '../../utils/ensureQuestions';
-import { resolveLinkedResult, computeLinkBackfill } from '../../utils/historyLink';
+import { resolveLinkedResult, resolveLinkedResults, computeLinkBackfill } from '../../utils/historyLink';
+import { getSubjectColors } from '../../utils/subjects';
+import { useDrafts, type Draft } from '../../utils/drafts';
+import { deriveSavedCardState } from '../../utils/savedQuizSession';
+import { normalizeQuizTitle } from '../../utils/historyEdit';
+import { DmyDateInput } from '../ui/DmyDateInput';
 import AiRationaleText from '../AiRationaleText';
 import Overlay from '../ui/Overlay';
 import { usePersistedState, usePersistedMap } from '../../hooks/usePersistedState';
@@ -29,7 +34,7 @@ import BookmarksHub from '../bookmarks/BookmarksHub';
 import OverflowText from '../shared/OverflowText';
 import FolderStatsPanel, { InlineFolderStats, GridFolderStats, computeFolderPerformance } from './FolderStatsBar';
 import { QuizQuestion, QuizResult } from '../../types/quiz';
-import { formatDateShort, formatDateDMY, formatDateTimeDMY } from '../../utils/dateFormat';
+import { formatDateShort, formatDateDMY, formatDateTimeDMY, resolveEditedTimestamp, toLocalDateISO, toLocalTimeHM } from '../../utils/dateFormat';
 import { SessionMode, filterBySession, getSessionLabel } from '../SessionSelector';
 import {
   SearchField, Toolbar, ToolbarButton, ToolbarDivider, TrashToolbarButton, SessionToolbarButton, ToolbarSheet, SheetOption, ChipsBar, Chip, TB_ICON,
@@ -43,13 +48,14 @@ import VisualOptionContent from '../visuals/VisualOptionContent';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
-  onPractice: (questions: QuizQuestion[]) => void;
+  onPractice: (questions: QuizQuestion[], sourceResult?: QuizResult) => void;
   onViewResult?: (result: QuizResult) => void;
   history?: QuizResult[];
   onOpenReportPreview?: (data: import('../reports/ReportPreviewPage').ReportPreviewData) => void;
   onEditQuiz?: (id: string, title: string, subject: string, notes?: string, timestamp?: number) => void;
   onHistoryChanged?: () => void;
   onStartQuiz?: (questions: QuizQuestion[]) => void;
+  onStartSavedFile?: (file: FileNode, opts?: { forceRestart?: boolean }) => void;
   /** Jump to the main Trash (Profile -> Trash) */
   onOpenTrash?: () => void;
 }
@@ -159,21 +165,25 @@ function scoreColor(p: number) { return p >= 80 ? 'text-emerald-400' : p >= 60 ?
 function scoreBar(p: number) { return p >= 80 ? 'bg-emerald-500' : p >= 60 ? 'bg-amber-500' : 'bg-red-500'; }
 
 /* ─── Grid Card ─────────────────────────────────────────────────────── */
-function GridCard({ node, selected, selectMode, onOpen, onToggle, onContext, history = [], onPractice, onViewResult, onTogglePin, isPinned, onEdit }: {
+function GridCard({ node, selected, selectMode, onOpen, onToggle, onContext, history = [], drafts = [], onPractice, onViewResult, onTogglePin, isPinned, onEdit, onDelete }: {
   node: FileNode; selected: boolean; selectMode: boolean;
   onOpen: () => void; onToggle: () => void;
   onContext: (e: React.MouseEvent | React.TouchEvent) => void;
   history?: QuizResult[];
-  onPractice?: (qs: QuizQuestion[]) => void;
+  drafts?: Draft[];
+  onPractice?: (qs: QuizQuestion[], sourceResult?: QuizResult) => void;
   onViewResult?: (r: QuizResult) => void;
   onTogglePin?: () => void;
   isPinned?: boolean;
   onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const isFolder = node.type === 'folder';
   const isBookmark = node.type === 'bookmark';
-  const match = useQuizMatch(node, history);
-  const qCount = isFolder ? countQuestions(node) : (node.questions?.length || match?.totalQuestions || 0);
+  const linkedResults = useMemo(() => (isFolder || isBookmark ? [] : resolveLinkedResults(node, history)), [node, history, isFolder, isBookmark]);
+  const cardState = useMemo(() => deriveSavedCardState(node, linkedResults, drafts), [node, linkedResults, drafts]);
+  const match = cardState.latestAttempt;
+  const qCount = isFolder ? countQuestions(node) : cardState.questionCount;
   const longPressRef = useRef<ReturnType<typeof setTimeout>>();
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -182,7 +192,7 @@ function GridCard({ node, selected, selectMode, onOpen, onToggle, onContext, his
   const handleTouchEnd = () => { if (longPressRef.current) clearTimeout(longPressRef.current); };
 
   const effectiveQuestions = node.questions?.length ? node.questions : match?.quizData;
-  const mistakeCount = match?.quizData?.length ? match.quizData.filter((q: QuizQuestion, i: number) => match.userAnswers[i] !== null && match.userAnswers[i] !== q.correctAnswer).length : 0;
+  const mistakeCount = cardState.mistakeCount;
 
   // Bookmark card
   if (isBookmark) {
@@ -260,12 +270,25 @@ function GridCard({ node, selected, selectMode, onOpen, onToggle, onContext, his
   }
 
   // ── Quiz file card (ultra-premium) ──
-  const pct = match?.percentage ?? 0;
+  const pct = cardState.percentage;
   const circumference = 2 * Math.PI * 18;
   const offset = circumference - (pct / 100) * circumference;
-  const barClr = pct >= 80 ? '#10b981' : pct >= 60 ? '#f59e0b' : '#ef4444';
-  const txtClr = scoreColor(pct);
-  const bgClr = match ? (pct >= 80 ? 'bg-emerald-500/12 border-emerald-500/20' : pct >= 60 ? 'bg-amber-500/12 border-amber-500/20' : 'bg-red-500/12 border-red-500/20') : 'bg-accent/8 border-accent/10';
+  const isInProg = cardState.state === 'in_progress' || cardState.state === 'completed_retake';
+  const barClr = !match ? (isInProg ? '#f59e0b' : 'hsl(var(--primary))') : (pct >= 80 ? '#10b981' : pct >= 60 ? '#f59e0b' : '#ef4444');
+  const txtClr = !match ? (isInProg ? 'text-amber-500' : 'text-foreground/60') : scoreColor(pct);
+  const bgClr = match
+    ? (pct >= 80 ? 'bg-emerald-500/12 border-emerald-500/20' : pct >= 60 ? 'bg-amber-500/12 border-amber-500/20' : 'bg-red-500/12 border-red-500/20')
+    : isInProg
+      ? 'bg-amber-500/10 border-amber-500/25'
+      : 'bg-accent/8 border-accent/15';
+  const pillCls =
+    cardState.state === 'not_started'
+      ? 'bg-foreground/[0.06] border-border text-foreground/70'
+      : isInProg
+        ? 'bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-300'
+        : cardState.passed
+          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-300'
+          : 'bg-red-500/15 border-red-500/30 text-red-600 dark:text-red-300';
 
   return (
     <div className={`bg-card border rounded-2xl overflow-hidden shadow-sm transition-all duration-200 ${
@@ -286,35 +309,31 @@ function GridCard({ node, selected, selectMode, onOpen, onToggle, onContext, his
         </div>
       )}
       <button onClick={selectMode ? onToggle : onOpen} className="w-full p-3 pb-2 text-left active:bg-foreground/5">
-        {match ? (
+        {match || isInProg ? (
           <div className={`w-full aspect-[4/3] rounded-2xl mb-2.5 flex flex-col items-center justify-center ${bgClr} border gap-1.5`}>
-            <div className="relative w-16 h-16">
-              <svg className="w-16 h-16 -rotate-90" viewBox="0 0 40 40">
+            <div className="relative w-14 h-14">
+              <svg className="w-14 h-14 -rotate-90" viewBox="0 0 40 40">
                 <circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" className="text-foreground/5" strokeWidth="2.5" />
                 <circle cx="20" cy="20" r="18" fill="none" stroke={barClr} strokeWidth="2.5" strokeLinecap="round"
                   strokeDasharray={circumference} strokeDashoffset={offset} className="transition-all duration-500" />
               </svg>
-              <span className={`absolute inset-0 flex items-center justify-center text-lg font-black ${txtClr}`}>{pct}%</span>
+              <span className={`absolute inset-0 flex items-center justify-center text-base font-black ${txtClr}`}>{pct}%</span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[8px] font-bold text-emerald-400 bg-emerald-500/10 px-1 py-0.5 rounded">✓{match.correct}</span>
-              <span className="text-[8px] font-bold text-red-400 bg-red-500/10 px-1 py-0.5 rounded">✗{match.wrong}</span>
-              {match.skipped > 0 && <span className="text-[8px] font-bold text-amber-400 bg-amber-500/10 px-1 py-0.5 rounded">⏭{match.skipped}</span>}
-            </div>
+            <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${pillCls}`}>{cardState.statusPill}</span>
           </div>
         ) : (
           <div className={`w-full aspect-[4/3] rounded-2xl mb-2.5 flex flex-col items-center justify-center ${bgClr} border gap-1.5`}>
             <span className="text-3xl">📝</span>
-            <span className="text-[8px] font-black uppercase tracking-widest text-accent-foreground/40 bg-accent/15 px-2 py-0.5 rounded-full">New</span>
+            <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${pillCls}`}>{cardState.statusPill}</span>
           </div>
         )}
         <OverflowText as="p" text={node.name} className="text-sm font-bold text-foreground leading-snug">{node.name}</OverflowText>
         <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
           {node.tags && node.tags.length > 0 && (
-            <span className="text-[8px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded-md border border-primary/20 truncate max-w-[80px]">{node.tags[0]}</span>
+            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border truncate max-w-[96px] ${getSubjectColors(node.tags[0]).badge}`}>{node.tags[0]}</span>
           )}
-          <span className="text-[9px] text-foreground/30">{formatDateShort(node.updatedAt)}</span>
-          <span className="text-[9px] text-foreground/25">{qCount} Qs{match ? ` · ${formatTime(match.timeTaken)}` : ''}</span>
+          <span className="text-[10px] text-foreground/45">{cardState.dateLabel}</span>
+          <span className="text-[10px] text-foreground/40">· {qCount} Qs{match ? ` · ${formatTime(match.timeTaken)}` : ''}</span>
         </div>
         {match && (
           <div className="mt-2 h-1.5 bg-muted/40 rounded-full overflow-hidden">
@@ -325,9 +344,9 @@ function GridCard({ node, selected, selectMode, onOpen, onToggle, onContext, his
       {/* Practice Again button */}
       {match && mistakeCount > 0 && onPractice && (
         <div className="px-3 pb-2">
-          <button onClick={(e) => { e.stopPropagation(); const qs = effectiveQuestions || match.quizData; if (qs) onPractice(qs.filter((q, i) => match.userAnswers[i] !== null && match.userAnswers[i] !== q.correctAnswer)); }}
-            className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-[10px] font-bold transition-all hover:bg-amber-500/15 active:scale-[0.98]">
-            <RotateCcw className="w-3 h-3" /> Practice Again ({mistakeCount} mistakes)
+          <button onClick={(e) => { e.stopPropagation(); const qs = effectiveQuestions || match.quizData; if (qs?.length && match.userAnswers?.length) { onPractice(qs.filter((q, i) => match.userAnswers[i] !== null && match.userAnswers[i] !== q.correctAnswer), match); } else if (qs?.length) { onPractice(qs, match); } }}
+            className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-500 dark:text-amber-300 text-[11px] font-bold transition-all hover:bg-amber-500/15 active:scale-[0.98]">
+            <RotateCcw className="w-3 h-3" /> Practice ({mistakeCount})
           </button>
         </div>
       )}
@@ -345,18 +364,12 @@ function GridCard({ node, selected, selectMode, onOpen, onToggle, onContext, his
             <Pencil className="w-3.5 h-3.5" />
           </button>
         )}
-        {/* 3-dot menu for move/copy/delete */}
         <button onClick={(e) => { e.stopPropagation(); onContext(e); }}
           className="flex items-center justify-center px-3 py-2.5 text-[11px] font-bold text-foreground/25 hover:text-foreground/60 hover:bg-foreground/5 transition-all active:scale-95 border-r border-border">
           <MoreVertical className="w-3.5 h-3.5" />
         </button>
-        {match && mistakeCount > 0 && onPractice ? (
-          <button onClick={(e) => { e.stopPropagation(); const qs = effectiveQuestions || match.quizData; if (qs) onPractice(qs.filter((q, i) => match.userAnswers[i] !== null && match.userAnswers[i] !== q.correctAnswer)); }}
-            className="flex-1 flex items-center justify-center gap-1 py-2.5 text-[10px] font-bold text-red-400/80 hover:text-red-300 hover:bg-red-500/5 transition-all active:scale-95">
-            <RotateCcw className="w-3.5 h-3.5" /> ({mistakeCount})
-          </button>
-        ) : <div className="flex-1" />}
-        <button onClick={(e) => { e.stopPropagation(); onContext(e); }}
+        <div className="flex-1" />
+        <button onClick={(e) => { e.stopPropagation(); onDelete ? onDelete() : onContext(e); }}
           className="flex items-center justify-center px-3.5 py-2.5 text-[11px] font-bold text-foreground/25 hover:text-red-400 hover:bg-red-500/5 transition-all active:scale-95 border-l border-border"
           title="Delete">
           <Trash2 className="w-3.5 h-3.5" />
@@ -484,20 +497,25 @@ function QuizScoreIcon({ file, history, size = 'grid' }: { file: FileNode; histo
 }
 
 /* ─── List Row ──────────────────────────────────────────────────────── */
-function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, history = [], onPractice, onViewResult, onTogglePin, isPinned, onEdit }: {
+function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, history = [], drafts = [], onPractice, onViewResult, onTogglePin, isPinned, onEdit, onDelete }: {
   node: FileNode; selected: boolean; selectMode: boolean;
   onOpen: () => void; onToggle: () => void;
   onContext: (e: React.MouseEvent | React.TouchEvent) => void;
   history?: QuizResult[];
-  onPractice?: (qs: QuizQuestion[]) => void;
+  drafts?: Draft[];
+  onPractice?: (qs: QuizQuestion[], sourceResult?: QuizResult) => void;
   onViewResult?: (r: QuizResult) => void;
   onTogglePin?: () => void;
   isPinned?: boolean;
   onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const isFolder = node.type === 'folder';
-  const match = useQuizMatch(node, history);
-  const qCount = isFolder ? countQuestions(node) : (node.questions?.length || match?.totalQuestions || 0);
+  const isBookmark = node.type === 'bookmark';
+  const linkedResults = useMemo(() => (isFolder || isBookmark ? [] : resolveLinkedResults(node, history)), [node, history, isFolder, isBookmark]);
+  const cardState = useMemo(() => deriveSavedCardState(node, linkedResults, drafts), [node, linkedResults, drafts]);
+  const match = cardState.latestAttempt;
+  const qCount = isFolder ? countQuestions(node) : cardState.questionCount;
   const longPressRef = useRef<ReturnType<typeof setTimeout>>();
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -506,9 +524,8 @@ function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, hist
   const handleTouchEnd = () => { if (longPressRef.current) clearTimeout(longPressRef.current); };
 
   const effectiveQuestions = node.questions?.length ? node.questions : match?.quizData;
-  const mistakeCount = match?.quizData?.length ? match.quizData.filter((q: QuizQuestion, i: number) => match.userAnswers[i] !== null && match.userAnswers[i] !== q.correctAnswer).length : 0;
-  const pct = match?.percentage ?? 0;
-  const isBookmark = node.type === 'bookmark';
+  const mistakeCount = cardState.mistakeCount;
+  const pct = cardState.percentage;
 
   // Bookmark list row
   if (isBookmark) {
@@ -587,11 +604,19 @@ function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, hist
     );
   }
 
-  // ── Quiz file row (ultra-premium — matches History card design) ──
-  const scoreBgClr = match ? (pct >= 80 ? 'bg-emerald-500/15 border-emerald-500/30' : pct >= 60 ? 'bg-amber-500/15 border-amber-500/30' : 'bg-red-500/15 border-red-500/30') : '';
-  const ringClr2 = match ? (pct >= 80 ? '#10b981' : pct >= 60 ? '#f59e0b' : '#ef4444') : 'hsl(var(--primary))';
+  // ── Quiz file row (ultra-premium — unified 3-state card) ──
+  const isInProg = cardState.state === 'in_progress' || cardState.state === 'completed_retake';
+  const ringClr2 = match ? (pct >= 80 ? '#10b981' : pct >= 60 ? '#f59e0b' : '#ef4444') : (isInProg ? '#f59e0b' : 'hsl(var(--primary))');
   const circumference2 = 2 * Math.PI * 18;
   const offset2 = circumference2 - (pct / 100) * circumference2;
+  const statusPillCls =
+    cardState.state === 'not_started'
+      ? 'bg-foreground/[0.06] border-border text-foreground/70'
+      : isInProg
+        ? 'bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-300'
+        : cardState.passed
+          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-300'
+          : 'bg-red-500/15 border-red-500/30 text-red-600 dark:text-red-300';
 
   return (
     <div className={`bg-card border rounded-2xl overflow-hidden transition-all duration-200 ${
@@ -613,15 +638,15 @@ function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, hist
               selected ? 'bg-primary border-primary' : 'border-foreground/20'
             }`}>{selected && <span className="text-primary-foreground text-[9px] font-black">✓</span>}</button>
         )}
-        {/* Circular score badge — matches History card design */}
-        {match ? (
+        {/* Circular progress/score badge — single clean score indicator */}
+        {match || isInProg ? (
           <div className="relative w-14 h-14 flex-shrink-0">
             <svg className="w-14 h-14 -rotate-90" viewBox="0 0 40 40">
               <circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" className="text-foreground/5" strokeWidth="2.5" />
               <circle cx="20" cy="20" r="18" fill="none" stroke={ringClr2} strokeWidth="2.5" strokeLinecap="round"
                 strokeDasharray={circumference2} strokeDashoffset={offset2} className="transition-all duration-700" />
             </svg>
-            <span className={`absolute inset-0 flex items-center justify-center text-sm font-black ${scoreColor(pct)}`}>{pct}%</span>
+            <span className={`absolute inset-0 flex items-center justify-center text-sm font-black ${match ? scoreColor(pct) : 'text-amber-500'}`}>{pct}%</span>
           </div>
         ) : (
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/30 to-accent/30 flex items-center justify-center flex-shrink-0 text-xl font-black text-white/80 border border-foreground/10">
@@ -631,23 +656,26 @@ function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, hist
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-2">
             <OverflowText as="p" text={node.name} className="text-sm font-bold text-foreground flex-1 leading-snug">{node.name}</OverflowText>
-            {match && <div className={`flex-shrink-0 text-base font-black px-3 py-1.5 rounded-xl border ${scoreBgClr} ${scoreColor(pct)}`}>{pct}%</div>}
+            <span data-testid="saved-card-status" className={`flex-shrink-0 text-xs font-bold px-2.5 py-1 rounded-xl border ${statusPillCls}`}>
+              {cardState.statusPill}
+            </span>
           </div>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
             {node.tags && node.tags.length > 0 && (
-              <span className="text-[9px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">{node.tags[0]}</span>
+              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${getSubjectColors(node.tags[0]).badge}`}>{node.tags[0]}</span>
             )}
-            <span className="text-[10px] text-foreground/35">{formatDateDMY(node.updatedAt)}</span>
-            <span className="text-[10px] text-foreground/25">·</span>
-            <span className="text-[10px] text-foreground/35">{match ? `${formatTime(match.timeTaken)} · ${match.totalQuestions} Qs` : `${qCount} Qs`}</span>
+            <span className="text-[11px] text-foreground/50">{cardState.dateLabel}</span>
+            <span className="text-[11px] text-foreground/30">·</span>
+            <span className="text-[11px] text-foreground/50">
+              {qCount} Qs{match ? ` · ${formatTime(match.timeTaken)}` : ''}{cardState.attemptCount > 1 ? ` · ${cardState.attemptCount} attempts` : ''}
+            </span>
           </div>
           {match && (
             <>
               <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="text-[9px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded-md">✓{match.correct}</span>
-                <span className="text-[9px] font-bold text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded-md">✗{match.wrong}</span>
-                <span className="text-[9px] font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded-md">⏭{match.skipped}</span>
-                <span className="text-[9px] text-foreground/25 ml-auto">{match.totalQuestions} Qs</span>
+                <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded-md">✓{match.correct}</span>
+                <span className="text-[10px] font-bold text-red-500 bg-red-500/10 px-1.5 py-0.5 rounded-md">✗{match.wrong}</span>
+                <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded-md">⏭{match.skipped}</span>
               </div>
               <div className="mt-2 h-1.5 bg-muted/40 rounded-full overflow-hidden">
                 <div className={`h-full rounded-full transition-all duration-500 ${scoreBar(pct)}`} style={{ width: `${pct}%` }} />
@@ -671,19 +699,18 @@ function ListRow({ node, selected, selectMode, onOpen, onToggle, onContext, hist
             <Pencil className="w-3.5 h-3.5" />
           </button>
         )}
-        {/* 3-dot menu: move/copy/delete */}
         <button onClick={(e) => { e.stopPropagation(); onContext(e as any); }}
           className="flex items-center justify-center gap-1 px-3.5 py-3 text-[11px] font-bold text-foreground/25 hover:text-foreground/60 hover:bg-foreground/5 transition-all active:scale-95 border-r border-border">
           <MoreVertical className="w-3.5 h-3.5" />
         </button>
         {match && mistakeCount > 0 && onPractice ? (
-          <button onClick={(e) => { e.stopPropagation(); const qs = effectiveQuestions || match.quizData; if (qs) onPractice(qs.filter((q, i) => match.userAnswers[i] !== null && match.userAnswers[i] !== q.correctAnswer)); }}
-            className="flex-1 flex items-center justify-center gap-1.5 py-3 text-[11px] font-bold text-red-400/80 hover:text-red-300 hover:bg-red-500/5 transition-all active:scale-95">
+          <button onClick={(e) => { e.stopPropagation(); const qs = effectiveQuestions || match.quizData; if (qs?.length && match.userAnswers?.length) { onPractice(qs.filter((q, i) => match.userAnswers[i] !== null && match.userAnswers[i] !== q.correctAnswer), match); } else if (qs?.length) { onPractice(qs, match); } }}
+            className="flex-1 flex items-center justify-center gap-1.5 py-3 text-xs font-bold text-red-400/85 hover:text-red-300 hover:bg-red-500/5 transition-all active:scale-95">
             <RotateCcw className="w-3.5 h-3.5" /> Practice ({mistakeCount})
           </button>
         ) : <div className="flex-1" />}
-        <button onClick={(e) => { e.stopPropagation(); onContext(e as any); }}
-          className="flex items-center justify-center gap-1.5 px-5 py-3 text-[11px] font-bold text-foreground/25 hover:text-red-400 hover:bg-red-500/5 transition-all active:scale-95 border-l border-border"
+        <button onClick={(e) => { e.stopPropagation(); onDelete ? onDelete() : onContext(e as any); }}
+          className="flex items-center justify-center gap-1.5 px-5 py-3 text-[11px] font-bold text-foreground/30 hover:text-red-400 hover:bg-red-500/5 transition-all active:scale-95 border-l border-border"
           title="Delete">
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -1063,8 +1090,9 @@ const SORT_LABELS = {
 } as const;
 
 /* ─── Main FileManager ──────────────────────────────────────────────── */
-export default function FileManager({ onPractice, onViewResult, history = [], onOpenReportPreview, onEditQuiz, onHistoryChanged, onStartQuiz, onOpenTrash }: Props) {
+export default function FileManager({ onPractice, onViewResult, history = [], onOpenReportPreview, onEditQuiz, onHistoryChanged, onStartQuiz, onStartSavedFile, onOpenTrash }: Props) {
   const fm = useFileManager();
+  const allDrafts = useDrafts();
   const { upload } = useUpload();
   const { togglePin, isPinned } = usePinnedQuizzes();
   const [sessionMode, setSessionMode] = usePersistedState<SessionMode>('fm_session', 'main');
@@ -1130,8 +1158,41 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
   const [coverPhotoTargetId, setCoverPhotoTargetId] = useState<string | null>(null);
   const [reorderMode, setReorderMode] = useState(false);
 
-  // Find matching QuizResult for a file node (uses same multi-strategy matching)
+  // Find matching QuizResult for a file node (uses same unified F4 matching)
   const findMatchingResult = useCallback((node: FileNode): QuizResult | null => resolveLinkedResult(node, sessionHistory), [sessionHistory]);
+
+  const startSavedFile = useCallback((node: FileNode, opts?: { forceRestart?: boolean }) => {
+    if (onStartSavedFile) {
+      onStartSavedFile(node, opts);
+      return;
+    }
+    const qs = node.questions?.length ? node.questions : findMatchingResult(node)?.quizData;
+    if (qs?.length) {
+      if (onStartQuiz) onStartQuiz(qs);
+      else onPractice(qs);
+    } else {
+      toast('📄 No questions in this collection');
+    }
+  }, [onStartSavedFile, findMatchingResult, onStartQuiz, onPractice]);
+
+  const openEditModal = useCallback((node: FileNode) => {
+    setRenameTarget(node);
+    if (node.type === 'file') {
+      const linked = resolveLinkedResult(node, history);
+      const baseTs = linked ? linked.timestamp : (node.createdAt || node.updatedAt);
+      setRenameName(linked?.quizTitle || node.name);
+      setEditSubject(linked?.subject || node.tags?.[0] || '');
+      setEditNotes(linked?.notes || '');
+      setEditDate(toLocalDateISO(baseTs));
+      setEditTime(toLocalTimeHM(baseTs));
+    } else {
+      setRenameName(node.name);
+      setEditSubject(node.tags?.[0] || '');
+      setEditNotes('');
+      setEditDate(toLocalDateISO(node.updatedAt));
+      setEditTime(toLocalTimeHM(node.updatedAt));
+    }
+  }, [history]);
 
   const handleOpenNode = useCallback((node: FileNode) => {
     if (node.type === 'folder') {
@@ -1139,22 +1200,19 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
     } else if (node.type === 'bookmark') {
       setBookmarkPreview(node);
     } else {
-      // Try to find matching result and navigate to it
-      const match = findMatchingResult(node);
-      if (match && onViewResult) {
-        onViewResult(match);
-      } else if (match && !onViewResult) {
-        const qs = match.quizData?.length ? match.quizData : node.questions;
-        if (qs?.length) onPractice(qs);
-        else toast('📄 No questions available');
-      } else if (node.questions && node.questions.length > 0) {
-        toast('📝 No result found — starting quiz…', { duration: 2000 });
-        onPractice(node.questions);
+      const linked = resolveLinkedResults(node, sessionHistory);
+      const cardState = deriveSavedCardState(node, linked, allDrafts);
+      if (cardState.state === 'completed' && cardState.latestAttempt && onViewResult) {
+        onViewResult(cardState.latestAttempt);
+      } else if (cardState.state === 'completed_retake' || cardState.state === 'in_progress' || cardState.state === 'not_started') {
+        startSavedFile(node);
+      } else if (cardState.latestAttempt && !onViewResult) {
+        startSavedFile(node);
       } else {
         toast('📄 No questions in this collection');
       }
     }
-  }, [fm, onPractice, onViewResult, findMatchingResult]);
+  }, [fm, sessionHistory, allDrafts, onViewResult, startSavedFile]);
 
   const handleCtx = useCallback((e: React.MouseEvent | React.TouchEvent, nodeId: string) => {
     e.preventDefault();
@@ -1189,8 +1247,9 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
     ] : ctxNode.type === 'bookmark' ? [
       { label: 'View Bookmark', icon: <FolderOpen className="w-3.5 h-3.5" />, onClick: () => setBookmarkPreview(ctxNode) },
     ] : [
-      { label: 'Practice', icon: <Play className="w-3.5 h-3.5" />, onClick: () => { if (ctxNode.questions?.length) onPractice(ctxNode.questions!); else toast('No questions'); } },
-      ...(ctxMatchedResult && onViewResult ? [{ label: 'Retry Quiz', icon: <RotateCw className="w-3.5 h-3.5" />, onClick: () => onViewResult!(ctxMatchedResult) }] : []),
+      { label: 'Start / Resume Quiz', icon: <Play className="w-3.5 h-3.5" />, onClick: () => startSavedFile(ctxNode) },
+      { label: 'Restart from Q1', icon: <RotateCcw className="w-3.5 h-3.5" />, onClick: () => startSavedFile(ctxNode, { forceRestart: true }) },
+      ...(ctxMatchedResult && onViewResult ? [{ label: 'View Result', icon: <RotateCw className="w-3.5 h-3.5" />, onClick: () => onViewResult!(ctxMatchedResult) }] : []),
       ...(ctxMatchedResult ? [{ label: 'Share Result', icon: <Share2 className="w-3.5 h-3.5" />, onClick: async () => {
         const text = `${ctxMatchedResult.quizTitle || 'Quiz'} — ${ctxMatchedResult.percentage}% (${ctxMatchedResult.correct}✓ ${ctxMatchedResult.wrong}✗)`;
         if (navigator.share) { try { await navigator.share({ title: 'Quiz Result', text }); } catch {} }
@@ -1211,7 +1270,7 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
       { label: 'Cut', icon: <Scissors className="w-3.5 h-3.5" />, onClick: () => { fm.clipCut([ctxNode.id]); toast('✂️ Cut — navigate and paste'); } },
       { label: 'Copy', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => { fm.clipCopy([ctxNode.id]); toast('📋 Copied — navigate and paste'); } },
     ] : [
-      { label: 'Edit Details', icon: <Pencil className="w-3.5 h-3.5" />, onClick: () => { setRenameTarget(ctxNode); setRenameName(ctxNode.name); setEditSubject(ctxNode.tags?.[0] || ''); setEditNotes(''); const d = new Date(ctxNode.updatedAt); setEditDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`); setEditTime(`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`); }, divider: true },
+      { label: 'Edit Details', icon: <Pencil className="w-3.5 h-3.5" />, onClick: () => openEditModal(ctxNode), divider: true },
       { label: 'Cut', icon: <Scissors className="w-3.5 h-3.5" />, onClick: () => { fm.clipCut([ctxNode.id]); toast('✂️ Cut — navigate and paste'); } },
       { label: 'Copy', icon: <Copy className="w-3.5 h-3.5" />, onClick: () => { fm.clipCopy([ctxNode.id]); toast('📋 Copied — navigate and paste'); } },
       { label: 'Move To…', icon: <Move className="w-3.5 h-3.5" />, onClick: () => { setMoveNodeIds([ctxNode.id]); setMoveDialogOpen(true); } },
@@ -1233,28 +1292,24 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
 
   const handleRename = () => {
     if (!renameTarget || !renameName.trim()) return;
-    fm.rename(renameTarget.id, renameName.trim());
-    // Update tags (subject) and other metadata
-    const newSubject = editSubject.trim();
+    const cleanName = normalizeQuizTitle(renameName);
+    const newSubject = normalizeQuizTitle(editSubject);
+    const linked: QuizResult | null = renameTarget.type === 'file' ? resolveLinkedResult(renameTarget, history) : null;
+    const baseTs = linked ? linked.timestamp : (renameTarget.createdAt || renameTarget.updatedAt);
+    const newTs = resolveEditedTimestamp(baseTs, editDate, editTime);
+
+    fm.rename(renameTarget.id, cleanName || renameName.trim());
     const updates: Record<string, any> = {};
     if (newSubject) updates.tags = [newSubject];
-    else if (renameTarget.tags?.length) updates.tags = renameTarget.tags; // keep existing
+    else if (renameTarget.tags?.length) updates.tags = renameTarget.tags;
     if (editNotes.trim()) updates.notes = editNotes.trim();
-    // Update timestamp if date changed
-    if (editDate) {
-      const [y, m, d] = editDate.split('-').map(Number);
-      const [hh, mm] = editTime ? editTime.split(':').map(Number) : [0, 0];
-      const built = new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0).getTime();
-      if (built !== renameTarget.updatedAt) updates.updatedAt = built;
-    }
+    if (newTs !== undefined) updates.updatedAt = newTs;
     if (Object.keys(updates).length > 0) fm.update(renameTarget.id, updates);
-    // Sync changes back to quiz history (Stats, Calendar, Cloud)
-    if (onEditQuiz && renameTarget.type === 'file') {
-      const syncResult: QuizResult | null = resolveLinkedResult(renameTarget, history);
-      if (syncResult) {
-        const editId = syncResult.id || String(syncResult.timestamp);
-        onEditQuiz(editId, renameName.trim(), newSubject, editNotes.trim() || undefined, updates.updatedAt);
-      }
+
+    // Sync changes back to quiz history cleanly (passing newTs = undefined unless date/time actually changed!)
+    if (onEditQuiz && linked) {
+      const editId = linked.id || String(linked.timestamp);
+      onEditQuiz(editId, cleanName || renameName.trim(), newSubject, editNotes.trim() || undefined, newTs);
     }
     setRenameTarget(null);
     setEditSubject(''); setEditNotes(''); setEditDate(''); setEditTime('');
@@ -1440,7 +1495,7 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-muted-foreground mb-1 block">Date</label>
-                <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)}
+                <DmyDateInput value={editDate} onChange={e => setEditDate(e.target.value)} aria-label="Date (DD/MM/YYYY)"
                   className="w-full bg-muted border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/60" />
               </div>
               <div>
@@ -1772,11 +1827,13 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
                       onToggle={() => fm.toggleSelect(node.id)}
                       onContext={e => handleCtx(e, node.id)}
                       history={sessionHistory}
+                      drafts={allDrafts}
                       onPractice={onPractice}
                       onViewResult={onViewResult}
                       onTogglePin={node.type === 'file' ? () => togglePin(pinId) : undefined}
                       isPinned={node.type === 'file' ? isPinned(pinId) : false}
-                      onEdit={node.type === 'file' ? () => { setRenameTarget(node); setRenameName(node.name); setEditSubject(node.tags?.[0] || ''); setEditNotes(''); const d = new Date(node.updatedAt); setEditDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`); setEditTime(`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`); } : undefined}
+                      onEdit={node.type === 'file' ? () => openEditModal(node) : undefined}
+                      onDelete={() => setDeleteTarget(node)}
                     />
                   );
                 })}
@@ -1804,11 +1861,13 @@ export default function FileManager({ onPractice, onViewResult, history = [], on
                         onToggle={() => fm.toggleSelect(node.id)}
                         onContext={e => handleCtx(e, node.id)}
                         history={sessionHistory}
+                        drafts={allDrafts}
                         onPractice={onPractice}
                         onViewResult={onViewResult}
                         onTogglePin={node.type === 'file' ? () => togglePin(`fm_${node.id}`) : undefined}
                         isPinned={node.type === 'file' ? isPinned(`fm_${node.id}`) : false}
-                        onEdit={node.type === 'file' ? () => { setRenameTarget(node); setRenameName(node.name); setEditSubject(node.tags?.[0] || ''); setEditNotes(''); const d = new Date(node.updatedAt); setEditDate(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`); setEditTime(`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`); } : undefined}
+                        onEdit={node.type === 'file' ? () => openEditModal(node) : undefined}
+                        onDelete={() => setDeleteTarget(node)}
                       />
                     </div>
                   </div>

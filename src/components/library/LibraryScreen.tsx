@@ -31,14 +31,16 @@ import { toast } from 'sonner';
 import { getHistorySync, setHistory } from '../../utils/historyStore';
 import FileManager from './FileManager';
 import QuizExportImportModal from '../QuizExportImportModal';
-import { loadFileTree, findNode as findNodeInTree, ROOT_ID, ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
+import { loadFileTree, findNode as findNodeInTree, ROOT_ID, ORGANIZER_CHANGED_EVENT, type FileNode } from '../../utils/fileTree';
+import { resolveStatsRangeBounds } from '../../utils/statsHelpers';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
   history: QuizResult[];
   onViewResult: (r: QuizResult) => void;
   onDeleteHistory: (id: string) => void;
-  onPracticeMistakes: (qs: QuizQuestion[]) => void;
+  onPracticeMistakes: (qs: QuizQuestion[], source?: QuizResult) => void;
+  onStartSavedFile?: (file: FileNode, opts?: { forceRestart?: boolean }) => void;
   onHistoryChanged?: () => void;
   /** The Organizer tree changed (a quiz was filed in a folder from the Edit window): mark the library for cloud sync. */
   onLibraryChanged?: () => void;
@@ -420,7 +422,7 @@ function GridQuizCard({ result, idx, isPinned, folders, onEditChip, onView, onPr
 }
 
 /* ─── Main Library Screen ──────────────────────────────────────────── */
-export default function LibraryScreen({ history, onViewResult, onDeleteHistory, onPracticeMistakes, onHistoryChanged, onLibraryChanged, onEditQuiz, onOpenReportPreview, onOpenTrash }: Props) {
+export default function LibraryScreen({ history, onViewResult, onDeleteHistory, onPracticeMistakes, onStartSavedFile, onHistoryChanged, onLibraryChanged, onEditQuiz, onOpenReportPreview, onOpenTrash }: Props) {
   const [activeTab, setActiveTab] = usePersistedState<LibTab>('lib_tab', 'history');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -605,7 +607,8 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
   const filtered = useMemo(() => {
     const now = Date.now();
     const refNow = new Date();
-    const cutoffs: Record<TimeFilter, number> = { all: 0, today: 0, week: now - 7 * 86400000, month: now - 30 * 86400000 };
+    const weekBounds = resolveStatsRangeBounds('week', { now: refNow });
+    const cutoffs: Record<TimeFilter, number> = { all: 0, today: 0, week: weekBounds ? weekBounds.from : now - 7 * 86400000, month: now - 30 * 86400000 };
     const q = debouncedSearch.toLowerCase();
     let res = sessionHistory.filter(r => {
       const fRefs = folderIndex.get(keyOfResult(r)) || [];
@@ -647,11 +650,28 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
   const visibleFiltered = filtered.slice(0, visibleCount);
 
 
-  const handlePractice = (r: QuizResult) => {
-    if (!r.quizData?.length) { notifyShowingOfflineData(); return; }
-    const m = r.quizData.filter((q, i) => r.userAnswers[i] !== null && r.userAnswers[i] !== q.correctAnswer);
+  const handlePractice = async (r: QuizResult) => {
+    let full = r;
+    if (!full.quizData?.length || !full.userAnswers?.length) {
+      try {
+        const { getQuizDetailFromIDB, parseFullRecord } = await import('../../hooks/useHistorySync');
+        for (const k of [r.id, String(r.timestamp)]) {
+          if (!k) continue;
+          const hit = await getQuizDetailFromIDB(k);
+          if (hit?.quizData?.length && hit?.userAnswers?.length) { full = hit; break; }
+        }
+        if ((!full.quizData?.length || !full.userAnswers?.length) && r.id) {
+          const { getQuizDetail } = await import('zitejs/api');
+          const resp = await getQuizDetail({ id: r.id });
+          const parsed = parseFullRecord(resp.record);
+          if (parsed.quizData?.length && parsed.userAnswers?.length) full = parsed;
+        }
+      } catch { /* offline or not cached */ }
+    }
+    if (!full.quizData?.length || !full.userAnswers?.length) { notifyShowingOfflineData(); return; }
+    const m = full.quizData.filter((q, i) => full.userAnswers[i] !== null && full.userAnswers[i] !== q.correctAnswer);
     if (!m.length) { toast('No mistakes to practice!'); return; }
-    onPracticeMistakes(m.map(q => ({ ...q, shuffledOpts: undefined })));
+    onPracticeMistakes(m.map(q => ({ ...q, shuffledOpts: undefined })), full);
   };
 
   const handleConfirmDelete = () => {
@@ -1045,7 +1065,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
         {/* TAB 2: FILE ORGANIZER                                        */}
         {/* ═══════════════════════════════════════════════════════════════ */}
         {activeTab === 'organizer' && (
-          <FileManager key={fmKey} onPractice={onPracticeMistakes} onViewResult={onViewResult} history={history} onOpenReportPreview={onOpenReportPreview} onEditQuiz={onEditQuiz} onHistoryChanged={onHistoryChanged} onStartQuiz={onPracticeMistakes} onOpenTrash={onOpenTrash} />
+          <FileManager key={fmKey} onPractice={onPracticeMistakes} onViewResult={onViewResult} history={history} onOpenReportPreview={onOpenReportPreview} onEditQuiz={onEditQuiz} onHistoryChanged={onHistoryChanged} onStartSavedFile={onStartSavedFile} onStartQuiz={qs => onPracticeMistakes(qs)} onOpenTrash={onOpenTrash} />
         )}
       </div>
 

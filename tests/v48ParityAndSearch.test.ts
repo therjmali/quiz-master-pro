@@ -145,7 +145,7 @@ test('textMotion snapshot is referentially stable and persists mode & speed', ()
   const a = getTextMotionPrefs();
   const b = getTextMotionPrefs();
   assert.equal(a, b, 'consecutive snapshot reads must return the same reference for useSyncExternalStore');
-  assert.equal(a.mode, 'marquee');
+  assert.equal(a.mode, 'static');
 
   const updated = saveTextMotionPrefs({ mode: 'swipe', speed: 'fast' });
   assert.equal(updated.mode, 'swipe');
@@ -153,7 +153,7 @@ test('textMotion snapshot is referentially stable and persists mode & speed', ()
   assert.equal(getTextMotionPrefs(), getTextMotionPrefs());
   assert.equal(getTextMotionPrefs().mode, 'swipe');
 
-  saveTextMotionPrefs({ mode: 'marquee', speed: 'normal' });
+  saveTextMotionPrefs({ mode: 'static', speed: 'normal' });
 });
 
 test('custom photo icon is preserved across style switches, splash style maps cleanly, and snapshot is cached', () => {

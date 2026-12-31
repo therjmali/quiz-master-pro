@@ -282,20 +282,20 @@ export default function PremiumHeader({
                       <p className="text-xs font-black text-foreground leading-snug break-words">
                         {settings.quizTitle?.trim() || 'Active Quiz'}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         {settings.subject?.trim() && (
-                          <span className={`px-1.5 py-px rounded border text-[9px] font-bold ${getSubjectColors(settings.subject).badge}`}>
+                          <span className={`px-1.5 py-0.5 rounded border text-xs font-bold ${getSubjectColors(settings.subject).badge}`}>
                             {settings.subject}
                           </span>
                         )}
-                        <span className="text-[10px] font-black text-foreground/75 tabular-nums">
+                        <span className="text-xs font-black text-foreground/75 tabular-nums">
                           Q {currentIndex + 1}/{totalQuestions}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-bold text-foreground/70">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-bold text-foreground/75">
                     <span>●{answeredCount} answered</span>
                     <span>○{left} left</span>
                     <span>⏭{counts.skipped} skipped</span>
@@ -303,13 +303,13 @@ export default function PremiumHeader({
                     {counts.flagged > 0 && <span className="text-amber-500">🚩{counts.flagged}</span>}
                   </div>
                   {showCorrectness && (
-                    <div className="mt-1 flex items-center gap-2 text-[10px] font-extrabold">
+                    <div className="mt-1 flex items-center gap-2 text-xs font-extrabold">
                       <span className="text-emerald-500">✓{counts.correct} right</span>
                       <span className="text-rose-500">✕{counts.wrong} wrong</span>
                     </div>
                   )}
 
-                  <div className="mt-2 pt-1.5 border-t border-border/60 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] font-semibold text-foreground/55">
+                  <div className="mt-2 pt-1.5 border-t border-border/60 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-foreground/65">
                     <span className="font-mono font-bold text-foreground/75">
                       ⏱ {formatTimeColon(settings.timerMode === 'total' ? totalTimeLeft : accumulatedTime)}
                     </span>

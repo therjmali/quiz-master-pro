@@ -18,7 +18,7 @@ export interface TextMotionPrefs {
 
 export const TEXT_MOTION_KEY = 'rj-text-motion-v1';
 const EVENT = 'rj:text-motion-changed';
-const DEFAULT_PREFS: TextMotionPrefs = { mode: 'marquee', speed: 'normal' };
+const DEFAULT_PREFS: TextMotionPrefs = { mode: 'static', speed: 'normal' };
 
 export const SPEED_PX_PER_SEC: Record<TextMotionSpeed, number> = {
   slow: 28,
@@ -34,7 +34,7 @@ function parsePrefs(raw: string | null): TextMotionPrefs {
   try {
     const p = JSON.parse(raw) as Partial<TextMotionPrefs>;
     const mode: TextMotionMode =
-      p.mode === 'marquee' || p.mode === 'swipe' || p.mode === 'static' ? p.mode : 'marquee';
+      p.mode === 'marquee' || p.mode === 'swipe' || p.mode === 'static' ? p.mode : DEFAULT_PREFS.mode;
     const speed: TextMotionSpeed =
       p.speed === 'slow' || p.speed === 'normal' || p.speed === 'fast' ? p.speed : 'normal';
     if (mode === DEFAULT_PREFS.mode && speed === DEFAULT_PREFS.speed) return DEFAULT_PREFS;

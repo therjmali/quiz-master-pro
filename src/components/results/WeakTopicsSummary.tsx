@@ -22,7 +22,8 @@ export default function WeakTopicsSummary({ result }: Props) {
     const stats = new Map<string, { wrong: number; total: number }>();
 
     result.quizData.forEach((q, i) => {
-      const key = `${subject} · ${q.difficulty.charAt(0).toUpperCase() + q.difficulty.slice(1)}`;
+      const rawDiff = typeof q?.difficulty === 'string' && q.difficulty.trim() ? q.difficulty.trim() : 'medium';
+      const key = `${subject} · ${rawDiff.charAt(0).toUpperCase() + rawDiff.slice(1)}`;
       const existing = stats.get(key) || { wrong: 0, total: 0 };
       existing.total++;
       const ua = result.userAnswers[i];

@@ -17,6 +17,7 @@
  */
 import type { QuizResult } from '../types/quiz';
 import type { FileNode } from './fileTree';
+import { quizHashFor } from './quizHash';
 
 export function normalizeQ(text: string): string {
   return text.replace(/^\d+[\.\)\-:\s]+/, '').replace(/\*\*/g, '').trim().toLowerCase().slice(0, 80);
@@ -24,7 +25,13 @@ export function normalizeQ(text: string): string {
 
 const keyOf = (r: QuizResult) => r.id || String(r.timestamp);
 
-/** Direct record the file was saved from (by cloud id or timestamp), or null. */
+const hashOfFile = (file: Pick<FileNode, 'quizHash' | 'questions'>): string =>
+  file.quizHash || (file.questions?.length ? quizHashFor(file.questions) : '');
+
+const hashOfResult = (r: Pick<QuizResult, 'quizHash' | 'quizData'>): string =>
+  r.quizHash || (r.quizData?.length ? quizHashFor(r.quizData) : '');
+
+/** Direct record the file was saved from (by cloud id, timestamp, or sourceFileId), or null. */
 export function findHardLinked(file: FileNode, history: QuizResult[]): QuizResult | null {
   if (file.sourceResultId) {
     const byId = history.find(r => r.id === file.sourceResultId || String(r.timestamp) === file.sourceResultId);
@@ -34,6 +41,10 @@ export function findHardLinked(file: FileNode, history: QuizResult[]): QuizResul
     const byTs = history.find(r => r.timestamp === file.sourceTimestamp);
     if (byTs) return byTs;
   }
+  const byFileId = history
+    .filter(r => r.sourceFileId && r.sourceFileId === file.id)
+    .sort((a, b) => b.timestamp - a.timestamp);
+  if (byFileId.length > 0) return byFileId[0];
   return null;
 }
 
@@ -73,22 +84,48 @@ function familyOf(primary: QuizResult, history: QuizResult[]): QuizResult[] {
   return out;
 }
 
-/** Every history record that belongs to this organizer file (for folder/file stats). */
+/** Every history record that belongs to this organizer file (unified F4 pipeline: id -> sourceFileId -> quizHash -> legacy). */
 export function resolveLinkedResults(file: FileNode, history: QuizResult[]): QuizResult[] {
   if (!history.length) return [];
+  const out: QuizResult[] = [];
+  const seen = new Set<string>();
+  const add = (r: QuizResult) => {
+    const k = keyOf(r);
+    if (!seen.has(k)) { seen.add(k); out.push(r); }
+  };
+
+  // 1) Direct id / timestamp link + 2) sourceFileId link
   const direct = findHardLinked(file, history);
-  if (direct) {
-    const fam = familyOf(direct, history);
-    // Also include same-question attempts when full data is available
-    const fp = fingerprintMatches(file, history);
-    const seen = new Set(fam.map(keyOf));
-    for (const r of fp) if (!seen.has(keyOf(r))) { seen.add(keyOf(r)); fam.push(r); }
-    return fam;
+  if (direct) add(direct);
+  for (const r of history) {
+    if (r.sourceFileId && r.sourceFileId === file.id) add(r);
   }
-  const fp = fingerprintMatches(file, history);
-  if (fp.length > 0) return fp;
-  // Unlinked legacy file: exact, UNIQUE title only. Linked-but-deleted files never title-match.
-  if (!hasHardLink(file)) {
+
+  // 3) Content quizHash link (works even on lightweight summary records with empty quizData!)
+  const fHash = hashOfFile(file) || (direct ? hashOfResult(direct) : '');
+  if (fHash) {
+    for (const r of history) {
+      if (hashOfResult(r) === fHash) add(r);
+    }
+  }
+
+  // 4) Include retake/practice family of every matched record
+  const seeds = [...out];
+  for (const seed of seeds) {
+    for (const famMember of familyOf(seed, history)) add(famMember);
+  }
+
+  // 5) Same-question fingerprint when inline quizData exists
+  if (out.length === 0 || (file.questions?.length ?? 0) > 0) {
+    for (const r of fingerprintMatches(file, history)) add(r);
+  }
+
+  if (out.length > 0) {
+    return out.sort((a, b) => b.timestamp - a.timestamp);
+  }
+
+  // 6) Unlinked legacy file without hash: exact, UNIQUE title only.
+  if (!hasHardLink(file) && !fHash) {
     const name = file.name.trim().toLowerCase();
     if (name.length >= 5) {
       const same = history.filter(r => r.quizTitle && r.quizTitle.trim().toLowerCase() === name);
@@ -98,12 +135,11 @@ export function resolveLinkedResults(file: FileNode, history: QuizResult[]): Qui
   return [];
 }
 
-/** The single record to show on a file card / use for editing. */
+/** The single most relevant (latest) record to show on a file card / use for editing. */
 export function resolveLinkedResult(file: FileNode, history: QuizResult[]): QuizResult | null {
-  const direct = findHardLinked(file, history);
-  if (direct) return direct;
   const all = resolveLinkedResults(file, history);
-  return all[0] || null;
+  if (all.length > 0) return all[0];
+  return findHardLinked(file, history);
 }
 
 /**

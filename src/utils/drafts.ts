@@ -1,8 +1,8 @@
 /**
  * Quiz drafts: leaving a quiz keeps your progress.
- *  - at most 5 drafts you leave yourself (the oldest is dropped when a 6th arrives);
+ *  - up to 50 drafts you leave yourself (the oldest is dropped when a 51st arrives);
  *  - a practice series (one Progress practice split into several quizzes) is kept apart: its parts do not count
- *    towards those 5 and never push them out, so "split into 4" really leaves 4 drafts (up to MAX_SERIES_DRAFTS);
+ *    towards those 50 and never push them out, so "split into 4" really leaves 4 drafts (up to MAX_SERIES_DRAFTS);
  *  - one draft per quiz (same questions = same draft, however often you leave and come back);
  *  - drafts sync between your devices (section `qmp_drafts_v1`), so a quiz left on the phone can be resumed
  *    on the tablet. The newest save wins when two devices changed the same draft.
@@ -14,7 +14,7 @@ import type { QuizQuestion, QuizSettings } from '../types/quiz';
 import { getDeviceIdentity } from '../platform/cloud/device';
 
 export const DRAFTS_KEY = 'qmp_drafts_v1';
-export const MAX_DRAFTS = 5;
+export const MAX_DRAFTS = 50;
 export const MAX_SERIES_DRAFTS = 20;
 export const DRAFTS_EVENT = 'qm:drafts-changed';
 const DATA_APPLIED_EVENT = 'qm:cloud-data-applied';
@@ -32,6 +32,18 @@ export interface SessionBlob {
   totalTimeLeft: number;
   savedAt: number;
   targetFolderId?: string | null;
+  /** Saved Organizer file ID when resumed/started from Folders. */
+  sourceFileId?: string;
+  /** Canonical stem hash of this quiz's question set. */
+  quizHash?: string;
+  /** Preserved practice attempt metadata when pausing/resuming a practice or retake session. */
+  practiceMeta?: {
+    attemptType?: 'main' | 'practice';
+    attemptNumber?: number;
+    parentQuizTimestamp?: number;
+    parentQuizId?: string;
+    sourceFileId?: string;
+  } | null;
 }
 
 /** Set on the drafts of a practice series (a Progress practice split into equal quizzes). */

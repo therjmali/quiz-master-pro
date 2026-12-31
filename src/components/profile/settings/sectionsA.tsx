@@ -29,7 +29,7 @@ export const AppearanceSection = memo(function AppearanceSection({ open, onToggl
   const reset = () => {
     resetAppearanceToDefault();
     setFontSize('medium'); applyFontSize('medium');
-    saveTextMotionPrefs({ mode: 'marquee', speed: 'normal' });
+    saveTextMotionPrefs({ mode: 'static', speed: 'normal' });
     toast.success('Appearance reset to defaults');
   };
 
@@ -51,7 +51,7 @@ export const AppearanceSection = memo(function AppearanceSection({ open, onToggl
       <SettingRow
         id="textMotion"
         title="Long title & name motion"
-        hint="Slide overflowing names smoothly right-to-left, drag manually with your finger, or truncate statically"
+        hint="Wrap titles cleanly on 2 lines (default), drag manually with your finger, or auto-slide right-to-left"
         inline={false}
         control={
           <div className="space-y-2.5">
@@ -59,13 +59,13 @@ export const AppearanceSection = memo(function AppearanceSection({ open, onToggl
               label="Title motion mode"
               value={motionPrefs.mode}
               options={[
-                { value: 'marquee' as TextMotionMode, label: 'Auto Slide' },
+                { value: 'static' as TextMotionMode, label: '2-Line Wrap' },
                 { value: 'swipe' as TextMotionMode, label: 'Manual Swipe' },
-                { value: 'static' as TextMotionMode, label: 'Static' },
+                { value: 'marquee' as TextMotionMode, label: 'Auto Slide' },
               ]}
               onChange={mode => {
                 saveTextMotionPrefs({ mode });
-                toast.success(mode === 'marquee' ? 'Auto slide enabled for long names' : mode === 'swipe' ? 'Manual swipe enabled for long names' : 'Static truncation enabled');
+                toast.success(mode === 'marquee' ? 'Auto slide enabled for long names' : mode === 'swipe' ? 'Manual swipe enabled for long names' : '2-line readable wrap enabled');
               }}
             />
             {motionPrefs.mode === 'marquee' && (

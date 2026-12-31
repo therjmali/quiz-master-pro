@@ -9,9 +9,68 @@
  * directly should import from here instead.
  */
 
-import { QuizResult } from '../types/quiz';
+import { QuizQuestion, QuizResult } from '../types/quiz';
 import { idbGet, idbSet } from './indexedDB';
 import { trashRemovedResults } from './historyTrash';
+
+/** Normalize a question record on load so missing fields like `difficulty` never crash UI analytics. */
+export function normalizeLoadedQuestion(raw: QuizQuestion | Record<string, unknown>): QuizQuestion {
+  const q = (raw && typeof raw === 'object' ? raw : {}) as Partial<QuizQuestion>;
+  const diff = q.difficulty === 'easy' || q.difficulty === 'medium' || q.difficulty === 'hard' ? q.difficulty : 'medium';
+  return {
+    ...(q as QuizQuestion),
+    question: typeof q.question === 'string' ? q.question : String(q.question ?? ''),
+    options: Array.isArray(q.options) ? q.options : [],
+    correctAnswer: typeof q.correctAnswer === 'string' ? q.correctAnswer : String(q.correctAnswer ?? ''),
+    difficulty: diff,
+  };
+}
+
+/** Normalize a loaded history record so corrupt/partial backups never display NaN/undefined% or crash screens. */
+export function normalizeLoadedResult(raw: unknown): QuizResult {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<QuizResult>;
+  const rawQs = Array.isArray(r.quizData) ? r.quizData : [];
+  const quizData = rawQs.map(normalizeLoadedQuestion);
+  const userAnswers = Array.isArray(r.userAnswers) ? r.userAnswers : [];
+  const correct = Number.isFinite(Number(r.correct)) ? Number(r.correct) : 0;
+  const wrong = Number.isFinite(Number(r.wrong)) ? Number(r.wrong) : 0;
+  const skipped = Number.isFinite(Number(r.skipped)) ? Number(r.skipped) : 0;
+  const totalQuestions = Number.isFinite(Number(r.totalQuestions)) && Number(r.totalQuestions) > 0
+    ? Number(r.totalQuestions)
+    : (quizData.length || (correct + wrong + skipped));
+  const maxScore = Number.isFinite(Number(r.maxScore)) && Number(r.maxScore) > 0 ? Number(r.maxScore) : totalQuestions;
+  const netScore = Number.isFinite(Number(r.netScore))
+    ? Number(r.netScore)
+    : (Number.isFinite(Number(r.score)) ? Number(r.score) : correct);
+  const pct = maxScore > 0
+    ? Math.max(0, Math.min(100, Math.round((netScore / maxScore) * 100)))
+    : (Number.isFinite(Number(r.percentage)) ? Math.max(0, Math.min(100, Math.round(Number(r.percentage)))) : 0);
+  const accuracy = Number.isFinite(Number(r.accuracy))
+    ? Math.max(0, Math.min(100, Math.round(Number(r.accuracy))))
+    : ((correct + wrong) > 0 ? Math.round((correct / (correct + wrong)) * 100) : 0);
+  const gain = Number.isFinite(Number(r.gain)) ? Number(r.gain) : correct;
+  const penalty = Number.isFinite(Number(r.penalty)) ? Number(r.penalty) : 0;
+  const timeTaken = Number.isFinite(Number(r.timeTaken)) && Number(r.timeTaken) >= 0 ? Number(r.timeTaken) : 0;
+  const timestamp = Number.isFinite(Number(r.timestamp)) && Number(r.timestamp) > 0 ? Number(r.timestamp) : Date.now();
+  return {
+    ...(r as QuizResult),
+    totalQuestions,
+    quizData,
+    userAnswers,
+    correct,
+    wrong,
+    skipped,
+    gain,
+    penalty,
+    netScore,
+    maxScore,
+    score: Number.isFinite(Number(r.score)) ? Number(r.score) : netScore,
+    percentage: pct,
+    accuracy,
+    timeTaken,
+    timestamp,
+  };
+}
 
 // ─── Constants ──────────────────────────────────────────────────────────────────
 
@@ -52,7 +111,7 @@ export function initHistoryStore(): Promise<void> {
     try {
       const idbData = await idbGet<QuizResult[]>(IDB_KEY);
       if (Array.isArray(idbData)) {
-        _cache = idbData;
+        _cache = idbData.map(normalizeLoadedResult);
         return;
       }
     } catch {}
@@ -61,7 +120,7 @@ export function initHistoryStore(): Promise<void> {
       const raw = localStorage.getItem(LS_MIRROR_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        _cache = Array.isArray(parsed) ? parsed : [];
+        _cache = Array.isArray(parsed) ? parsed.map(normalizeLoadedResult) : [];
         // Persist to IDB so future loads are complete and fast
         if (_cache.length > 0) idbSet(IDB_KEY, _cache).catch(() => {});
         return;
@@ -89,8 +148,9 @@ export function getHistorySync(): QuizResult[] {
   try {
     const raw = localStorage.getItem(LS_MIRROR_KEY);
     if (raw) {
-      _cache = JSON.parse(raw);
-      return _cache!;
+      const parsed = JSON.parse(raw);
+      _cache = Array.isArray(parsed) ? parsed.map(normalizeLoadedResult) : [];
+      return _cache;
     }
   } catch {}
   return [];

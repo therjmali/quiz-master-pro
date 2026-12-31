@@ -29,12 +29,13 @@ test('drafts: exiting the same quiz twice keeps ONE draft with the newest progre
   assert.equal(list[0].answered, 3); assert.equal(list[0].savedAt, 2000); assert.equal(list[0].title, 'Quiz A'); assert.equal(list[0].total, 5);
 });
 
-test('drafts: at most 5 - the 6th replaces the oldest', () => {
-  ['A', 'B', 'C', 'D', 'E', 'F'].forEach((t, i) => upsertDraft(blob(t), 1000 + i));
+test('drafts: at most 50 - the 51st replaces the oldest', () => {
+  for (let i = 0; i < 51; i++) upsertDraft(blob(`D${i}`), 1000 + i);
   const list = listDrafts();
   assert.equal(list.length, MAX_DRAFTS);
-  assert.deepEqual(list.map(d => d.title), ['Quiz F', 'Quiz E', 'Quiz D', 'Quiz C', 'Quiz B']);
-  assert.equal(Object.keys(JSON.parse(localStorage.getItem(DRAFTS_KEY)!).items).length, 5, 'storage is trimmed too (so it syncs trimmed)');
+  assert.equal(list[0].title, 'Quiz D50');
+  assert.equal(list[49].title, 'Quiz D1');
+  assert.equal(Object.keys(JSON.parse(localStorage.getItem(DRAFTS_KEY)!).items).length, 50, 'storage is trimmed too (so it syncs trimmed)');
 });
 
 test('drafts: re-saving an old quiz moves it to the top and does not evict a newer one', () => {
@@ -53,14 +54,14 @@ test('drafts: remove, undo (putDraft), remove by quiz, clear, get', () => {
   clearDrafts(); assert.equal(listDrafts().length, 0); assert.equal(localStorage.getItem(DRAFTS_KEY), null);
 });
 
-test('drafts: broken or empty entries are ignored, empty quiz is not saved, 8 merged devices still show 5', () => {
+test('drafts: broken or empty entries are ignored, empty quiz is not saved, 54 merged devices trim to 50', () => {
   assert.equal(upsertDraft({ ...blob('A'), quizData: [] }), null);
   localStorage.setItem(DRAFTS_KEY, JSON.stringify({ v: 1, items: { x: 'not json', y: JSON.stringify({ session: { quizData: [] } }) } }));
   assert.equal(listDrafts().length, 0);
   const items: Record<string, string> = {};
-  for (let i = 0; i < 8; i++) { const d = upsertDraft(blob(`Q${i}`), 1000 + i)!; items[d.id] = JSON.stringify(d); }
+  for (let i = 0; i < 54; i++) { const d = upsertDraft(blob(`Q${i}`), 1000 + i)!; items[d.id] = JSON.stringify(d); }
   localStorage.setItem(DRAFTS_KEY, JSON.stringify({ v: 1, items })); // what a merge of two devices could produce
-  assert.equal(listDrafts().length, 5);
+  assert.equal(listDrafts().length, 50);
 });
 
 test('draft keeps everything needed to resume (answers, flags, timers, settings)', () => {

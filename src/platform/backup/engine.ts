@@ -501,6 +501,24 @@ async function readManifestChecked(id: string): Promise<Manifest> {
   return m;
 }
 
+/** Non-destructively read matching sections (e.g. `hist:` shards) from a stored snapshot. */
+export function readBackupSections(id: string, keyPrefix = 'hist:'): Promise<Record<string, unknown>> {
+  return withBackupLock(async () => {
+    if (!(await idbGet(STORE.backups, manifestKey(id))) && await idbGet(STORE.backups, id)) {
+      const v1 = await decodeV1(id);
+      return Object.fromEntries(Object.entries(v1.sections).filter(([k]) => !keyPrefix || k.startsWith(keyPrefix)));
+    }
+    const m = await readManifestChecked(id);
+    const out: Record<string, unknown> = {};
+    for (const p of m.parts) {
+      if (keyPrefix && !p.key.startsWith(keyPrefix)) continue;
+      const raw = (await loadPartBytes(p, true))!;
+      out[p.key] = JSON.parse(fromUtf8(raw));
+    }
+    return out;
+  });
+}
+
 export function verifyBackup(id: string, opts: { deep?: boolean } = {}): Promise<VerifyResult> {
   const deep = opts.deep !== false;
   return withBackupLock(async () => {

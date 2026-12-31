@@ -13,6 +13,8 @@ import { markCreatedQuiz } from './utils/createForm';
 import { purgeCompletedDrafts } from './utils/drafts';
 import { hasBackend } from './platform/ai/caller';
 import { applyHistoryEdit, migrateResultKeys, normalizeQuizTitle, resultKeyOf, syncFolderLinksAfterEdit } from './utils/historyEdit';
+import { buildPracticeMistakesPlan, buildSavedQuizStartPlan } from './utils/savedQuizSession';
+import type { FileNode } from './utils/fileTree';
 import { weightedAveragePct } from './utils/scoring';
 import { repairOrphanedEdits } from './utils/historyRepair';
 import { withoutHistoryTrash } from './utils/historyTrash';
@@ -136,7 +138,7 @@ function prefetchScreensWhenIdle(): () => void {
   };
 }
 import {
-  QuizSettings, QuizResult, Screen,
+  QuizQuestion, QuizSettings, QuizResult, Screen,
   AIPrefs, AppTheme, DEFAULT_AI_PREFS,
   RationalePrefs, DEFAULT_RATIONALE_PREFS,
 } from './types/quiz';
@@ -245,7 +247,7 @@ function AppScreens({
   useEffect(() => { activeScreenRef.current = screen; }, [screen]);
 
   const {
-    quiz, bgIdx, rationaleCache,
+    quiz, settingsRef: quizSettingsRef, bgIdx, rationaleCache,
     doFinishQuiz, getAiRationale, handleMoreLikeThis, moreLikeThisLoading,
     startPracticeFromResult,
     saveSignal,
@@ -921,32 +923,71 @@ function AppScreens({
     toast.success('Quiz info updated ✓');
   }, [currentResult, applyUnifiedQuizEdit, setCurrentResult, userRef, markDirty, onCloudDirty]);
 
-  // ── Practice/retry helpers ──
+  // ── Practice/retry & saved-quiz helpers ──
   const handleRetry = useCallback(() => {
     if (!currentResult) return;
     const { title } = startPracticeFromResult(currentResult, history);
-    setSettings(prev => ({ ...prev, quizTitle: title, subject: currentResult.subject || prev.subject }));
+    const nextSettings = { ...quizSettingsRef.current, quizTitle: title, subject: currentResult.subject || '', mockExamMode: false, adaptiveMode: false };
+    quizSettingsRef.current = nextSettings;
+    setSettings(nextSettings);
     setScreen('quiz');
-  }, [currentResult, history, startPracticeFromResult, setScreen, setSettings]);
+  }, [currentResult, history, startPracticeFromResult, setScreen, setSettings, quizSettingsRef]);
 
   const handlePracticeMistakes = useCallback(() => {
     if (!currentResult) return;
     const m = currentResult.quizData.filter((q, i) => currentResult.userAnswers[i] !== null && currentResult.userAnswers[i] !== q.correctAnswer);
     if (!m.length) { toast('No mistakes! Perfect! 🎉'); return; }
-    const { title } = startPracticeFromResult(currentResult, history, m);
-    setSettings(prev => ({ ...prev, quizTitle: title, subject: currentResult.subject || prev.subject }));
+    const plan = buildPracticeMistakesPlan(currentResult, history, m, quizSettingsRef.current);
+    quizSettingsRef.current = plan.settingsPatch;
+    setSettings(plan.settingsPatch);
+    quiz.startQuiz(plan.questions, plan.practiceMeta);
     setScreen('quiz');
-  }, [currentResult, history, startPracticeFromResult, setScreen, setSettings]);
+  }, [currentResult, history, quiz, setScreen, setSettings, quizSettingsRef]);
 
   const handleRetryAll = useCallback(() => {
     if (!currentResult) return;
     const m = currentResult.quizData.filter((q, i) => currentResult.userAnswers[i] !== q.correctAnswer);
     if (!m.length) { toast('Everything correct! Amazing! 🎉'); return; }
     const { title } = startPracticeFromResult(currentResult, history, m);
-    setSettings(prev => ({ ...prev, quizTitle: title, subject: currentResult.subject || prev.subject }));
+    const nextSettings = { ...quizSettingsRef.current, quizTitle: title, subject: currentResult.subject || '', mockExamMode: false, adaptiveMode: false };
+    quizSettingsRef.current = nextSettings;
+    setSettings(nextSettings);
     setScreen('quiz');
     toast(`🔁 ${title}: ${m.length} question${m.length !== 1 ? 's' : ''}…`);
-  }, [currentResult, history, startPracticeFromResult, setScreen, setSettings]);
+  }, [currentResult, history, startPracticeFromResult, setScreen, setSettings, quizSettingsRef]);
+
+  const startFromSavedQuiz = useCallback((file: FileNode, opts?: { forceRestart?: boolean }) => {
+    const plan = buildSavedQuizStartPlan(file, history, { forceRestart: opts?.forceRestart, currentSettings: quizSettingsRef.current });
+    if (plan.kind === 'empty') {
+      toast('📄 No questions in this collection');
+      return;
+    }
+    if (plan.kind === 'resume-draft' && plan.draftId) {
+      if (quiz.resumeFromDraft(plan.draftId)) {
+        setSettings({ ...quizSettingsRef.current });
+        setScreen('quiz');
+      }
+      return;
+    }
+    quizSettingsRef.current = plan.settingsPatch;
+    setSettings(plan.settingsPatch);
+    quiz.startQuiz(plan.questions, { sourceFileId: plan.sourceFileId, quizHash: plan.quizHash });
+    setScreen('quiz');
+  }, [history, quiz, quizSettingsRef, setScreen, setSettings]);
+
+  const startPracticeMistakesFromLibrary = useCallback((qs: QuizQuestion[], source?: QuizResult) => {
+    if (!qs.length) { toast('No mistakes to practice!'); return; }
+    if (source) {
+      const plan = buildPracticeMistakesPlan(source, history, qs, quizSettingsRef.current);
+      quizSettingsRef.current = plan.settingsPatch;
+      setSettings(plan.settingsPatch);
+      quiz.startQuiz(plan.questions, plan.practiceMeta);
+      setScreen('quiz');
+      return;
+    }
+    quiz.startQuiz(qs, { attemptType: 'practice' });
+    setScreen('quiz');
+  }, [history, quiz, quizSettingsRef, setScreen, setSettings]);
 
   // Popups own the screen while they are open: swipe-navigation and shortcuts stay out of the way.
   const overlayCount = useOverlayCount();
@@ -1140,7 +1181,8 @@ function AppScreens({
                     // never touches Organizer files (and the reverse). The link is read-only.
                     trashResult(id); onCloudDirty('quiz', 'critical');
                   }}
-                  onPracticeMistakes={qs => { quiz.startQuiz(qs); setScreen('quiz'); }}
+                  onPracticeMistakes={startPracticeMistakesFromLibrary}
+                  onStartSavedFile={startFromSavedQuiz}
                   onHistoryChanged={() => { if (userRef.current) handleHistoryChanged(); else { try { setHistory(getHistorySync()); } catch {} } }}
                   onOpenReportPreview={handleOpenReportPreview}
                   onOpenTrash={() => {

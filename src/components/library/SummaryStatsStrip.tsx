@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { getScoreTextClass, weightedAveragePct } from '../../utils/scoring';
 import { Trophy, Target, Dumbbell, Flame } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
+import { resolveStatsRangeBounds } from '../../utils/statsHelpers';
 
 interface Props { history: QuizResult[] }
 
@@ -10,11 +11,10 @@ export default function SummaryStatsStrip({ history }: Props) {
     const total = history.length;
     const avg = weightedAveragePct(history);
     const practices = history.filter(r => r.attemptType === 'practice').length;
-    const now = new Date();
-    const weekStart = new Date(now);
-    weekStart.setDate(now.getDate() - now.getDay());
-    weekStart.setHours(0, 0, 0, 0);
-    const thisWeek = history.filter(r => r.timestamp >= weekStart.getTime()).length;
+    const bounds = resolveStatsRangeBounds('week');
+    const thisWeek = bounds
+      ? history.filter(r => r.timestamp >= bounds.from && r.timestamp <= bounds.to).length
+      : 0;
     return { total, avg, practices, thisWeek };
   }, [history]);
 

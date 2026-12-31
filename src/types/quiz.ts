@@ -253,6 +253,8 @@ export interface QuizSummary extends ScoreResult {
   scoring?: { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number; partialMarking?: boolean };
   /** Content hash over all question stems — shared across attempts of the same quiz. */
   quizHash?: string;
+  /** Organizer file ID when started or filed from a saved quiz card. */
+  sourceFileId?: string;
   /** When a question of this attempt was last corrected. */
   fixedAt?: number;
 }
@@ -295,6 +297,8 @@ export interface QuizResult extends ScoreResult {
   scoring?: { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number; partialMarking?: boolean };
   /** Content hash over all question stems — shared across attempts of the same quiz. */
   quizHash?: string;
+  /** Organizer file ID when started or filed from a saved quiz card. */
+  sourceFileId?: string;
   /** When a question of this attempt was last corrected. */
   fixedAt?: number;
 }

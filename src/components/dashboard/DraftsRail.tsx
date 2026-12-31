@@ -9,7 +9,7 @@ const ago = (t: number) => {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 
-/** Up to 5 drafts (quizzes you left) plus the parts of a practice series, swipe sideways. Drafts made on your other devices show up here too. */
+/** Up to 50 drafts (quizzes you left) plus the parts of a practice series, swipe sideways. Drafts made on your other devices show up here too. */
 export default function DraftsRail({ onResume }: { onResume: (id: string) => void }) {
   const drafts = useDrafts();
   if (!drafts.length) return null;

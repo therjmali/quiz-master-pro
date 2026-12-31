@@ -9,7 +9,7 @@ import { reapplyStoredNegativeMarking } from '../utils/negativeMarkingStore';
 import { quizHashFor } from '../utils/quizHash';
 import { loadFileTree, saveFileTree, notifyOrganizerChanged, type FileNode } from '../utils/fileTree';
 import { idbGet, idbSet, idbGetMulti } from '../utils/indexedDB';
-import { getHistory as getHistoryAsync, getHistorySync as getHistoryFromStore, setHistory as setHistoryStore } from '../utils/historyStore';
+import { getHistory as getHistoryAsync, getHistorySync as getHistoryFromStore, setHistory as setHistoryStore, normalizeLoadedQuestion } from '../utils/historyStore';
 import { withoutHistoryTrash } from '../utils/historyTrash';
 
 export const IDB_HISTORY_KEY = 'qmp_history_cache';
@@ -52,12 +52,13 @@ export function parseSummaryRecord(r: any): QuizResult {
     quizTitle: r.quizTitle || undefined,
     subject: r.subject || undefined,
     passMark: undefined,
-    attemptType: r.attemptType === 'Practice' ? 'practice' : 'main',
+    attemptType: r.attemptType === 'Practice' || r.attemptType === 'practice' ? 'practice' : 'main',
     attemptNumber: r.attemptNumber || undefined,
     parentQuizId: r.parentQuizId || undefined,
     parentQuizTimestamp: undefined,
     notes: r.notes || undefined,
     quizHash: r.quizHash || undefined,
+    sourceFileId: r.sourceFileId || undefined,
     scoring: inferredScoring,
   };
 }
@@ -66,7 +67,10 @@ export function parseSummaryRecord(r: any): QuizResult {
 export function parseFullRecord(r: any): QuizResult {
   let quizData: QuizQuestion[] = [];
   let userAnswers: (string | null)[] = [];
-  try { quizData = JSON.parse(r.quizDataJson || '[]'); } catch {}
+  try {
+    const rawQs = JSON.parse(r.quizDataJson || '[]');
+    if (Array.isArray(rawQs)) quizData = rawQs.map(normalizeLoadedQuestion);
+  } catch {}
   try { userAnswers = JSON.parse(r.userAnswersJson || '[]'); } catch {}
   const summary = parseSummaryRecord(r);
   const hash = summary.quizHash || (quizData.length > 0 ? quizHashFor(quizData) : undefined);

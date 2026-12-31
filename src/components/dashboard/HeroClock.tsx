@@ -367,26 +367,51 @@ export default function HeroClock({ streak, todayCount, avgScore }: HeroClockPro
       <motion.div
         animate={{ rotateY: isFlipping ? 90 : 0 }}
         transition={{ duration: 0.3, ease: [0.45, 0, 0.55, 1] }}
-        className="relative z-10"
+        className="relative z-10 md:flex md:items-center md:justify-between md:gap-6 md:px-6"
         style={{ transformStyle: 'preserve-3d' }}
       >
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={style}
-            initial={{ rotateY: -90, opacity: 0 }}
-            animate={{ rotateY: 0, opacity: 1 }}
-            exit={{ rotateY: 90, opacity: 0 }}
-            transition={{ duration: 0.3, ease: [0.45, 0, 0.55, 1] }}
-          >
-            {style === 'analog' ? (
-              <AnalogWatch now={now} />
-            ) : style === 'flip' ? (
-              <FlipClock now={now} />
-            ) : (
-              <DigitalClock now={now} />
-            )}
-          </motion.div>
-        </AnimatePresence>
+        <div className="md:flex-1 md:flex md:justify-center">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={style}
+              initial={{ rotateY: -90, opacity: 0 }}
+              animate={{ rotateY: 0, opacity: 1 }}
+              exit={{ rotateY: 90, opacity: 0 }}
+              transition={{ duration: 0.3, ease: [0.45, 0, 0.55, 1] }}
+            >
+              {style === 'analog' ? (
+                <AnalogWatch now={now} />
+              ) : style === 'flip' ? (
+                <FlipClock now={now} />
+              ) : (
+                <DigitalClock now={now} />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Landscape/Tablet companion telemetry fills the right column cleanly so wide screens never leave dead space */}
+        <div
+          data-testid="hero-landscape-telemetry"
+          className="hidden md:grid grid-cols-3 gap-2.5 shrink-0 min-w-[290px] py-4"
+        >
+          <div className="rounded-2xl border border-border/70 bg-background/45 backdrop-blur-sm px-3.5 py-2.5 text-center">
+            <p className="text-[10px] font-black uppercase tracking-wider text-foreground/45">Streak</p>
+            <p className="text-lg font-black text-orange-400 tabular-nums mt-0.5">{streak ?? 0}d 🔥</p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-background/45 backdrop-blur-sm px-3.5 py-2.5 text-center">
+            <p className="text-[10px] font-black uppercase tracking-wider text-foreground/45">Today</p>
+            <p className="text-lg font-black text-primary tabular-nums mt-0.5">{todayCount ?? 0} quiz{(todayCount ?? 0) === 1 ? '' : 'zes'}</p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-background/45 backdrop-blur-sm px-3.5 py-2.5 text-center">
+            <p className="text-[10px] font-black uppercase tracking-wider text-foreground/45">Average</p>
+            <p className="text-lg font-black text-foreground tabular-nums mt-0.5">{avgScore ?? 0}%</p>
+          </div>
+          <div className="col-span-3 flex items-center justify-between px-1 text-[11px] font-semibold text-foreground/50">
+            <span>{CLOCK_LABEL[style]} clock</span>
+            <span>Tap card to switch style</span>
+          </div>
+        </div>
       </motion.div>
 
       {/* Clock mode hint removed so date & dial remain unobstructed */}

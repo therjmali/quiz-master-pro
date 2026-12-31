@@ -230,12 +230,14 @@ export const DataSection = memo(function DataSection({ open, onToggle, onOpenTab
   const runRepairAll = async () => {
     setRepairBusy(true);
     try {
-      const res = await repairHistoryData(getHistorySync());
-      if (res.backfilledHashes > 0) {
+      const res = await repairHistoryData(getHistorySync(), { fixDates: true, fixTitles: true });
+      if (res.backfilledHashes > 0 || res.restoredDates > 0 || res.restoredTitles > 0) {
         withoutHistoryTrash(() => setHistoryStore(res.updatedHistory));
       }
-      const totalFixed = res.fixedOrphans + res.backfilledHashes + res.relinkedFolders;
-      toast.success(totalFixed ? `Repaired ${res.fixedOrphans} orphan(s), ${res.backfilledHashes} hash(es), ${res.relinkedFolders} folder link(s)` : 'Nothing needed repair');
+      const totalFixed = res.fixedOrphans + res.backfilledHashes + res.relinkedFolders + res.restoredDates + res.restoredTitles;
+      toast.success(totalFixed
+        ? `Repaired ${res.fixedOrphans} orphan(s), ${res.backfilledHashes} hash(es), ${res.relinkedFolders} folder(s), ${res.restoredDates} date(s), ${res.restoredTitles} title(s)`
+        : 'Nothing needed repair');
       await runCheck();
       refresh();
     } catch (e) {

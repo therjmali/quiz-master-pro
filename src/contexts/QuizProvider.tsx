@@ -19,13 +19,16 @@ import { getPracticeLabel } from '../utils/practiceNaming';
 import { explainQuestion, generateQuiz } from 'zitejs/api';
 import { SCREEN_PATHS } from '../utils/navigationConfig';
 import { addMistakesFromResult, updateMistakesAfterPractice } from '../utils/globalMistakes';
-import { loadFileTree, createFile, saveFileTree, findNode as findNodeInTree } from '../utils/fileTree';
+import { loadFileTree, createFile, saveFileTree, findNode as findNodeInTree, updateNode, notifyOrganizerChanged } from '../utils/fileTree';
+import { fileQuizInFolder } from '../utils/quizFolders';
+import { quizHashFor } from '../utils/quizHash';
 
 // ── Context types ──────────────────────────────────────────────────
 
 interface QuizContextValue {
   // Quiz session state
   quiz: ReturnType<typeof useQuizSession>;
+  settingsRef: React.MutableRefObject<QuizSettings>;
 
   // Background index for dynamic backgrounds
   bgIdx: number;
@@ -192,20 +195,34 @@ export function QuizProvider({
       if (save) {
         onSaveResult(result).then((id) => {
           if (id) onResultReady({ ...result, id }, id);
-          // Auto-save to selected folder
+          const resultId = id || String(result.timestamp);
+          // If started from a saved folder file, update its hard link & hash without duplicating the card
+          if (result.sourceFileId) {
+            try {
+              const tree = loadFileTree();
+              const existing = findNodeInTree(tree, result.sourceFileId);
+              if (existing && existing.type === 'file') {
+                updateNode(tree, existing.id, {
+                  sourceResultId: resultId,
+                  sourceTimestamp: result.timestamp,
+                  quizHash: result.quizHash || (result.quizData?.length ? quizHashFor(result.quizData) : existing.quizHash),
+                });
+                notifyOrganizerChanged();
+              }
+            } catch {}
+          }
+          // Auto-save to explicitly chosen target folder (using unified deduplicated filing)
           const folderId = quiz.targetFolderIdRef.current;
-          if (folderId) {
+          if (folderId && !result.sourceFileId) {
             try {
               const tree = loadFileTree();
               const folder = findNodeInTree(tree, folderId);
               if (folder && folder.type === 'folder') {
-                const name = result.quizTitle || `Quiz · ${result.totalQuestions} Questions`;
-                const resultId = id || String(result.timestamp);
-                createFile(tree, folderId, name, result.quizData, result.subject ? [result.subject] : [], '📄', result.timestamp, resultId, result.timestamp);
-                saveFileTree(tree);
+                fileQuizInFolder(tree, { ...result, id: resultId }, folderId, result.quizData);
               }
             } catch {}
-            // Clear the target folder after use
+            quiz.setTargetFolderId(null);
+          } else if (folderId) {
             quiz.setTargetFolderId(null);
           }
         });
@@ -355,25 +372,28 @@ export function QuizProvider({
   // ── Practice helper ──
   const startPracticeFromResult = useCallback(
     (result: QuizResult, history: QuizResult[], questions?: QuizQuestion[]) => {
-      const parentTs =
-        result.attemptType === 'practice'
-          ? result.parentQuizTimestamp || result.timestamp
-          : result.timestamp;
+      const isAlreadyPractice = result.attemptType === 'practice';
+      const parentTs = isAlreadyPractice ? result.parentQuizTimestamp || result.timestamp : result.timestamp;
+      const parentId = isAlreadyPractice ? result.parentQuizId || result.id : result.id;
       const existingCount = history.filter(
-        (r) => r.attemptType === 'practice' && r.parentQuizTimestamp === parentTs,
+        (r) =>
+          r.attemptType === 'practice' &&
+          ((parentId && r.parentQuizId === parentId) || r.parentQuizTimestamp === parentTs),
       ).length;
       const attemptNum = existingCount + 1;
       const label = getPracticeLabel(attemptNum);
-      const practiceTitle = result.quizTitle
-        ? `${result.quizTitle} — ${label}`
-        : label;
+      const cleanParentTitle = String(result.quizTitle || '')
+        .replace(/\s*—\s*(Practice|Round)\s*#?\d+$/i, '')
+        .trim();
+      const practiceTitle = cleanParentTitle ? `${cleanParentTitle} — ${label}` : label;
 
       const qs = questions || result.quizData;
       quiz.startQuiz(qs, {
         attemptType: 'practice',
         attemptNumber: attemptNum,
         parentQuizTimestamp: parentTs,
-        parentQuizId: result.id,
+        parentQuizId: parentId,
+        sourceFileId: result.sourceFileId,
       });
 
       return { title: practiceTitle, attemptNum };
@@ -383,6 +403,7 @@ export function QuizProvider({
 
   const value: QuizContextValue = {
     quiz,
+    settingsRef,
     bgIdx,
     rationaleCache,
     setRationaleCache,
