@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
-import { fmtDuration, formatTime, getScoreBadgeClasses } from '../../utils/scoring';
+import { fmtDuration, formatTime, getScoreBadgeClasses, HIGH_SCORE_THRESHOLD, weightedAveragePct } from '../../utils/scoring';
 import { formatDateDMY, isSameLocalDay, toLocalDateISO } from '../../utils/dateFormat';
 import { getLocalDateKey, normalizeTimestampMs, safeTimeTaken } from '../../utils/statsHelpers';
 import OverflowText from '../shared/OverflowText';
@@ -24,7 +24,7 @@ const MOODS = [
   { emoji: '😴', label: 'Tired' },
   { emoji: '😐', label: 'Neutral' },
   { emoji: '😄', label: 'Happy' },
-  { emoji: '🔥', label: 'Motivated' },
+  { emoji: '💪', label: 'Motivated' },
 ];
 
 const SUBJ_DOT_COLORS = ['hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--chart-3))', 'hsl(var(--chart-4))', 'hsl(var(--chart-5))', '#06b6d4', '#f97316'];
@@ -104,13 +104,13 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
   const dayTotalSec = useMemo(() => dayQuizzes.reduce((s, r) => s + safeTimeTaken(r), 0), [dayQuizzes]);
   const dayTotalQs = useMemo(() => dayQuizzes.reduce((s, r) => s + (Number(r.totalQuestions) || 0), 0), [dayQuizzes]);
   const dayAvgPct = useMemo(
-    () => (dayQuizzes.length ? Math.round(dayQuizzes.reduce((s, r) => s + (Number(r.percentage) || 0), 0) / dayQuizzes.length) : 0),
+    () => weightedAveragePct(dayQuizzes),
     [dayQuizzes],
   );
   const dayTotalCorrect = useMemo(() => dayQuizzes.reduce((s, r) => s + (Number(r.correct) || 0), 0), [dayQuizzes]);
 
-  const highQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage >= 80), [dayQuizzes]);
-  const reviewQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage < 80), [dayQuizzes]);
+  const highQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage >= HIGH_SCORE_THRESHOLD), [dayQuizzes]);
+  const reviewQuizzes = useMemo(() => dayQuizzes.filter(r => r.percentage < HIGH_SCORE_THRESHOLD), [dayQuizzes]);
 
   const visibleQuizzes = useMemo(() => {
     if (statusFilter === 'high') return highQuizzes;
@@ -248,7 +248,7 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
               {slot.sec > 0 ? fmtDuration(slot.sec) : '—'}
             </div>
             <div className="text-[9px] font-semibold text-foreground/40 mt-0.5">
-              {slot.count}q · {slot.pct}%
+              {slot.count}q · {slot.pct}% of time
             </div>
           </div>
         ))}
@@ -272,7 +272,7 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
         <div className="flex items-center gap-1.5 flex-wrap">
           {([
             { id: 'all', label: `All ${dayQuizzes.length}` },
-            { id: 'high', label: `🏆 ≥75% ${highQuizzes.length}` },
+            { id: 'high', label: `🏆 ≥${HIGH_SCORE_THRESHOLD}% ${highQuizzes.length}` },
             { id: 'review', label: `📝 Review ${reviewQuizzes.length}` },
           ] as const).map(pill => (
             <button
@@ -407,7 +407,7 @@ export default function DailyQuizLog({ history, selectedDate, onDateChange, onOp
               type="button"
               onClick={() => setMood(prev => (prev === m.emoji ? undefined : m.emoji))}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 ${
-                mood === m.emoji
+                (mood === m.emoji || (m.emoji === '💪' && mood === '🔥'))
                   ? 'bg-primary/15 border-primary text-primary'
                   : 'bg-foreground/[0.03] border-border text-foreground/60 hover:text-foreground'
               }`}

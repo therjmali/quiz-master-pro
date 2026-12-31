@@ -1,6 +1,7 @@
 import { ArrowLeft, X } from 'lucide-react';
 import Overlay from '../ui/Overlay';
 import { ScoreResult } from '../../types/quiz';
+import { formatNegMarks, isExactPass } from '../../utils/scoring';
 
 interface Props {
   originalResult: ScoreResult;
@@ -48,7 +49,7 @@ export default function NegativeMarkingCompare({
           {/* Side-by-side cards with VS badge */}
           <div className="relative grid grid-cols-2 gap-3">
             <ResultCard label="Without Negative Marking" result={originalResult} passMark={passMark} />
-            <ResultCard label={`With -${negMarks}/wrong`} result={simResult} passMark={passMark} highlight />
+            <ResultCard label={`With -${formatNegMarks(negMarks)}/wrong`} result={simResult} passMark={passMark} highlight />
 
             {/* VS Badge centered between cards */}
             <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20">
@@ -159,7 +160,7 @@ function ResultCard({ label, result, passMark, highlight }: {
   label: string; result: ScoreResult; passMark: number; highlight?: boolean;
 }) {
   const color = getZoneColor(result.percentage);
-  const passed = result.percentage >= passMark;
+  const passed = isExactPass(result.netScore, result.maxScore, passMark, result.percentage);
   const r = 30;
   const circ = 2 * Math.PI * r;
 

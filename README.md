@@ -32,7 +32,7 @@ emulator, including a cold start in airplane mode. Each release lists the file's
 ## What's inside
 
 - **Quiz engine** — timed and untimed sessions, negative marking, review with rationales, per-question difficulty ratings, and **Dispute & fix**: correct a wrong answer key or edit a question after the quiz and the status, marks, reports, other attempts, saved quizzes, bookmarks and mistakes all follow (with undo).
-- **Quiz templates** — Default, Practice and Exam (plus your own) for one-tap rules; the Default one (submit at end, 1 min per question, +1 / −0.25, pass 50%) runs when you simply paste and press Start. Edit, add or delete them in Settings → Templates.
+- **Quiz templates** — Default, Practice and Exam (plus one-tap **NORCET `+1 / −⅓`** and your own) for one-tap rules; the Default one (submit at end, 1 min per question, +1 / −0.25, pass 50%) runs when you simply paste and press Start. Edit, add or delete them in Settings → Templates.
 - **Flashcards & spaced repetition** — bookmark questions, revise them as cards, get due-for-review nudges.
 - **Practice & mastery tracking** — weak-question panels, practice goals, session comparisons, mastery heat-maps.
 - **Analytics** — streaks, time-of-day performance, radar by subject, confidence charts, exam-readiness and score prediction.

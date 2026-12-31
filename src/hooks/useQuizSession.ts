@@ -5,6 +5,8 @@ import { reconfigure, type ClockPolicy } from '../utils/quizReconfig';
 import { QuizQuestion, QuizSettings, QuizResult, Screen } from '../types/quiz';
 import { calculateScore } from '../utils/scoring';
 import { totalTimerSeconds } from '../utils/examModes';
+import { quizHashFor } from '../utils/quizHash';
+import { normalizeQuizTitle } from '../utils/historyEdit';
 import { saveConfidenceRecord } from '../utils/confidenceTracker';
 import { addWrongQuestionsToSR } from '../utils/spacedRepetition';
 import { toast } from 'sonner';
@@ -66,6 +68,25 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
   useEffect(() => {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, []);
+
+  // S4: Fast crash-safe local snapshot on answer/flag changes (localStorage only, no cloud sync spam)
+  useEffect(() => {
+    if (finishedRef.current || !quizData.length) return;
+    const t = setTimeout(() => {
+      if (finishedRef.current || !quizDataRef.current.length) return;
+      try {
+        localStorage.setItem(SESSION_KEY, JSON.stringify({
+          quizData: quizDataRef.current, settings: settingsRef.current,
+          currentIndex: currentIdxRef.current, userAnswers: userAnswersRef.current,
+          flaggedQuestions: flaggedRef.current, accumulatedTime: accTimeRef.current,
+          timeLeftPerQ: timeLeftPerQRef.current, forcedNext: forcedNextRef.current,
+          totalTimeLeft: totalTimeLeftRef.current, savedAt: Date.now(),
+          targetFolderId: targetFolderIdRef.current,
+        }));
+      } catch { /* storage full */ }
+    }, 350);
+    return () => clearTimeout(t);
+  }, [quizData.length, userAnswers, flaggedQuestions, currentIndex, settingsRef]);
 
   const lastDraftAtRef = useRef(0);
   const lastDraftSigRef = useRef('');
@@ -380,9 +401,10 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
       ...scored, totalQuestions: qd.length, quizData: qd, userAnswers: ua,
       flaggedQuestions: fq, score: scored.netScore, timeTaken: accTimeRef.current,
       difficulty: s.difficulty, timestamp: Date.now(),
-      quizTitle: s.quizTitle?.trim() || undefined,
-      subject: s.subject?.trim() || undefined,
+      quizTitle: normalizeQuizTitle(s.quizTitle || '') || undefined,
+      subject: normalizeQuizTitle(s.subject || '') || undefined,
       passMark: s.passMark, questionTimings,
+      quizHash: quizHashFor(qd) || undefined,
       scoring: { marksPerQuestion: s.marksPerQuestion, negativeMarking: s.negativeMarking, negativeMarks: s.negativeMarks, ...(s.partialMarking ? { partialMarking: true } : {}) },
       confidenceLevels: confidences.some(c => c !== null) ? [...confidences] : undefined,
       attemptType: practiceMetaRef.current?.attemptType || 'main',

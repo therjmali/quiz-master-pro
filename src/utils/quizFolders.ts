@@ -1,19 +1,17 @@
 /**
  * Which Organizer folder does a quiz live in?
  *
- * A quiz of the History is "in" a folder when an Organizer file inside that folder links to it
- * (sourceResultId / sourceTimestamp, see utils/historyLink.ts - the one place that decides the link).
- * Everything here is pure data work on the tree and the history list; nothing touches storage except
- * `fileQuizInFolder` / `addFolder`, which change the tree they are given and save it like the Organizer does.
- *
- * Two views of the same fact, because the screens need two different answers:
- *  - `buildFolderIndex`      -> the folder(s) a quiz sits DIRECTLY in (what a Library card shows);
- *  - `buildFolderMembership` -> every folder with the quizzes under it, sub-folders included
- *                               (what a "filter by folder" picks, same rule as the Library folder filter).
+ * Folder membership belongs to the QUIZ (normalized question set `quizHash`), not just one attempt.
+ * Every attempt sharing the same question set resolves to the same filed folder(s) via one selector
+ * (`getQuizFolders`), `buildFolderIndex`, and `buildFolderMembership`.
  */
 import type { QuizQuestion, QuizResult } from '../types/quiz';
-import { ROOT_ID, createFile, createFolder, findNode, isBookmarksFolder, moveNode, notifyOrganizerChanged, saveFileTree, type FileNode } from './fileTree';
+import {
+  ROOT_ID, createFile, createFolder, findDuplicateFile, findNode, isBookmarksFolder,
+  loadFileTree, moveNode, notifyOrganizerChanged, saveFileTree, type FileNode,
+} from './fileTree';
 import { hasHardLink, resolveLinkedResult } from './historyLink';
+import { quizHashFor } from './quizHash';
 
 export interface FolderRef {
   id: string;
@@ -38,33 +36,72 @@ export const keyOfResult = (r: Pick<QuizResult, 'id' | 'timestamp'>): string => 
 
 export const folderLabel = (path: readonly string[]): string => path.join(' / ');
 
-interface HistoryLookup { byId: Map<string, QuizResult>; byTs: Map<string, QuizResult> }
+/** Full order-insensitive hash of a result (stored summary hash OR computed from inline quizData). */
+export const hashOfResult = (r: Pick<QuizResult, 'quizHash' | 'quizData'>): string =>
+  r.quizHash || (r.quizData?.length ? quizHashFor(r.quizData) : '');
+
+/** Full order-insensitive hash of a tree file (stored hash OR computed from file questions). */
+export const hashOfFile = (f: Pick<FileNode, 'quizHash' | 'questions'>): string =>
+  f.quizHash || (f.questions?.length ? quizHashFor(f.questions) : '');
+
+interface HistoryLookup {
+  byId: Map<string, QuizResult>;
+  byTs: Map<string, QuizResult>;
+  byHash: Map<string, QuizResult[]>;
+}
 
 function lookupOf(history: readonly QuizResult[]): HistoryLookup {
   const byId = new Map<string, QuizResult>();
   const byTs = new Map<string, QuizResult>();
+  const byHash = new Map<string, QuizResult[]>();
   for (const r of history) {
     if (r.id) byId.set(r.id, r);
     byTs.set(String(r.timestamp), r);
+    const h = hashOfResult(r);
+    if (h) {
+      const bucket = byHash.get(h);
+      if (bucket) bucket.push(r);
+      else byHash.set(h, [r]);
+    }
   }
-  return { byId, byTs };
+  return { byId, byTs, byHash };
 }
 
-/** The history record an Organizer file belongs to: hard link first, then (unlinked legacy files only) the shared resolver. */
-function recordOf(file: FileNode, lk: HistoryLookup, history: readonly QuizResult[]): QuizResult | null {
+/** All history records that match this Organizer file (hard link + any attempt sharing its question-set hash). */
+function recordsOf(file: FileNode, lk: HistoryLookup, history: readonly QuizResult[]): QuizResult[] {
+  const matched: QuizResult[] = [];
+  const seen = new Set<string>();
+  const add = (r: QuizResult) => {
+    const k = keyOfResult(r);
+    if (!seen.has(k)) { seen.add(k); matched.push(r); }
+  };
+
+  // 1) Direct hard link
+  let direct: QuizResult | null = null;
   if (file.sourceResultId) {
-    const hit = lk.byId.get(file.sourceResultId) ?? lk.byTs.get(file.sourceResultId);
-    if (hit) return hit;
+    direct = lk.byId.get(file.sourceResultId) ?? lk.byTs.get(file.sourceResultId) ?? null;
   }
-  if (file.sourceTimestamp) {
-    const hit = lk.byTs.get(String(file.sourceTimestamp));
-    if (hit) return hit;
+  if (!direct && file.sourceTimestamp) {
+    direct = lk.byTs.get(String(file.sourceTimestamp)) ?? null;
   }
-  if (hasHardLink(file)) return null; // linked, but that quiz is gone: never guess by title
-  return resolveLinkedResult(file, history as QuizResult[]);
+  if (direct) add(direct);
+
+  // 2) Full question-set hash matches ALL attempts of the same quiz
+  const fHash = hashOfFile(file) || (direct ? hashOfResult(direct) : '');
+  if (fHash) {
+    const sameSet = lk.byHash.get(fHash);
+    if (sameSet) for (const r of sameSet) add(r);
+  }
+
+  // 3) Unlinked legacy files only: fall back conservatively
+  if (matched.length === 0 && !hasHardLink(file)) {
+    const legacy = resolveLinkedResult(file, history as QuizResult[]);
+    if (legacy) add(legacy);
+  }
+  return matched;
 }
 
-/** Folder(s) each quiz sits directly in (files that live in the root "Home" count as "no folder"). */
+/** Folder(s) each quiz attempt sits directly in (root "Home" counts as Unfiled). */
 export function buildFolderIndex(root: FileNode, history: readonly QuizResult[]): Map<string, FolderRef[]> {
   const out = new Map<string, FolderRef[]>();
   if (!root || !history.length) return out;
@@ -75,20 +112,58 @@ export function buildFolderIndex(root: FileNode, history: readonly QuizResult[])
     for (const c of node.children ?? []) {
       if (c.type === 'folder') { if (!isBookmarksFolder(c)) walk(c, here); continue; }
       if (c.type !== 'file' || node.id === ROOT_ID) continue;
-      const r = recordOf(c, lk, history);
-      if (!r) continue;
-      const key = keyOfResult(r);
-      const list = out.get(key);
       const ref: FolderRef = { id: node.id, name: node.name, path: here };
-      if (!list) out.set(key, [ref]);
-      else if (!list.some(x => x.id === ref.id)) list.push(ref);
+      for (const r of recordsOf(c, lk, history)) {
+        const key = keyOfResult(r);
+        const list = out.get(key);
+        if (!list) out.set(key, [ref]);
+        else if (!list.some(x => x.id === ref.id)) list.push(ref);
+      }
     }
   };
   walk(root, []);
   return out;
 }
 
-/** Every folder of the tree, in tree order, for a dropdown (empty folders included; Bookmarks excluded). */
+/** Single unified selector: which Organizer folder(s) does this quiz belong to? */
+export function getQuizFolders(
+  record: Pick<QuizResult, 'id' | 'timestamp' | 'quizHash' | 'quizData'>,
+  root?: FileNode | null,
+  history?: readonly QuizResult[],
+): FolderRef[] {
+  const tree = root ?? loadFileTree();
+  if (!tree) return [];
+  if (history && history.length > 0) {
+    const hit = buildFolderIndex(tree, history).get(keyOfResult(record));
+    if (hit && hit.length > 0) return hit;
+  }
+  const targetHash = hashOfResult(record);
+  const targetId = record.id;
+  const targetTs = String(record.timestamp);
+  const out: FolderRef[] = [];
+
+  const walk = (node: FileNode, path: string[]) => {
+    if (node.id !== ROOT_ID && isBookmarksFolder(node)) return;
+    const here = node.id === ROOT_ID ? path : [...path, node.name];
+    for (const c of node.children ?? []) {
+      if (c.type === 'folder') { if (!isBookmarksFolder(c)) walk(c, here); continue; }
+      if (c.type !== 'file' || node.id === ROOT_ID) continue;
+      const fHash = hashOfFile(c);
+      const matchLink =
+        (targetId && c.sourceResultId === targetId) ||
+        c.sourceResultId === targetTs ||
+        (c.sourceTimestamp !== undefined && String(c.sourceTimestamp) === targetTs);
+      const matchHash = !!(targetHash && fHash && targetHash === fHash);
+      if (matchLink || matchHash) {
+        if (!out.some(f => f.id === node.id)) out.push({ id: node.id, name: node.name, path: here });
+      }
+    }
+  };
+  walk(tree, []);
+  return out;
+}
+
+/** Every folder of the tree, in tree order, for a dropdown (empty folders included; Bookmarks & root Home excluded). */
 export function listFolders(root: FileNode): FolderOption[] {
   const out: FolderOption[] = [];
   const walk = (node: FileNode, path: string[]) => {
@@ -112,13 +187,11 @@ export function buildFolderMembership(root: FileNode, history: readonly QuizResu
     const keys = new Set<string>();
     if (node.id !== ROOT_ID && isBookmarksFolder(node)) return keys;
     const here = node.id === ROOT_ID ? path : [...path, node.name];
-    // the set is filled below; the entry shares it, so a parent ends up holding its sub-folders' quizzes too
     if (node.id !== ROOT_ID) out.push({ id: node.id, name: node.name, path: here, label: folderLabel(here), depth: here.length - 1, keys });
     for (const c of node.children ?? []) {
       if (c.type === 'folder') { if (!isBookmarksFolder(c)) for (const k of collect(c, here)) keys.add(k); }
       else if (c.type === 'file') {
-        const r = recordOf(c, lk, history);
-        if (r) keys.add(keyOfResult(r));
+        for (const r of recordsOf(c, lk, history)) keys.add(keyOfResult(r));
       }
     }
     return keys;
@@ -127,47 +200,107 @@ export function buildFolderMembership(root: FileNode, history: readonly QuizResu
   return out.filter(f => f.keys.size > 0).sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** All Organizer files (anywhere except Bookmarks) that link to this result. */
-function linkedFiles(root: FileNode, result: QuizResult): { file: FileNode; parent: FileNode }[] {
+/** All Organizer files (anywhere except Bookmarks) that belong to this quiz (by hard link OR full question-set hash). */
+function linkedFiles(root: FileNode, result: Pick<QuizResult, 'id' | 'timestamp' | 'quizHash' | 'quizData'>, targetHash?: string): { file: FileNode; parent: FileNode }[] {
   const out: { file: FileNode; parent: FileNode }[] = [];
   const id = result.id;
   const ts = String(result.timestamp);
+  const qHash = targetHash || hashOfResult(result);
   const walk = (node: FileNode) => {
     if (node.id !== ROOT_ID && isBookmarksFolder(node)) return;
     for (const c of node.children ?? []) {
       if (c.type === 'folder') { if (!isBookmarksFolder(c)) walk(c); continue; }
       if (c.type !== 'file') continue;
-      const hit = (id && c.sourceResultId === id) || c.sourceResultId === ts || (c.sourceTimestamp && String(c.sourceTimestamp) === ts);
-      if (hit) out.push({ file: c, parent: node });
+      const fHash = hashOfFile(c);
+      const hitLink = (id && c.sourceResultId === id) || c.sourceResultId === ts || (c.sourceTimestamp && String(c.sourceTimestamp) === ts);
+      const hitHash = !!(qHash && fHash && qHash === fHash);
+      if (hitLink || hitHash) out.push({ file: c, parent: node });
     }
   };
   walk(root);
   return out;
 }
 
-export type FileInFolderAction = 'added' | 'moved' | 'same' | 'noop';
+export type FileInFolderAction = 'added' | 'moved' | 'same' | 'failed';
 
 /**
- * Files a quiz in `folderId`, the way the Edit window does:
- *  - already linked from a file in that folder   -> nothing to do ('same');
- *  - linked from a file somewhere else           -> that file moves ('moved'), so the card shows one folder;
- *  - not in any folder yet                       -> a new linked file is created ('added').
- * Never deletes anything. `questions` fills a newly created file (the caller loads them from the device).
+ * Files a quiz in `folderId` cleanly using quiz-set identity:
+ *  - invalid folder / root "Home" / Bookmarks -> 'failed' (never pretends to file unfiled);
+ *  - already linked (by id/ts OR matching `quizHash`) in `folderId` -> backfills hash/qs if missing, returns 'same';
+ *  - linked from a file in another folder -> moves that single file into `folderId` ('moved'), never creating duplicates;
+ *  - not in any folder yet -> creates one linked file with `quizHash` ('added'), verifying insertion before reporting 'added'.
  */
-export function fileQuizInFolder(root: FileNode, result: QuizResult, folderId: string, questions: QuizQuestion[] = []): { tree: FileNode; action: FileInFolderAction } {
+export function fileQuizInFolder(
+  root: FileNode,
+  result: QuizResult,
+  folderId: string,
+  questions: QuizQuestion[] = [],
+  customName?: string,
+): { tree: FileNode; action: FileInFolderAction } {
+  if (!folderId || folderId === ROOT_ID) return { tree: root, action: 'failed' };
   const target = findNode(root, folderId);
-  if (!target || target.type !== 'folder' || isBookmarksFolder(target)) return { tree: root, action: 'noop' };
-  const links = linkedFiles(root, result);
-  if (links.some(l => l.parent.id === folderId)) return { tree: root, action: 'same' };
+  if (!target || target.type !== 'folder' || isBookmarksFolder(target)) return { tree: root, action: 'failed' };
+
+  const effectiveQuestions = questions.length > 0 ? questions : (result.quizData || []);
+  const qHash = hashOfResult(result) || (effectiveQuestions.length > 0 ? quizHashFor(effectiveQuestions) : '');
+  const links = linkedFiles(root, result, qHash);
+
+  const enrichFile = (file: FileNode): boolean => {
+    let dirty = false;
+    if (qHash && !file.quizHash) { file.quizHash = qHash; dirty = true; }
+    if ((!file.questions || file.questions.length === 0) && effectiveQuestions.length > 0) {
+      file.questions = effectiveQuestions;
+      dirty = true;
+    }
+    return dirty;
+  };
+
+  if (links.some(l => l.parent.id === folderId)) {
+    const match = links.find(l => l.parent.id === folderId)!;
+    if (enrichFile(match.file)) {
+      saveFileTree(root);
+      notifyOrganizerChanged();
+    }
+    return { tree: root, action: 'same' };
+  }
+
   if (links.length > 0) {
-    // the first one in tree order is "the" folder of the quiz; a copy kept elsewhere stays where it is
+    // Move the existing copy (even if from another attempt of the same quiz or sitting loose in Home)
+    enrichFile(links[0].file);
     moveNode(root, links[0].file.id, folderId);
     saveFileTree(root);
     notifyOrganizerChanged();
     return { tree: root, action: 'moved' };
   }
-  const name = result.quizTitle || `Quiz · ${result.totalQuestions} Questions`;
-  createFile(root, folderId, name, questions, result.subject ? [result.subject] : [], '📄', result.timestamp, result.id || String(result.timestamp), result.timestamp);
+
+  const name = (customName || result.quizTitle || '').trim() || `Quiz · ${result.totalQuestions} Questions`;
+  const beforeCount = (target.children ?? []).length;
+  const dup = findDuplicateFile(root, folderId, {
+    questions: effectiveQuestions,
+    sourceResultId: result.id || String(result.timestamp),
+    sourceTimestamp: result.timestamp,
+    quizHash: qHash,
+  });
+  if (dup) {
+    if (enrichFile(dup)) { saveFileTree(root); notifyOrganizerChanged(); }
+    return { tree: root, action: 'same' };
+  }
+
+  createFile(
+    root,
+    folderId,
+    name,
+    effectiveQuestions,
+    result.subject ? [result.subject] : [],
+    '📄',
+    result.timestamp,
+    result.id || String(result.timestamp),
+    result.timestamp,
+    qHash,
+  );
+  const afterCount = (findNode(root, folderId)?.children ?? []).length;
+  if (afterCount <= beforeCount) return { tree: root, action: 'failed' };
+
   saveFileTree(root);
   notifyOrganizerChanged();
   return { tree: root, action: 'added' };

@@ -355,3 +355,105 @@ export function computeCaseBreakdown(
     };
   });
 }
+
+/** Canonical "≥80%" threshold shared by DailyQuizLog high-score chip and color tiers. */
+export const HIGH_SCORE_THRESHOLD = 80;
+
+/** Format negative marks neatly (displays "⅓" / "⅔" for repeating thirds instead of "0.33333333..."). */
+export function formatNegMarks(v: number): string {
+  if (!Number.isFinite(v) || v <= 0) return '0';
+  if (Math.abs(v - 1 / 3) < 0.002) return '⅓';
+  if (Math.abs(v - 2 / 3) < 0.002) return '⅔';
+  if (Number.isInteger(v)) return String(v);
+  return String(parseFloat(v.toFixed(2)));
+}
+
+/** Semantic bar background class matching getScoreTextClass/getScoreBadgeClasses tiers. */
+export function getScoreBarClass(pct: number): string {
+  const tier = getScoreSemanticTier(pct);
+  if (tier === 'strong') return 'bg-emerald-500';
+  if (tier === 'fair') return 'bg-amber-500';
+  return 'bg-red-500';
+}
+
+/** Exact pass check using unrounded netScore/maxScore so e.g. 49.75% fails a 50% pass mark. */
+export function isExactPass(netScore: number, maxScore: number, passMark: number, fallbackPct = 0): boolean {
+  if (Number.isFinite(maxScore) && maxScore > 0 && Number.isFinite(netScore)) {
+    return (netScore / maxScore) * 100 + 1e-9 >= passMark;
+  }
+  return fallbackPct + 1e-9 >= passMark;
+}
+
+/** Exact 100% check so e.g. 199/200 (99.5%) never shows "Perfect Score". */
+export function isExactPerfect(netScore: number, maxScore: number, fallbackPct = 0): boolean {
+  if (Number.isFinite(maxScore) && maxScore > 0 && Number.isFinite(netScore)) {
+    return netScore >= maxScore - 1e-9;
+  }
+  return fallbackPct >= 100 && Number.isFinite(maxScore) && maxScore > 0;
+}
+
+/** Raw (earned) score % before negative penalties: gain / maxScore * 100. */
+export function rawPercentage(gain: number, maxScore: number, decimal = false): number {
+  if (!Number.isFinite(maxScore) || maxScore <= 0) return 0;
+  const g = Math.max(0, Number.isFinite(gain) ? gain : 0);
+  const raw = (g / maxScore) * 100;
+  const clamped = Math.max(0, Math.min(100, raw));
+  return decimal ? Math.round(clamped * 100) / 100 : Math.round(clamped);
+}
+
+/** Raw uncapped net score before flooring at zero (`gain - penalty`). */
+export function rawUncappedNet(gain: number, penalty: number): number {
+  const g = Number.isFinite(gain) ? gain : 0;
+  const p = Number.isFinite(penalty) ? penalty : 0;
+  return parseFloat((g - p).toFixed(2));
+}
+
+/** True only when negative penalties exceeded earned marks and forced netScore up to the 0 floor. */
+export function isFlooredAtZero(gain: number, penalty: number): boolean {
+  return Number.isFinite(gain) && Number.isFinite(penalty) && penalty > gain + 1e-9;
+}
+
+export interface WeightedScoreInput {
+  netScore?: number;
+  score?: number;
+  maxScore?: number;
+  totalQuestions?: number;
+  percentage?: number;
+}
+
+/** Net score percentage for a single attempt (prefers netScore/maxScore; falls back to stored percentage). */
+export function netScorePct(r: WeightedScoreInput, decimal = false): number {
+  const max = Number(r.maxScore);
+  const net = r.netScore ?? r.score;
+  if (Number.isFinite(max) && max > 0 && typeof net === 'number' && Number.isFinite(net)) {
+    return decimal ? precisePct(net, max) : derivePercentage(net, max);
+  }
+  const pct = Number(r.percentage);
+  if (!Number.isFinite(pct)) return 0;
+  return decimal ? Math.round(Math.max(0, Math.min(100, pct)) * 100) / 100 : Math.round(Math.max(0, Math.min(100, pct)));
+}
+
+/** Question-weighted average score: Σnet / Σmax across all results (falls back cleanly when maxScore is missing). */
+export function weightedAveragePct(results: readonly WeightedScoreInput[], decimal = false): number {
+  if (!results.length) return 0;
+  let sumNet = 0;
+  let sumMax = 0;
+  for (const r of results) {
+    const hasMax = typeof r.maxScore === 'number' && Number.isFinite(r.maxScore) && r.maxScore > 0;
+    const max = hasMax ? (r.maxScore as number) : (Number(r.totalQuestions) > 0 ? Number(r.totalQuestions) : 0);
+    if (max <= 0) continue;
+    const netRaw = typeof r.netScore === 'number' && Number.isFinite(r.netScore)
+      ? r.netScore
+      : (typeof r.score === 'number' && Number.isFinite(r.score) && (hasMax || r.score <= max)
+          ? r.score
+          : (Math.max(0, Number(r.percentage) || 0) / 100) * max);
+    sumNet += Math.max(0, netRaw);
+    sumMax += max;
+  }
+  if (sumMax <= 0) {
+    const mean = results.reduce((s, r) => s + (Number(r.percentage) || 0), 0) / results.length;
+    return decimal ? Math.round(mean * 100) / 100 : Math.round(mean);
+  }
+  const pct = Math.max(0, Math.min(100, (sumNet / sumMax) * 100));
+  return decimal ? Math.round(pct * 100) / 100 : Math.round(pct);
+}

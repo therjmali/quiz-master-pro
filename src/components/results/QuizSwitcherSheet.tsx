@@ -3,7 +3,7 @@ import { CalendarDays, Check, ListFilter, Search, SlidersHorizontal, X } from 'l
 import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overlay';
 import { DmyDateInput } from '../ui/DmyDateInput';
 import type { QuizResult } from '../../types/quiz';
-import { derivePercentage } from '../../utils/scoring';
+import { derivePercentage, isExactPass } from '../../utils/scoring';
 import { getSubjectColors } from '../../utils/subjects';
 import { hapticTap } from '../../utils/haptics';
 import { DEFAULT_SWITCH_FILTERS, activeSwitchFilters, filterSwitchList, subjectCounts, subjectOf, type DatePreset, type SwitchFilters, type SwitchSort } from '../../utils/quizSwitcher';
@@ -113,7 +113,7 @@ export default function QuizSwitcherSheet({ list, current, onOpen, onClose }: Pr
           {shown.slice(0, visible).map(r => {
             const pct = derivePercentage(r.netScore, r.maxScore);
             const isCurrent = sameResult(r, current);
-            const passed = pct >= (r.passMark ?? 50);
+            const passed = isExactPass(r.netScore, r.maxScore, r.passMark ?? 50, pct);
             const sub = subjectOf(r);
             const c = getSubjectColors(sub);
             return (

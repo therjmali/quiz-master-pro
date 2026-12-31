@@ -1,5 +1,6 @@
 import { QuizResult } from '../../types/quiz';
 import { SubjectBreakdown, ReportMeta } from './reportData';
+import { isExactPass, weightedAveragePct } from '../scoring';
 
 export function getGrade(pct: number): { grade: string; color: string } {
   if (pct >= 90) return { grade: 'A+', color: '#10b981' };
@@ -53,7 +54,7 @@ export function computeReportMeta(results: QuizResult[]): ReportMeta {
 
   const percentage = results.length === 1
     ? results[0].percentage
-    : Math.round(results.reduce((a, r) => a + r.percentage, 0) / results.length);
+    : weightedAveragePct(results);
 
   const accuracy = (correct + wrong) > 0
     ? Math.round((correct / (correct + wrong)) * 100)
@@ -75,7 +76,9 @@ export function computeReportMeta(results: QuizResult[]): ReportMeta {
     grade,
     gradeColor,
     scoreColor,
-    isPassed: percentage >= passMark,
+    isPassed: results.length === 1
+      ? isExactPass(results[0].netScore, results[0].maxScore, passMark, percentage)
+      : percentage >= passMark,
     totalQ,
     correct,
     wrong,

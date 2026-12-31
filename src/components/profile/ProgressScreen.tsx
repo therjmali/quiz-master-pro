@@ -457,7 +457,7 @@ export default function ProgressScreen({
                 title="Negative Marking Simulator"
               >
                 <Calculator className="w-3.5 h-3.5" />
-                <span>➖🎯</span>
+                <span>Negative Marking</span>
                 {stats.totalPenalty > 0 && (
                   <span className="text-[9px] font-black bg-red-500/20 text-red-300 px-1.5 py-0.5 rounded-md">-{stats.totalPenalty.toFixed(1)}</span>
                 )}

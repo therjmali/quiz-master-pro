@@ -3,6 +3,7 @@ import { Target, Zap, Info, Clock, Timer, AlarmClock, BookOpen, Sparkles } from 
 import { QuizSettings } from '../../types/quiz';
 import SkinPicker from '../quiz/SkinPicker';
 import { skinDef, useQuizSkin } from '../../utils/quizSkinStore';
+import { formatNegMarks } from '../../utils/scoring';
 
 interface SettingsPanelProps {
   settings: QuizSettings;
@@ -80,7 +81,7 @@ function Presets({ values, current, onSelect, isCustom, onCustom, format = (v: n
       {values.map(v => (
         <button key={v} onClick={() => onSelect(v)}
           className={`px-3 py-1.5 rounded-lg text-xs font-black border transition-all ${
-            !isCustom && current === v
+            !isCustom && Math.abs(current - v) < 1e-4
               ? 'bg-primary border-primary text-primary-foreground shadow-sm scale-[1.03]'
               : 'bg-foreground/[0.04] border-foreground/10 text-foreground/65 hover:border-foreground/25 hover:text-foreground hover:bg-foreground/[0.08]'
           }`}
@@ -310,7 +311,7 @@ function TrainingFeedbackCard({
 
 // ─── Main component ───────────────────────────────────────────────────────────
 const MARKS_PRESETS = [1, 2, 3, 4];
-const NEG_PRESETS = [0.25, 0.5, 0.75, 1.0];
+const NEG_PRESETS = [0.25, 1 / 3, 0.5, 1.0];
 
 const DIFFICULTY_PILLS: { value: QuizSettings['difficulty']; emoji: string; label: string }[] = [
   { value: 'all', emoji: '🎲', label: 'Mixed' },
@@ -321,7 +322,7 @@ const DIFFICULTY_PILLS: { value: QuizSettings['difficulty']; emoji: string; labe
 
 export default function SettingsPanel({ settings, onChange, collapsible: _collapsible = false }: SettingsPanelProps) {
   const [customMarks, setCustomMarks] = useState(!MARKS_PRESETS.includes(settings.marksPerQuestion));
-  const [customNeg, setCustomNeg] = useState(!NEG_PRESETS.includes(settings.negativeMarks));
+  const [customNeg, setCustomNeg] = useState(!NEG_PRESETS.some(p => Math.abs(p - settings.negativeMarks) < 1e-4));
   const skinInfo = skinDef(useQuizSkin());
 
   const set = (patch: Partial<QuizSettings>) => onChange({ ...settings, ...patch });
@@ -458,13 +459,21 @@ export default function SettingsPanel({ settings, onChange, collapsible: _collap
             <Toggle checked={isAdaptive} onChange={v => set({ adaptiveMode: v })} label="Adaptive Mode" />
           </div>
 
-          {settings.mode === 'submit' && (
+          {settings.mode === 'submit' ? (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/[0.08] px-3 py-2.5">
               <div className="min-w-0">
                 <span className="block text-xs font-black text-primary">🏛️ Mock Exam</span>
                 <span className="block text-[9.5px] text-foreground/45">No going back · strict</span>
               </div>
               <Toggle checked={settings.mockExamMode === true} onChange={v => set({ mockExamMode: v })} label="Mock Exam Mode" />
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-foreground/[0.025] px-3 py-2.5 opacity-60" title="Switch to Classic Exam mode to enable Mock Exam">
+              <div className="min-w-0">
+                <span className="block text-xs font-black text-foreground/70">🏛️ Mock Exam (Locked)</span>
+                <span className="block text-[9.5px] text-foreground/50">Requires Classic Exam mode (Instant reveals answers per Q)</span>
+              </div>
+              <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-foreground/8 text-foreground/55 shrink-0">Exam only</span>
             </div>
           )}
         </div>
@@ -603,14 +612,28 @@ export default function SettingsPanel({ settings, onChange, collapsible: _collap
 
       {/* ══ CATEGORY 3: SCORING & MARKS (UNCOLLAPSED) ══ */}
       <section className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.025] p-4 space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <Target className="w-4 h-4 text-primary" />
             <h3 className="text-sm font-black text-foreground">Scoring &amp; Marks</h3>
           </div>
-          <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
-            +{settings.marksPerQuestion}/Q {settings.negativeMarking ? `· −${settings.negativeMarks}` : '· No neg'}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                set({ marksPerQuestion: 1, negativeMarking: true, negativeMarks: 1 / 3, passMark: 50 });
+                setCustomMarks(false);
+                setCustomNeg(false);
+              }}
+              className="text-[10px] font-black px-2 py-0.5 rounded-md border border-primary/30 bg-primary/8 text-primary hover:bg-primary/15 transition-colors active:scale-95"
+              title="Apply NORCET scoring: +1 mark, −⅓ penalty, 50% pass"
+            >
+              🩺 NORCET +1/−⅓
+            </button>
+            <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
+              +{settings.marksPerQuestion}/Q {settings.negativeMarking ? `· −${formatNegMarks(settings.negativeMarks)}` : '· No neg'}
+            </span>
+          </div>
         </div>
 
         {/* Marks per question */}
@@ -648,11 +671,11 @@ export default function SettingsPanel({ settings, onChange, collapsible: _collap
             <div className="mt-3 pl-3 border-l-2 border-destructive/40 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] text-foreground/55 font-bold uppercase tracking-wider">Deduction per wrong</span>
-                <span className="text-base font-black text-rose-500 tabular-nums">−{settings.negativeMarks}</span>
+                <span className="text-base font-black text-rose-500 tabular-nums">−{formatNegMarks(settings.negativeMarks)}</span>
               </div>
               <Presets values={NEG_PRESETS} current={settings.negativeMarks}
                 onSelect={v => { set({ negativeMarks: v }); setCustomNeg(false); }}
-                isCustom={customNeg} onCustom={() => setCustomNeg(true)} format={v => `${v}`} />
+                isCustom={customNeg} onCustom={() => setCustomNeg(true)} format={formatNegMarks} />
               {customNeg ? (
                 <input type="number" min="0.05" max="20" step="0.05" value={settings.negativeMarks}
                   onChange={e => set({ negativeMarks: parseFloat(e.target.value) || 0.25 })}

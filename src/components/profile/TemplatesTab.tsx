@@ -5,7 +5,7 @@ import Overlay, { OverlayBody, OverlayFooter, OverlayHeader } from '../ui/Overla
 import { Segmented, Toggle } from './settings/controls';
 import { hapticTap } from '../../utils/haptics';
 import {
-  MAX_TEMPLATES, TEMPLATES_EVENT, deleteTemplate, describeRules, duplicateTemplate, getTemplates, loadTemplateStore, moveTemplate,
+  MAX_TEMPLATES, QUICK_EXAM_PRESETS, TEMPLATES_EVENT, addBuiltInPreset, deleteTemplate, describeRules, duplicateTemplate, getTemplates, loadTemplateStore, moveTemplate,
   restoreFactoryTemplates, sanitizeRules, saveTemplate, setDefaultTemplate, templateDescription, totalSecondsFor,
   type QuizTemplate, type TemplateRules, type TimerKind,
 } from '../../utils/quizTemplates';
@@ -192,6 +192,21 @@ export default function TemplatesTab() {
 
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={full} onClick={() => setEditing(blank())} data-testid="template-new" className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-dashed border-primary/50 bg-primary/8 px-4 py-3 text-sm font-black text-foreground active:scale-[0.98] disabled:opacity-40"><Plus className="h-4 w-4" aria-hidden /> New template</button>
+        {QUICK_EXAM_PRESETS.filter(p => !rows.some(r => r.id === p.id || r.name.toLowerCase() === p.name.toLowerCase())).map(p => (
+          <button
+            key={p.id}
+            type="button"
+            disabled={full}
+            onClick={() => {
+              const saved = addBuiltInPreset(p.id);
+              if (saved) toast.success(`${p.emoji} Added ${p.name} (+1 / −⅓) template`);
+            }}
+            data-testid={`template-preset-${p.id}`}
+            className="flex items-center justify-center gap-1.5 rounded-2xl border border-primary/35 bg-primary/10 px-4 py-3 text-xs font-black text-primary active:scale-[0.98] disabled:opacity-40"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden /> {p.emoji} {p.name} (+1, −⅓)
+          </button>
+        ))}
         <button type="button" onClick={() => setConfirm({ kind: 'restore' })} data-testid="template-restore" className="flex items-center justify-center gap-2 rounded-2xl border border-border px-4 py-3 text-xs font-bold text-foreground/65 active:scale-[0.98]"><RotateCcw className="h-4 w-4" aria-hidden /> Restore factory templates</button>
       </div>
       <p className="px-1 text-[11px] font-semibold text-foreground/45">{templates.length} of {MAX_TEMPLATES} templates{only ? ' · the last template can not be deleted' : ''}.</p>

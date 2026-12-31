@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, X, Flame, Save, CalendarRange, Calendar, Link2, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
-import { formatTime, fmtRoundedHours, getScoreTextClass } from '../../utils/scoring';
+import { formatTime, fmtRoundedHours, getScoreBarClass, getScoreTextClass, weightedAveragePct } from '../../utils/scoring';
 import { formatDateDMY } from '../../utils/dateFormat';
 import {
   computeMonthCalendarMetrics,
@@ -30,8 +30,8 @@ interface Props {
 const DAYS   = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const MOODS = ['😢', '😴', '😐', '😄', '🔥'];
-const MOOD_LABELS: Record<string, string> = { '😢': 'Sad', '😴': 'Tired', '😐': 'Neutral', '😄': 'Happy', '🔥': 'Motivated' };
+const MOODS = ['😢', '😴', '😐', '😄', '💪'];
+const MOOD_LABELS: Record<string, string> = { '😢': 'Sad', '😴': 'Tired', '😐': 'Neutral', '😄': 'Happy', '💪': 'Motivated', '🔥': 'Motivated' };
 
 function getMoodData(dateKey: string): { mood?: string; note?: string } {
   const keys = [dateKey];
@@ -96,7 +96,7 @@ function MoodSelector({ value, onChange }: { value?: string; onChange: (m: strin
       <div className="absolute top-5 left-[10%] right-[10%] h-1 rounded-full bg-gradient-to-r from-red-500/40 via-neutral-400/30 to-amber-500/40" />
       <div className="relative flex items-start justify-between">
         {MOODS.map((m, i) => {
-          const isActive = value === m;
+          const isActive = value === m || (m === '💪' && value === '🔥');
           return (
             <button key={m} onClick={() => onChange(m)}
               className="flex flex-col items-center gap-1 group relative z-10 transition-all"
@@ -244,7 +244,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
     return {
       quizzes: inRange.length,
       hours: inRange.reduce((s, r) => s + safeTimeTaken(r), 0) / 3600,
-      avgAcc: Math.round(inRange.reduce((s, r) => s + safeAccuracy(r), 0) / inRange.length),
+      avgAcc: weightedAveragePct(inRange),
       best: Math.max(...inRange.map(r => Number(r.percentage) || 0)),
     };
   }, [history, effectiveRange]);
@@ -325,7 +325,7 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
       const date = new Date(year, month, d);
       const key = getLocalDateKey(date);
       const quizzes = quizByDate.get(key) || [];
-      const avgAcc = quizzes.length ? Math.round(quizzes.reduce((s, r) => s + safeAccuracy(r), 0) / quizzes.length) : 0;
+      const avgAcc = weightedAveragePct(quizzes);
       const isStreakDay = streakDays.has(key);
       const totalTime = quizzes.reduce((s, r) => s + safeTimeTaken(r), 0);
       const md = moodMap.get(key);
@@ -703,10 +703,10 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                 <div className="text-[10px] text-foreground/45">completed</div>
               </div>
               <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
-                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">🎯 Avg Accuracy</div>
-                <div className="text-sm font-black text-emerald-500 mt-0.5">{filterStats.avgAcc}%</div>
+                <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/45">🎯 Avg Score</div>
+                <div className={`text-sm font-black mt-0.5 ${getScoreTextClass(filterStats.avgAcc)}`}>{filterStats.avgAcc}%</div>
                 <div className="h-1 bg-foreground/10 rounded-full mt-1.5 overflow-hidden">
-                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${filterStats.avgAcc}%` }} />
+                  <div className={`h-full rounded-full ${getScoreBarClass(filterStats.avgAcc)}`} style={{ width: `${filterStats.avgAcc}%` }} />
                 </div>
               </div>
               <div className="rounded-xl bg-foreground/[0.03] border border-border p-2.5">
@@ -791,10 +791,10 @@ export default function StudyCalendar({ history, externalViewDate, synced = fals
                   <div className="text-[9px] text-foreground/30 uppercase">Quizzes</div>
                 </div>
                 <div className="bg-foreground/5 rounded-xl p-2.5 text-center border border-border">
-                  <div className="text-emerald-500 font-black text-lg">
-                    {Math.round(selectedQuizzes.reduce((s, r) => s + r.accuracy, 0) / selectedQuizzes.length)}%
+                  <div className={`${getScoreTextClass(weightedAveragePct(selectedQuizzes))} font-black text-lg`}>
+                    {weightedAveragePct(selectedQuizzes)}%
                   </div>
-                  <div className="text-[9px] text-foreground/30 uppercase">Avg Accuracy</div>
+                  <div className="text-[9px] text-foreground/30 uppercase">Avg Score</div>
                 </div>
                 <div className="bg-foreground/5 rounded-xl p-2.5 text-center border border-border">
                   <div className="text-accent font-black text-lg">{formatTime(selectedQuizzes.reduce((s, r) => s + r.timeTaken, 0))}</div>

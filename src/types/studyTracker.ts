@@ -69,7 +69,7 @@ export const MOOD_EMOJI: Record<string, string> = {
   Tired: '😴',
   Neutral: '😐',
   Happy: '😄',
-  Motivated: '🔥',
+  Motivated: '💪',
 };
 
 export const MOOD_LIST = ['Sad', 'Tired', 'Neutral', 'Happy', 'Motivated'] as const;

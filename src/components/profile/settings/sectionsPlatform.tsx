@@ -18,6 +18,9 @@ import {
   daysLeft, onHistoryTrashChange, type TrashedResult,
 } from '../../../utils/historyTrash';
 import { restoreFromHistoryTrash } from '../../../utils/historyTrashActions';
+import { previewHistoryRepair, repairHistoryData, type HistoryRepairPreview } from '../../../utils/historyRepair';
+import { getHistorySync, setHistory as setHistoryStore } from '../../../utils/historyStore';
+import { withoutHistoryTrash } from '../../../utils/historyTrash';
 import { appVersion, isNative, isStandalonePwa, platformName } from '../../../platform/native';
 import { usePwaState, promptInstall } from '../../../platform/pwa';
 import {
@@ -171,6 +174,8 @@ export const DataSection = memo(function DataSection({ open, onToggle, onOpenTab
   const [usage, setUsage] = useState<{ used: number; quota: number; persisted: boolean | null } | null>(null);
   const [counts, setCounts] = useState<ReturnType<typeof countSections> | null>(null);
   const [check, setCheck] = useState<string[] | null>(null);
+  const [repairPreview, setRepairPreview] = useState<HistoryRepairPreview | null>(null);
+  const [repairBusy, setRepairBusy] = useState(false);
   const [emptyOpen, setEmptyOpen] = useState(false);
 
   const refresh = useCallback(() => {
@@ -202,8 +207,42 @@ export const DataSection = memo(function DataSection({ open, onToggle, onOpenTab
       const latest = (await listBackups())[0];
       if (latest) { const r = await verifyBackup(latest.id); lines.push(`Latest backup: ${r.ok ? 'intact' : 'DAMAGED - ' + r.message}`); }
       else lines.push('No backup yet - make one in Automatic backups');
+      const preview = await previewHistoryRepair(getHistorySync());
+      setRepairPreview(preview);
+      if (preview.totalIssues === 0) {
+        lines.push('Self-check: 0 orphan/hash/folder issues found ✓');
+      } else {
+        lines.push(...preview.details);
+      }
     } catch (e) { lines.push(`Check failed: ${(e as Error).message}`); }
     setCheck(lines);
+  };
+
+  const downloadSafetySnapshot = async () => {
+    try {
+      const sections = await readAllLocalSections();
+      const json = JSON.stringify({ exportedAt: new Date().toISOString(), appVersion: appVersion(), sections }, null, 2);
+      const saved = await saveBlobFile(`rj-quiz-pre-repair-${new Date().toISOString().slice(0, 10)}.json`, new Blob([json], { type: 'application/json' }));
+      if (saved) toast.success('Safety backup downloaded');
+    } catch (e) { toast.error(`Backup export failed: ${(e as Error).message}`); }
+  };
+
+  const runRepairAll = async () => {
+    setRepairBusy(true);
+    try {
+      const res = await repairHistoryData(getHistorySync());
+      if (res.backfilledHashes > 0) {
+        withoutHistoryTrash(() => setHistoryStore(res.updatedHistory));
+      }
+      const totalFixed = res.fixedOrphans + res.backfilledHashes + res.relinkedFolders;
+      toast.success(totalFixed ? `Repaired ${res.fixedOrphans} orphan(s), ${res.backfilledHashes} hash(es), ${res.relinkedFolders} folder link(s)` : 'Nothing needed repair');
+      await runCheck();
+      refresh();
+    } catch (e) {
+      toast.error(`Repair failed: ${(e as Error).message}`);
+    } finally {
+      setRepairBusy(false);
+    }
   };
 
   return (
@@ -260,6 +299,12 @@ export const DataSection = memo(function DataSection({ open, onToggle, onOpenTab
       )}
       <div className="flex flex-wrap gap-2 items-center pb-1">
         <Btn icon={<ShieldCheck className="w-3.5 h-3.5" />} onClick={() => void runCheck()}>Run a data check</Btn>
+        <Btn icon={<Download className="w-3.5 h-3.5" />} onClick={() => void downloadSafetySnapshot()}>Safety backup JSON</Btn>
+        {repairPreview && repairPreview.totalIssues > 0 && (
+          <Btn tone="primary" busy={repairBusy} icon={<CheckCircle2 className="w-3.5 h-3.5" />} onClick={() => void runRepairAll()}>
+            Repair issues ({repairPreview.totalIssues})
+          </Btn>
+        )}
       </div>
       {check && <ul className="text-[12px] text-foreground/65 space-y-0.5 pt-2">{check.map(l => <li key={l} className="flex gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 mt-0.5 text-foreground/35 flex-shrink-0" />{l}</li>)}</ul>}
     </SettingsSection>

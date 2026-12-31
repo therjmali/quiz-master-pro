@@ -71,7 +71,7 @@ test('fileQuizInFolder: added when unfiled, moved when filed elsewhere, same whe
   assert.equal(file.sourceResultId, 'r9'); assert.equal(file.sourceTimestamp, 9000); assert.deepEqual(file.tags, ['OBG']); assert.equal(file.questions!.length, 1);
 
   assert.equal(fileQuizInFolder(tree, fresh, idOf('Unit 2')).action, 'same');
-  assert.equal(fileQuizInFolder(tree, fresh, 'nope').action, 'noop');
+  assert.equal(fileQuizInFolder(tree, fresh, 'nope').action, 'failed');
 
   const mv = fileQuizInFolder(tree, H[0], idOf('Unit 2'));
   assert.equal(mv.action, 'moved');

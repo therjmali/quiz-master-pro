@@ -407,7 +407,7 @@ export default function PracticeDashboardScreen({ history, setHistory, onViewRes
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-destructive/10 border border-destructive/25 text-destructive text-[9px] font-black uppercase tracking-wider hover:bg-destructive/15 transition-all active:scale-95"
             >
               <Calculator className="w-3 h-3" />
-              <span>➖🎯</span>
+              <span>Negative Marking</span>
             </button>
           )}
         </div>

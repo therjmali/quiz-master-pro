@@ -7,6 +7,7 @@ import {
 } from '../../utils/quizReconfig';
 import { Chips, ChangeList, Row, SheetSection, Stepper, Switch } from './sheetControls';
 import SkinPicker from './SkinPicker';
+import { formatNegMarks } from '../../utils/scoring';
 
 interface Props {
   /** The quiz's current settings. */
@@ -19,7 +20,7 @@ interface Props {
 }
 
 const DELAYS = [0, 2, 3, 5, 8] as const;
-const NEG_CHIPS = [0.25, 0.33, 0.5, 1] as const;
+const NEG_CHIPS = [0.25, 1 / 3, 0.5, 1] as const;
 const MARK_CHIPS = [1, 2, 3, 4] as const;
 const QSEC_CHIPS = [30, 45, 60, 90, 120] as const;
 const TOTAL_CHIPS = [15, 30, 60, 90, 120] as const;
@@ -47,7 +48,7 @@ export default function QuizSettingsSheet({ settings, run, answeredCount, onClos
   const totalMins = draft.totalTimerUnit === 'min' ? draft.totalTimerValue : Math.max(1, Math.round(draft.totalTimerValue / 60));
   const scaled = draft.timerMode === 'total' && (draft.totalMinutesPerQuestion ?? 0) > 0;
 
-  const negIsPreset = (NEG_CHIPS as readonly number[]).includes(draft.negativeMarks);
+  const negIsPreset = (NEG_CHIPS as readonly number[]).some(v => Math.abs(v - draft.negativeMarks) < 1e-4);
   const marksIsPreset = (MARK_CHIPS as readonly number[]).includes(draft.marksPerQuestion);
 
   return (
@@ -130,11 +131,11 @@ export default function QuizSettingsSheet({ settings, run, answeredCount, onClos
             <Row label="Marks per correct answer">
               <Chips label="Marks per question" testId="qs-marks" value={draft.marksPerQuestion} options={marksIsPreset ? MARK_CHIPS : [...MARK_CHIPS, draft.marksPerQuestion]} onChange={v => set({ marksPerQuestion: v })} />
             </Row>
-            <Row label="Negative marking" hint={draft.negativeMarking ? `−${draft.negativeMarks} for each wrong answer` : 'Wrong answers cost nothing'}>
+            <Row label="Negative marking" hint={draft.negativeMarking ? `−${formatNegMarks(draft.negativeMarks)} for each wrong answer` : 'Wrong answers cost nothing'}>
               <Switch label="Negative marking" testId="qs-neg" checked={draft.negativeMarking} onChange={v => set({ negativeMarking: v })} />
             </Row>
             {draft.negativeMarking && (
-              <Chips label="Marks lost per wrong answer" testId="qs-neg-chip" value={draft.negativeMarks} options={negIsPreset ? NEG_CHIPS : [...NEG_CHIPS, draft.negativeMarks]} format={v => `−${v}`} onChange={v => set({ negativeMarks: v })} />
+              <Chips label="Marks lost per wrong answer" testId="qs-neg-chip" value={draft.negativeMarks} options={negIsPreset ? NEG_CHIPS : [...NEG_CHIPS, draft.negativeMarks]} format={v => `−${formatNegMarks(v)}`} onChange={v => set({ negativeMarks: v })} />
             )}
             <Row label="Part marks" hint="Multiple-answer, match and sequence questions">
               <Switch label="Part marks" testId="qs-partial" checked={!!draft.partialMarking} onChange={v => set({ partialMarking: v })} />

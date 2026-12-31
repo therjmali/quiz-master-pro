@@ -5,6 +5,7 @@ import { useGlobalScrollChrome } from '../platform/scrollChrome';
 
 interface Props {
   screen: string;
+  resultOrigin?: string | null;
   onHome: () => void;
   onCreate: () => void;
   onLibrary: () => void;
@@ -14,19 +15,20 @@ interface Props {
   bookmarkCount?: number;
 }
 
-function getActiveKey(screen: string): string {
-  if (screen === 'dashboard' || screen === 'practice-dashboard') return 'home';
-  if (screen === 'setup') return 'create';
-  if (screen === 'library') return 'library';
-  if (screen === 'stats') return 'stats';
-  if (screen === 'profile' || screen === 'results') return 'profile';
+function getActiveKey(screen: string, resultOrigin?: string | null): string {
+  const effective = screen === 'results' && resultOrigin ? resultOrigin : screen;
+  if (effective === 'dashboard' || effective === 'practice-dashboard') return 'home';
+  if (effective === 'setup') return 'create';
+  if (effective === 'library') return 'library';
+  if (effective === 'stats') return 'stats';
+  if (effective === 'profile' || effective === 'results') return 'profile';
   return '';
 }
 
 const ORDER = ['home', 'library', 'create', 'stats', 'profile'] as const;
 
-export default function BottomNav({ screen, onHome, onCreate, onLibrary, onStats, onProfile, quizCount, bookmarkCount }: Props) {
-  const activeKey = getActiveKey(screen);
+export default function BottomNav({ screen, resultOrigin, onHome, onCreate, onLibrary, onStats, onProfile, quizCount, bookmarkCount }: Props) {
+  const activeKey = getActiveKey(screen, resultOrigin);
   const navRef = useRef<HTMLElement | null>(null);
   useGlobalScrollChrome(screen);
   const activeIndex = ORDER.indexOf(activeKey as typeof ORDER[number]);

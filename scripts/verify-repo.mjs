@@ -606,6 +606,28 @@ if (checkDist) {
   check('v4.7 changelog and AI Hub doc exist', read('CHANGELOG.md').includes('## [4.7.0]') && exists('docs/AI_HUB.md'), 'CHANGELOG / docs/AI_HUB.md');
 }
 
+// ---------------------------------------------------------------- v13.0.0 P0-P2 fixes, live menu status card, self-check & NORCET preset
+{
+  const code = rel => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  const scoring = code('src/utils/scoring.ts');
+  const folders = code('src/utils/quizFolders.ts');
+  const dateFmt = code('src/utils/dateFormat.ts');
+  const histEdit = code('src/utils/historyEdit.ts');
+  const repair = code('src/utils/historyRepair.ts');
+  const hero = code('src/components/results/ScoreHero.tsx');
+  const res = code('src/components/results/ResultsScreen.tsx');
+  const hdr = code('src/components/quiz/PremiumHeader.tsx');
+  const dataSec = code('src/components/profile/settings/sectionsPlatform.tsx');
+  const tpl = code('src/utils/quizTemplates.ts');
+  const sess = code('src/hooks/useQuizSession.ts');
+
+  check('v13 P0-D1: full-set quizHash matching across attempts and shared FolderPickerSheet (no root filing)', exists('src/utils/quizHash.ts') && folders.includes('hashOfResult') && folders.includes('ROOT_ID') && !code('src/components/library/LibraryScreen.tsx').includes('function FolderPickerSheet('), 'D1 folder integrity');
+  check('v13 P0-D2: timestamp preservation, folder relinking, cloud shard dedup & repair tools wired', dateFmt.includes('resolveEditedTimestamp') && histEdit.includes('syncFolderLinksAfterEdit') && repair.includes('previewHistoryRepair') && repair.includes('repairHistoryData') && code('src/platform/cloud/sections.ts').includes('historyMonthKey(entry.item.timestamp)'), 'D2 date & repair integrity');
+  check('v13 P0-D3: weighted averages, exact pass/perfect checks, raw gain%, 1/3 preset & floor indicator', scoring.includes('weightedAveragePct') && scoring.includes('isExactPass') && scoring.includes('isExactPerfect') && scoring.includes('rawPercentage') && scoring.includes('formatNegMarks') && hero.includes('rawPercentage(') && hero.includes('isExactPass(') && code('src/components/stats/DailyQuizLog.tsx').includes('% of time') && !code('src/components/stats/DailyQuizLog.tsx').includes('≥75%'), 'D3 scoring accuracy');
+  check('v13 Sec 6-7 & P1-P2: live menu status card, Score Explainer, Data repair UI, NORCET preset, instant results & UI polish', hdr.includes('menu-quiz-status') && hero.includes('score-explainer-toggle') && dataSec.includes('repairHistoryData(') && tpl.includes('NORCET_PRESET') && res.includes("useState<RevealPhase>('complete')") && !res.includes('truncate max-w-[200px]') && code('src/components/BottomNav.tsx').includes('resultOrigin') && sess.includes('userAnswers, flaggedQuestions, currentIndex'), 'v13 UX & features');
+  check('v13 release files: CHANGELOG, package.json, package-lock.json and ui-qa-v13 wired', read('CHANGELOG.md').includes('## [13.0.0]') && exists('scripts/ui-qa-v13.mjs') && pkg.version === '13.0.0' && pkg.scripts?.['test:ui:v13'] === 'node scripts/ui-qa-v13.mjs' && read('package-lock.json').includes('"version": "13.0.0"'), 'v13 release metadata');
+}
+
 // ---------------------------------------------------------------- report
 const width = Math.max(...results.map(r => r.name.length));
 for (const r of results) {

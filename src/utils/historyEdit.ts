@@ -11,6 +11,13 @@
 import type { QuizResult } from '../types/quiz';
 import { generateUUID } from '../platform/cloud/uuid';
 import { idbGet, idbSet, idbDelete } from './indexedDB';
+import { getAllFiles, loadFileTree, notifyOrganizerChanged, updateNode, type FileNode } from './fileTree';
+import { quizHashFor } from './quizHash';
+
+/** Collapse repeated whitespace and trim quiz titles on save. Empty/whitespace returns ''. */
+export function normalizeQuizTitle(raw: string): string {
+  return String(raw || '').trim().replace(/\s+/g, ' ');
+}
 
 export interface EditPatch {
   quizTitle?: string;
@@ -46,10 +53,12 @@ export function applyHistoryEdit(history: readonly QuizResult[], key: string, pa
   const before = findResult(history, key);
   if (!before) return null;
   const dateChanged = typeof patch.timestamp === 'number' && Number.isFinite(patch.timestamp) && patch.timestamp > 0 && patch.timestamp !== before.timestamp;
+  const cleanTitle = patch.quizTitle !== undefined ? normalizeQuizTitle(patch.quizTitle) : '';
+  const cleanSubject = patch.subject !== undefined ? normalizeQuizTitle(patch.subject) : '';
   const after: QuizResult = {
     ...before,
-    quizTitle: patch.quizTitle || before.quizTitle,
-    subject: patch.subject || before.subject,
+    quizTitle: cleanTitle || before.quizTitle,
+    subject: cleanSubject || before.subject,
     notes: patch.notes !== undefined ? patch.notes : before.notes,
     ...(dateChanged ? { timestamp: patch.timestamp as number } : {}),
   };
@@ -126,5 +135,46 @@ export async function migrateResultKeys(before: QuizResult, after: QuizResult): 
       const raw = localStorage.getItem(REVISION_LS + oldTs);
       if (raw !== null) { localStorage.setItem(REVISION_LS + newTs, raw); localStorage.removeItem(REVISION_LS + oldTs); }
     } catch { /* none */ }
+  }
+}
+
+/** Update any Organizer folder FileNodes referencing `before` so their hard links stay intact after an edit. */
+export function syncFolderLinksAfterEdit(before: QuizResult, after: QuizResult): boolean {
+  try {
+    const tree = loadFileTree();
+    const allFiles = getAllFiles(tree);
+    const oldKey = resultKeyOf(before);
+    const targetHash =
+      after.quizHash ||
+      before.quizHash ||
+      (after.quizData?.length ? quizHashFor(after.quizData) : before.quizData?.length ? quizHashFor(before.quizData) : '');
+    let changed = false;
+    for (const f of allFiles) {
+      const matchesRef =
+        f.sourceResultId === oldKey ||
+        (!!before.id && f.sourceResultId === before.id) ||
+        (!!f.sourceTimestamp && f.sourceTimestamp === before.timestamp) ||
+        (!!targetHash && f.quizHash === targetHash && (!f.sourceTimestamp || f.sourceTimestamp === before.timestamp));
+      if (!matchesRef) continue;
+      const patch: Partial<Pick<FileNode, 'name' | 'tags' | 'sourceResultId' | 'sourceTimestamp' | 'quizHash'>> = {};
+      if (after.quizTitle && (!f.name || f.name === before.quizTitle || f.sourceResultId === oldKey || f.sourceTimestamp === before.timestamp)) {
+        if (f.name !== after.quizTitle && after.quizTitle !== before.quizTitle) patch.name = after.quizTitle;
+      }
+      if (after.subject && after.subject !== before.subject) {
+        patch.tags = [after.subject];
+      }
+      const nextId = resultKeyOf(after);
+      if (f.sourceResultId !== nextId) patch.sourceResultId = nextId;
+      if (f.sourceTimestamp !== after.timestamp) patch.sourceTimestamp = after.timestamp;
+      if (targetHash && f.quizHash !== targetHash) patch.quizHash = targetHash;
+      if (Object.keys(patch).length > 0) {
+        updateNode(tree, f.id, patch);
+        changed = true;
+      }
+    }
+    if (changed) notifyOrganizerChanged();
+    return changed;
+  } catch {
+    return false;
   }
 }

@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [13.0.0] - 2026-12-31
+
+**P0–P2 Data Integrity, Scoring Accuracy, Live Quiz Status Menu Card, Results Explainer, Data Self-Check & NORCET Preset Release.**
+
+### Fixed (P0 Data, Folders, Timestamps & Scoring)
+- **Folder Filing & Full-Quiz Deduplication (`quizHash.ts`, `fileTree.ts`, `quizFolders.ts`, `FolderPickerSheet.tsx`, `LibraryScreen.tsx`):**
+  - Replaced partial `[0, mid, len-1]` question sampling with order-insensitive 53-bit `quizHashFor()` across all questions.
+  - Replaced the duplicate picker inside `LibraryScreen` with the single unified `FolderPickerSheet` using `fileQuizInFolder()` and `ORGANIZER_CHANGED_EVENT`, disallowed saving directly into root `Home`, and linked multiple attempts sharing the same questions to their filed folder automatically (including IDB `quizHash` backfill on load).
+- **Timestamps, Unified Edits, Notes Preservation & Cloud Shards (`dateFormat.ts`, `historyEdit.ts`, `historyRepair.ts`, `cloud/sections.ts`, `App.tsx`, `ResultsScreen.tsx`, `OverviewTab.tsx`):**
+  - Added `resolveEditedTimestamp()` to keep untouched timestamps bit-exact (seconds/ms preserved) when editing titles, folders, subjects, or notes, and padded `formatDateTimeDMY()` consistently (`DD/MM/YYYY, hh:mm AM/PM`) across Hero, History/Overview, Share cards, and Library cards.
+  - Consolidated `App.tsx`, `ResultsScreen.tsx`, `LibraryScreen.tsx`, and `OverviewTab.tsx` edits onto one immutable path (`applyHistoryEdit` -> `withoutHistoryTrash` -> `migrateResultKeys` -> `syncFolderLinksAfterEdit` -> cloud `updateQuizMeta`), preserving quiz notes and Organizer links.
+  - Deduplicated cross-month stale cloud shards by result `id` inside `unshardHistory()`.
+- **Scoring Math, Exact Pass/Perfect, Weighted Totals & ⅓ Preset (`scoring.ts`, `ScoreHero.tsx`, `StudyCalendar.tsx`, `DailyQuizLog.tsx`, `SummaryStatsStrip.tsx`, `DashboardScreen.tsx`, `StatsScreen.tsx`, `quizTemplates.ts`):**
+  - Fixed `ScoreHero` Raw Score to calculate `gain / maxScore` (`47%` for `9/19`) instead of `netScore / maxScore` (`42%`), separated exact unrounded pass (`isExactPass`) and perfect (`isExactPerfect`) checks (`49.75%` fails `50%`; `199/200` is not `Perfect Score`), and labeled floored zero net scores (`0 (floor)`).
+  - Replaced `0.33` presets across Setup, Quiz Settings, and Negative Marking Simulators with exact `1 / 3` (`−⅓`) preserved by `sanitizeRules()`.
+  - Unified summary/chart/calendar averages on question-weighted `weightedAveragePct()` (`Σnet / Σmax`), aligned `StudyCalendar` on net score % with semantic tier colors, aligned `DailyQuizLog` high chip label (`≥80%`) and `% of time` slot subtitle, and fixed hardcoded green text on `< 80%` averages.
+
+### Improved & Added (P1–P2, Sec 6–7)
+- **Live Quiz Status Card in `⋯` Menu & Badge Parity (`PremiumHeader.tsx`, `ResultsScreen.tsx`):**
+  - Added a wrapping full-title status card inside the `⋯` menu (`[data-testid="menu-quiz-status"]`) showing subject chip, progress ring (`Q n/N`), attempted/left/skipped/bookmark/flag counts (hiding right/wrong counts in Exam mode), elapsed/remaining time, mode, marking (`+m / −⅓`), and pass mark.
+- **Score Explainer, Settings Data Self-Check & Repair & NORCET Preset (`ScoreHero.tsx`, `sectionsPlatform.tsx`, `quizTemplates.ts`, `TemplatesTab.tsx`, `SettingsPanel.tsx`):**
+  - Added an interactive tap-to-expand Score Explainer on `ScoreHero`, non-destructive self-check + safety JSON backup + `repairHistoryData()` in Settings → Data, and one-tap **NORCET (`+1, −⅓`)** scoring/template preset.
+- **UI Polish & Performance (`ResultsScreen.tsx`, `PremiumSpeedometer.tsx`, `BottomNav.tsx`, `Navbar.tsx`, `index.css`, `useQuizSession.ts`):**
+  - Removed the `400/2000/2400/2800ms` staged results locks for instant rendering, added fast local crash-recovery snapshots in `useQuizSession`, fixed `BottomNav` `resultOrigin` highlight & scroll restoration, fixed `ScoreHero` headline descender clipping (`leading-[1.22]`), unified `getSubjectColors` across Library/Results/Drafts, replaced `➖🎯` with `Negative Marking`, normalized whitespace on saved titles, changed `"Motivated"` mood to `💪` (with `🔥` read compatibility), and improved sticky header/footer scrims and toast offsets.
+  - Added unit/scale suites (`v13P0Folders`, `v13P0DatesAndEdits`, `v13P0Scoring`, `v13Wave4UiAndFeatures`, `v13ScalePerf`) and Playwright regression `scripts/ui-qa-v13.mjs`.
+
 ## [12.2.0] - 2026-12-29
 
 **Unified Merged Quiz Header Capsule, Right-Corner Expand Control, In-Quiz Restart Option, Per-Device Themes & Instant Cross-Device Drafts.**

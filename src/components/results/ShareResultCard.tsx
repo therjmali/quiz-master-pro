@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { Share2, Download, Image, X, Loader2, Copy, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizResult } from '../../types/quiz';
-import { formatTime } from '../../utils/scoring';
+import { formatTime, isExactPass, isExactPerfect } from '../../utils/scoring';
+import { formatDateDMY } from '../../utils/dateFormat';
 import Overlay from '../ui/Overlay';
 
 import { writeClipboardText } from '../../platform/clipboard';
@@ -192,12 +193,12 @@ function generateCanvas(result: QuizResult): HTMLCanvasElement {
   ctx.fillText(`${netScore} / ${maxScore}`, arcCx, arcCy + 28);
 
   // Emoji
-  const emoji = percentage === 100 ? '🌟' : percentage >= 90 ? '🏆' : percentage >= 70 ? '🌟' : percentage >= 50 ? '👍' : '📚';
+  const emoji = isExactPerfect(netScore, maxScore, percentage) ? '🌟' : percentage >= 90 ? '🏆' : percentage >= 70 ? '🌟' : percentage >= 50 ? '👍' : '📚';
   ctx.font = '36px serif';
   ctx.fillText(emoji, arcCx, arcCy - 60);
 
   // Pass/Fail badge
-  const isPassed = percentage >= (result.passMark ?? 50);
+  const isPassed = isExactPass(netScore, maxScore, result.passMark ?? 50, percentage);
   const badgeText = isPassed ? '✓ PASSED' : '✗ FAILED';
   const badgeW = 120;
   const badgeY = arcCy + 52;
@@ -300,7 +301,7 @@ function generateCanvas(result: QuizResult): HTMLCanvasElement {
   ctx.stroke();
 
   // Date
-  const dateStr = new Date(result.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const dateStr = formatDateDMY(result.timestamp);
   ctx.fillStyle = 'rgba(255,255,255,0.2)';
   ctx.font = '500 10px "DM Sans", sans-serif';
   ctx.fillText(dateStr, W / 2, footY + 16);

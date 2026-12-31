@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { TrendingUp, TrendingDown, Target, Clock, AlertTriangle, CheckCircle2, XCircle, SkipForward } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
-import { FileNode, getAllFiles, countQuestions } from '../../utils/fileTree';
+import { FileNode, getAllFiles } from '../../utils/fileTree';
+import { weightedAveragePct } from '../../utils/scoring';
 
 export interface FolderStats {
   totalQuizzes: number;
@@ -55,7 +56,7 @@ function computeFromQuizzes(quizzes: QuizResult[]): FolderStats {
   const totalSkipped = quizzes.reduce((a, r) => a + r.skipped, 0);
   const totalTime = quizzes.reduce((a, r) => a + r.timeTaken, 0);
   const totalQuestions = quizzes.reduce((a, r) => a + r.totalQuestions, 0);
-  const avgScore = Math.round(quizzes.reduce((a, r) => a + r.percentage, 0) / quizzes.length);
+  const avgScore = weightedAveragePct(quizzes);
   const accuracy = (totalCorrect + totalWrong) > 0
     ? Math.round((totalCorrect / (totalCorrect + totalWrong)) * 100) : 0;
 

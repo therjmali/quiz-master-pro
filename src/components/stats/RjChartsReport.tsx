@@ -6,7 +6,7 @@ import {
   ChevronDown, ChevronRight, Clock, HelpCircle, CalendarDays, Target, TrendingUp,
 } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
-import { fmtDuration, formatTime, getScoreTextClass } from '../../utils/scoring';
+import { fmtDuration, formatTime, getScoreTextClass, weightedAveragePct } from '../../utils/scoring';
 import { formatDateDMY, parseLocalDateInput, parseLocalDateInputEnd } from '../../utils/dateFormat';
 import { getLocalDateKey, normalizeTimestampMs, safeAccuracy, safeTimeTaken } from '../../utils/statsHelpers';
 import OverflowText from '../shared/OverflowText';
@@ -73,9 +73,7 @@ export function DailyQuizHubCard({ history, onOpenStudyTime }: { history: QuizRe
     const totalSec = scoped.reduce((s, r) => s + safeTimeTaken(r), 0);
     const totalQs = scoped.reduce((s, r) => s + (Number(r.totalQuestions) || 0), 0);
     const activeDays = new Set(scoped.map(r => getLocalDateKey(normalizeTimestampMs(r.timestamp))).filter(Boolean)).size;
-    const avgAcc = scoped.length
-      ? Math.round(scoped.reduce((s, r) => s + safeAccuracy(r), 0) / scoped.length)
-      : 0;
+    const avgAcc = weightedAveragePct(scoped);
 
     const slots = [
       { id: 'morning', label: 'Morning', icon: '🌅', sec: 0, quizzes: 0 },
@@ -258,7 +256,7 @@ export function SubjectReportSection({
       .map((s, idx) => ({
         ...s,
         color: SUBJECT_PALETTE[idx % SUBJECT_PALETTE.length],
-        avgPct: Math.round(s.pctSum / Math.max(s.quizzes.length, 1)),
+        avgPct: weightedAveragePct(s.quizzes),
         shortName: s.subject.length > 14 ? s.subject.slice(0, 12) + '…' : s.subject,
         timeMins: Math.max(1, Math.round(s.totalSec / 60)),
       }))

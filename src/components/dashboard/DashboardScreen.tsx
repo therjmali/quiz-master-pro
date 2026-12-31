@@ -7,7 +7,7 @@ import { Plus, ChevronRight, Flame, Play, Hash, Target, Clock, ChevronDown, Chev
 import SubjectFilterPopup from '../SubjectFilterPopup';
 import { SessionMode, filterBySession } from '../SessionSelector';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
-import { formatTime, calculateStreak } from '../../utils/scoring';
+import { formatTime, calculateStreak, getScoreTextClass, weightedAveragePct } from '../../utils/scoring';
 import { formatDateShort, isSameLocalDay } from '../../utils/dateFormat';
 import { normalizeTimestampMs, safeTimeTaken } from '../../utils/statsHelpers';
 import { useProfileStore } from '../../hooks/useProfileStore';
@@ -235,17 +235,16 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
 
   // Extract unique subjects
   const subjectOptions = useMemo(() => {
-    const map = new Map<string, { count: number; totalPct: number }>();
+    const map = new Map<string, QuizResult[]>();
     sessionHistory.forEach(r => {
       if (r.subject) {
-        const prev = map.get(r.subject) || { count: 0, totalPct: 0 };
-        prev.count++;
-        prev.totalPct += r.percentage;
-        map.set(r.subject, prev);
+        const list = map.get(r.subject);
+        if (list) list.push(r);
+        else map.set(r.subject, [r]);
       }
     });
     return Array.from(map.entries())
-      .map(([name, { count, totalPct }]) => ({ name, count, avg: Math.round(totalPct / count) }))
+      .map(([name, quizzes]) => ({ name, count: quizzes.length, avg: weightedAveragePct(quizzes) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [sessionHistory]);
 
@@ -258,7 +257,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
 
   // Streak counts ALL quiz attempts (main + practice) — any daily attempt keeps the streak alive
   const streak = useMemo(() => calculateStreak(history.map(r => r.timestamp)), [history]);
-  const avgScore = useMemo(() => filteredHistory.length > 0 ? Math.round(filteredHistory.reduce((a, r) => a + r.percentage, 0) / filteredHistory.length) : 0, [filteredHistory]);
+  const avgScore = useMemo(() => weightedAveragePct(filteredHistory), [filteredHistory]);
   const totalTime = useMemo(() => filteredHistory.reduce((a, r) => a + safeTimeTaken(r), 0), [filteredHistory]);
 
   const todayCount = useMemo(() => {
@@ -295,9 +294,9 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
       {history.some(r => r.attemptType === 'practice') && onPracticeDashboard && (() => {
         const practiceResults = history.filter(r => r.attemptType === 'practice');
         const pCount = practiceResults.length;
-        const pAvg = pCount > 0 ? Math.round(practiceResults.reduce((a, r) => a + r.percentage, 0) / pCount) : 0;
+        const pAvg = weightedAveragePct(practiceResults);
         const mainResults = history.filter(r => (r.attemptType || 'main') === 'main');
-        const mAvg = mainResults.length > 0 ? Math.round(mainResults.reduce((a, r) => a + r.percentage, 0) / mainResults.length) : 0;
+        const mAvg = weightedAveragePct(mainResults);
         const diff = pAvg - mAvg;
         // Check if there's a recent practice (within 24h) for notification dot
         const hasRecent = practiceResults.some(r => Date.now() - r.timestamp < 86400000);
@@ -502,10 +501,10 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
       <AnalyticsTrends history={filteredHistory} onViewResult={onViewResult} />
 
       {/* Quick Stats Grid */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {[
           { label: 'Total Quizzes', value: String(sessionHistory.length), color: 'text-primary',      iconBg: 'bg-primary/12',       Icon: Hash   },
-          { label: 'Average Score', value: `${avgScore}%`,          color: 'text-emerald-400', iconBg: 'bg-emerald-500/12',   Icon: Target },
+          { label: 'Average Score', value: `${avgScore}%`,          color: getScoreTextClass(avgScore), iconBg: avgScore >= 80 ? 'bg-emerald-500/12' : avgScore >= 60 ? 'bg-amber-500/12' : 'bg-red-500/12', Icon: Target },
           { label: 'Current Streak', value: `${streak}d`,           color: 'text-orange-400',  iconBg: 'bg-orange-500/12',    Icon: Flame  },
           { label: 'Study Time',    value: formatTime(totalTime),   color: 'text-accent',      iconBg: 'bg-accent/12',        Icon: Clock  },
         ].map(({ label, value, color, iconBg, Icon }) => {
@@ -608,7 +607,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
 
       {/* Learning Intelligence */}
       {filteredHistory.length >= 2 && (
-        <div className="grid grid-cols-1 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
           {vis.dashboardWidgets && vis.examReadiness && (
             <WidgetErrorBoundary name="Exam Readiness">
               <ExamReadinessCard history={filteredHistory} />

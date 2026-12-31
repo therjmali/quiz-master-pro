@@ -5,6 +5,7 @@ import {
 } from 'recharts';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
+import { derivePercentage, isExactPerfect } from '../../utils/scoring';
 
 interface Props {
   result: QuizResult;
@@ -35,8 +36,8 @@ function CustomBarTooltip({ active, payload }: any) {
 
 export default function ResultsCharts({ result, history }: Props) {
   const [open, setOpen] = useState(true);
-  const derivedPct = result.maxScore > 0 ? Math.max(0, Math.min(100, Math.round((result.netScore / result.maxScore) * 100))) : result.percentage;
-  const perfect = derivedPct === 100;
+  const derivedPct = derivePercentage(result.netScore, result.maxScore);
+  const perfect = isExactPerfect(result.netScore, result.maxScore, derivedPct);
 
   const pieData = useMemo(() => [
     { name: 'Correct',  value: result.correct,  fill: '#10b981' },

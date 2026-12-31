@@ -7,7 +7,7 @@ import {
 } from 'recharts';
 import { TrendingUp, TrendingDown, Minus, Trophy, Zap, Target, Clock, Filter, X, ChevronRight, RotateCw, Link2, Unlink2 } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
-import { formatTime, calculateStreak, calculateBestStreak, fmtDuration } from '../../utils/scoring';
+import { formatTime, calculateStreak, calculateBestStreak, fmtDuration, weightedAveragePct } from '../../utils/scoring';
 import { getMistakeCount } from '../../utils/globalMistakes';
 import { formatDateTimeDMY, formatDateShort, isSameLocalDay, parseLocalDateInput, parseLocalDateInputEnd, startOfLocalDay } from '../../utils/dateFormat';
 import SessionSelector, { SessionMode, filterBySession } from '../SessionSelector';
@@ -397,17 +397,16 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
 
   // Extract unique subjects with counts
   const subjectOptions = useMemo(() => {
-    const map = new Map<string, { count: number; totalPct: number }>();
+    const map = new Map<string, QuizResult[]>();
     sessionHistory.forEach(r => {
       if (r.subject) {
-        const prev = map.get(r.subject) || { count: 0, totalPct: 0 };
-        prev.count++;
-        prev.totalPct += r.percentage;
-        map.set(r.subject, prev);
+        const arr = map.get(r.subject);
+        if (arr) arr.push(r);
+        else map.set(r.subject, [r]);
       }
     });
     return Array.from(map.entries())
-      .map(([name, { count, totalPct }]) => ({ name, count, avg: Math.round(totalPct / count) }))
+      .map(([name, quizzes]) => ({ name, count: quizzes.length, avg: weightedAveragePct(quizzes) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [sessionHistory]);
 
@@ -495,8 +494,8 @@ export default function StatsScreen({ history, onOpenChatbot, onViewResult, cale
 
   // Streak counts ALL quiz attempts (main + practice) — any daily attempt keeps the streak alive
   const streak = useMemo(() => calculateStreak(history.map(r => normalizeTimestampMs(r.timestamp)).filter(Boolean)), [history]);
-  const avgScore = useMemo(() => filtered.length > 0 ? Math.round(filtered.reduce((a, r) => a + (Number(r.percentage) || 0), 0) / filtered.length) : 0, [filtered]);
-  const prevAvgScore = useMemo(() => prevFiltered.length > 0 ? Math.round(prevFiltered.reduce((a, r) => a + (Number(r.percentage) || 0), 0) / prevFiltered.length) : 0, [prevFiltered]);
+  const avgScore = useMemo(() => weightedAveragePct(filtered), [filtered]);
+  const prevAvgScore = useMemo(() => weightedAveragePct(prevFiltered), [prevFiltered]);
   const bestScore = useMemo(() => filtered.reduce((a, r) => Math.max(a, Number(r.percentage) || 0), 0), [filtered]);
   const totalTime = useMemo(() => filtered.reduce((a, r) => a + safeTimeTaken(r), 0), [filtered]);
   const totCorrect = useMemo(() => filtered.reduce((a, r) => a + (Number(r.correct) || 0), 0), [filtered]);
@@ -1483,7 +1482,7 @@ function AnalyticsReportSection({ filtered, prevFiltered, range, weekIndex = 0, 
     quizzes: filtered.length,
     hours: filtered.reduce((a, r) => a + r.timeTaken, 0) / 3600,
     questions: filtered.reduce((a, r) => a + r.totalQuestions, 0),
-    avgScore: filtered.length > 0 ? Math.round(filtered.reduce((a, r) => a + r.percentage, 0) / filtered.length) : 0,
+    avgScore: weightedAveragePct(filtered),
   }), [filtered]);
 
   const prevTotals = useMemo(() => ({

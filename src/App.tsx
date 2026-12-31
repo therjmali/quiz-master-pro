@@ -12,7 +12,8 @@ import { Toaster } from '@project/components/ui/sonner';
 import { markCreatedQuiz } from './utils/createForm';
 import { purgeCompletedDrafts } from './utils/drafts';
 import { hasBackend } from './platform/ai/caller';
-import { applyHistoryEdit, migrateResultKeys, resultKeyOf } from './utils/historyEdit';
+import { applyHistoryEdit, migrateResultKeys, normalizeQuizTitle, resultKeyOf, syncFolderLinksAfterEdit } from './utils/historyEdit';
+import { weightedAveragePct } from './utils/scoring';
 import { repairOrphanedEdits } from './utils/historyRepair';
 import { withoutHistoryTrash } from './utils/historyTrash';
 import { toast } from 'sonner';
@@ -149,7 +150,6 @@ import { usePersistedState } from './hooks/usePersistedState';
 import type { SessionMode } from './components/SessionSelector';
 import { filterBySession } from './components/SessionSelector';
 import { loadMistakeStore, addMistakesFromResult } from './utils/globalMistakes';
-import { loadFileTree, saveFileTree, getAllFiles, updateNode as updateNodeInTree, FileNode } from './utils/fileTree';
 
 // Hooks
 import { useHistorySync } from './hooks/useHistorySync';
@@ -265,17 +265,16 @@ function AppScreens({
   const dashSessionHistory = useMemo(() => filterBySession(history, dashSessionMode), [history, dashSessionMode]);
 
   const dashSubjectOptions = useMemo(() => {
-    const map = new Map<string, { count: number; totalPct: number }>();
+    const map = new Map<string, QuizResult[]>();
     dashSessionHistory.forEach(r => {
       if (r.subject) {
-        const prev = map.get(r.subject) || { count: 0, totalPct: 0 };
-        prev.count++;
-        prev.totalPct += r.percentage;
-        map.set(r.subject, prev);
+        const list = map.get(r.subject);
+        if (list) list.push(r);
+        else map.set(r.subject, [r]);
       }
     });
     return Array.from(map.entries())
-      .map(([name, { count, totalPct }]) => ({ name, count, avg: Math.round(totalPct / count) }))
+      .map(([name, quizzes]) => ({ name, count: quizzes.length, avg: weightedAveragePct(quizzes) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [dashSessionHistory]);
   const [resultOrigin, setResultOrigin] = useState<Screen | null>(null);
@@ -840,29 +839,87 @@ function AppScreens({
 
   const handleReportHelperChange = useCallback((mode: AIPrefs['reportHelper']) => { setAiPrefs(prev => ({ ...prev, reportHelper: mode })); }, [setAiPrefs]);
 
-  const handleUpdateQuizMeta = useCallback((title: string, subject: string, newTimestamp?: number) => {
-    const oldTs = currentResult?.timestamp;
-    const cloudId = currentResult?.id;
-    const tsUpdate = newTimestamp ? { timestamp: newTimestamp } : {};
-    setCurrentResult(prev => prev ? { ...prev, quizTitle: title || prev.quizTitle, subject: subject || prev.subject, ...tsUpdate } : prev);
-    setHistory(prev => {
-      const updated = prev.map(r => {
-        if (cloudId ? r.id === cloudId : r.timestamp === oldTs) {
-          return { ...r, quizTitle: title || r.quizTitle, subject: subject || r.subject, ...tsUpdate };
-        }
-        return r;
-      }).sort((a, b) => b.timestamp - a.timestamp);
-      if (!userRef.current) { try { setHistoryStore(updated); } catch {} }
-      return updated;
-    });
-    if (userRef.current && cloudId) {
-      updateQuizMeta({ id: cloudId, quizTitle: title || undefined, subject: subject || undefined, ...(newTimestamp ? { localTimestamp: newTimestamp } : {}) })
-        .catch(() => toast.error('Cloud update failed — change saved locally'));
+  const applyUnifiedQuizEdit = useCallback(
+    (key: string, title: string, subject: string, notes?: string, timestamp?: number, toastLabel = 'Updated ✓') => {
+      const cleanTitle = normalizeQuizTitle(title);
+      const cleanSubject = normalizeQuizTitle(subject);
+      const edit = applyHistoryEdit(historyRef.current, key, {
+        quizTitle: cleanTitle || undefined,
+        subject: cleanSubject || undefined,
+        notes,
+        timestamp,
+      });
+      if (!edit) return false;
+      const { history: updated, before, after } = edit;
+      setHistory(updated);
+      // An edit must never park the record in Trash (the store trashes whatever "disappears")
+      if (!userRef.current) { try { withoutHistoryTrash(() => setHistoryStore(updated)); } catch {} }
+      setCurrentResult(prev => {
+        if (!prev) return prev;
+        const matches = (before.id && prev.id === before.id) || prev.timestamp === before.timestamp;
+        if (!matches) return prev;
+        return {
+          ...prev,
+          ...after,
+          quizData: prev.quizData?.length ? prev.quizData : after.quizData,
+          userAnswers: prev.userAnswers?.length ? prev.userAnswers : after.userAnswers,
+        };
+      });
+      if (before.id) invalidateDetail(before.id);
+      if (after.id && after.id !== before.id) invalidateDetail(after.id);
+      // Questions, pin, rating, revision sheet, negative marking, practice attempts, and folder links follow the record
+      void migrateResultKeys(before, after);
+      syncFolderLinksAfterEdit(before, after);
+      if (userRef.current && before.id && hasBackend()) {
+        updateQuizMeta({
+          id: before.id,
+          quizTitle: cleanTitle || undefined,
+          subject: cleanSubject || undefined,
+          notes: notes !== undefined ? notes : undefined,
+          ...(after.timestamp !== before.timestamp ? { localTimestamp: after.timestamp } : {}),
+        })
+          .then(res => { if (!res.success) toast.error('Cloud update failed'); })
+          .catch(() => toast.error('Cloud update failed — change saved locally'));
+      }
+      markDirty();
+      onCloudDirty('quiz', 'immediate');
+      onCloudDirty('library', 'immediate');
+      toast.success(toastLabel);
+      return true;
+    },
+    [historyRef, setHistory, userRef, setCurrentResult, invalidateDetail, markDirty, onCloudDirty],
+  );
+
+  const handleUpdateQuizMeta = useCallback((title: string, subject: string, newTimestamp?: number, notes?: string) => {
+    if (!currentResult) return;
+    const key = resultKeyOf(currentResult);
+    if (applyUnifiedQuizEdit(key, title, subject, notes, newTimestamp, 'Quiz info updated ✓')) return;
+    // Fallback when editing a freshly completed result before it enters historyRef
+    const cleanTitle = normalizeQuizTitle(title);
+    const cleanSubject = normalizeQuizTitle(subject);
+    const next: QuizResult = {
+      ...currentResult,
+      quizTitle: cleanTitle || currentResult.quizTitle,
+      subject: cleanSubject || currentResult.subject,
+      ...(notes !== undefined ? { notes } : {}),
+      ...(newTimestamp && newTimestamp !== currentResult.timestamp ? { timestamp: newTimestamp } : {}),
+    };
+    setCurrentResult(next);
+    void migrateResultKeys(currentResult, next);
+    syncFolderLinksAfterEdit(currentResult, next);
+    if (userRef.current && currentResult.id && hasBackend()) {
+      updateQuizMeta({
+        id: currentResult.id,
+        quizTitle: cleanTitle || undefined,
+        subject: cleanSubject || undefined,
+        notes: notes !== undefined ? notes : undefined,
+        ...(next.timestamp !== currentResult.timestamp ? { localTimestamp: next.timestamp } : {}),
+      }).catch(() => toast.error('Cloud update failed — change saved locally'));
     }
     markDirty();
     onCloudDirty('quiz', 'immediate');
     toast.success('Quiz info updated ✓');
-  }, [currentResult, setHistory, userRef, markDirty, setCurrentResult, onCloudDirty]);
+  }, [currentResult, applyUnifiedQuizEdit, setCurrentResult, userRef, markDirty, onCloudDirty]);
 
   // ── Practice/retry helpers ──
   const handleRetry = useCallback(() => {
@@ -939,7 +996,7 @@ function AppScreens({
       className={`qmp-app-root ${bgTheme} ${theme === 'dark' ? 'app-dark' : 'app-light'} transition-colors duration-300 overflow-x-hidden`}
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
     >
-      <Toaster position="top-center" closeButton swipeDirections={['left', 'right']} visibleToasts={1} offset={screen === 'quiz' ? 76 : 74} mobileOffset={screen === 'quiz' ? 76 : 74} />
+      <Toaster position="top-center" closeButton swipeDirections={['left', 'right']} visibleToasts={1} offset={screen === 'quiz' ? 92 : 96} mobileOffset={screen === 'quiz' ? 90 : 94} />
       <WallpaperBackdrop />
       <OfflineIndicator />
       <CloudGate onSignIn={openSignIn} />
@@ -1093,38 +1150,9 @@ function AppScreens({
                   }}
                   onLibraryChanged={() => { markDirty(); onCloudDirty('library', 'immediate'); }}
                   onEditQuiz={(id, title, subject, notes, timestamp) => {
-                    // An edit is an immutable UPDATE of the one record (by id), never remove + add again: see utils/historyEdit.ts
-                    const edit = applyHistoryEdit(historyRef.current, id, { quizTitle: title, subject, notes, timestamp });
-                    if (!edit) { toast.error('Quiz not found'); return; }
-                    const { history: updated, before, after } = edit;
-                    setHistory(updated);
-                    // An edit must never park the record in Trash (the store trashes whatever "disappears")
-                    if (!userRef.current) { try { withoutHistoryTrash(() => setHistoryStore(updated)); } catch {} }
-                    // Questions, pin, rating, revision sheet, negative marking and practice attempts follow the record
-                    void migrateResultKeys(before, after);
-                    if (userRef.current && before.id && hasBackend()) {
-                      updateQuizMeta({ id: before.id, quizTitle: title || undefined, subject: subject || undefined, notes: notes !== undefined ? notes : undefined, ...(timestamp ? { localTimestamp: timestamp } : {}) })
-                        .then(res => { if (!res.success) toast.error('Cloud update failed'); })
-                        .catch(() => toast.error('Cloud update failed — change saved locally'));
+                    if (!applyUnifiedQuizEdit(id, title, subject, notes, timestamp, 'Updated ✓')) {
+                      toast.error('Quiz not found');
                     }
-                    // Sync folder entries — update any FileNode linked to this quiz result
-                    try {
-                      const tree = loadFileTree();
-                      const allFiles = getAllFiles(tree);
-                      const oldKey = resultKeyOf(before);
-                      for (const f of allFiles) {
-                        if (f.sourceResultId === oldKey || (before.id && f.sourceResultId === before.id) || (f.sourceTimestamp && f.sourceTimestamp === before.timestamp)) {
-                          const patch: Partial<Pick<FileNode, 'name' | 'tags' | 'sourceResultId' | 'sourceTimestamp'>> = {};
-                          if (title) patch.name = title;
-                          if (subject) patch.tags = [subject];
-                          // Keep the hard link valid: the quiz may have gained a permanent id or a new date
-                          if (after.id && f.sourceResultId !== after.id) patch.sourceResultId = after.id;
-                          if (f.sourceTimestamp !== after.timestamp) patch.sourceTimestamp = after.timestamp;
-                          if (Object.keys(patch).length > 0) updateNodeInTree(tree, f.id, patch);
-                        }
-                      }
-                    } catch {}
-                    markDirty(); onCloudDirty('library', 'immediate'); toast.success('Updated ✓');
                   }}
                 />
               </PullToRefresh>
@@ -1251,7 +1279,7 @@ function AppScreens({
                     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, prev.scrollY)));
                   } else {
                     navigate(SCREEN_PATHS[origin], { replace: true });
-                    requestAnimationFrame(() => restoreScrollPosition(origin));
+                    requestAnimationFrame(() => requestAnimationFrame(() => restoreScrollPosition(origin)));
                   }
                 } : undefined}
                 onViewResult={r => { viewResultWithDetail(r).then(() => { scrollPositionsRef.current['results'] = 0; window.scrollTo(0, 0); }); }}
@@ -1340,7 +1368,7 @@ function AppScreens({
       {/* GestureShortcutsPanel moved to Settings tab */}
       {showBottomNav && (
         <BottomNav
-          screen={screen} onHome={() => navigateTo('dashboard')}
+          screen={screen} resultOrigin={resultOrigin} onHome={() => navigateTo('dashboard')}
           onCreate={() => navigateTo('setup')} onLibrary={() => navigateTo('library')}
           onStats={() => navigateTo('stats')} onProfile={() => navigateTo('profile')}
           quizCount={history.length}

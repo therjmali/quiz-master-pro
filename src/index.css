@@ -2819,7 +2819,7 @@ html:not(.app-dark) .text-destructive { color: color-mix(in srgb, hsl(var(--dest
 }
 /* Bottom-nav clearance: nav height + safe area, so the last card is never hidden underneath it */
 .qmp-shell.qmp-has-nav {
-  padding-bottom: calc(var(--bottom-nav-h, 72px) + 32px + var(--qmp-inset-bottom));
+  padding-bottom: calc(var(--bottom-nav-h, 72px) + 44px + var(--qmp-inset-bottom));
 }
 
 /* Native <input type="date"> mask so DD/MM/YYYY displays uniformly across locales */
@@ -3368,7 +3368,7 @@ html[data-dock-hidden="true"] .cq-cta-bar { bottom: calc(14px + var(--qmp-inset-
   }
 }
 .qh-menu {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 80; min-width: 230px; padding: 6px;
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 80; min-width: 268px; max-width: min(320px, calc(100vw - 24px)); padding: 6px;
   border-radius: 18px; background: hsl(var(--card)); border: 1px solid hsl(var(--foreground) / 0.1);
   box-shadow: 0 22px 50px -16px rgb(0 0 0 / 0.55);
   animation: qmp-pop-in 0.16s ease-out;
@@ -4220,6 +4220,7 @@ html.qmp-scrolling .stat-card {
 .qmp-navbar {
   will-change: transform, opacity;
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  background: linear-gradient(to bottom, hsl(var(--background)) 45%, hsl(var(--background) / 0.72) 82%, transparent);
 }
 .qmp-navbar.qmp-navbar-hidden,
 html[data-header-hidden="true"] .qmp-navbar {
@@ -4305,7 +4306,7 @@ html[data-ag-theme] .app-dark .glass-liquid {
 
 html[data-ag-theme] .app-light .glass-header,
 html[data-ag-theme] .app-dark .glass-header {
-  background: color-mix(in srgb, hsl(var(--primary)) 5%, hsl(var(--background) / 0.90));
+  background: color-mix(in srgb, hsl(var(--primary)) 5%, hsl(var(--background) / 0.97));
   border-color: color-mix(in srgb, hsl(var(--primary)) 18%, hsl(var(--border)));
   color: hsl(var(--foreground));
 }
@@ -4315,7 +4316,7 @@ html[data-ag-theme] .app-dark .glass-nav,
 html[data-ag-theme] .qmp-dock-bar,
 html[data-ag-theme] .bottom-nav,
 html[data-ag-theme] .qmp-floating-status {
-  background: linear-gradient(145deg, hsl(var(--primary) / 0.13), hsl(var(--accent) / 0.08)), hsl(var(--card) / 0.84);
+  background: linear-gradient(145deg, hsl(var(--primary) / 0.12), hsl(var(--accent) / 0.08)), hsl(var(--card) / 0.96);
   border-color: color-mix(in srgb, hsl(var(--primary)) 26%, hsl(var(--border)));
   color: hsl(var(--foreground));
 }

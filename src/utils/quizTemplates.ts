@@ -84,7 +84,12 @@ export function sanitizeRules(input: Partial<TemplateRules> | undefined): Templa
     minutesPerQuestion: Math.round(num(r.minutesPerQuestion, 1, 0.25, 30) * 100) / 100,
     marksPerQuestion: Math.round(num(r.marksPerQuestion, 1, 0.25, 100) * 100) / 100,
     negativeMarking: !!r.negativeMarking,
-    negativeMarks: Math.round(num(r.negativeMarks, 0.25, 0, 100) * 100) / 100,
+    negativeMarks: (() => {
+      const nm = num(r.negativeMarks, 0.25, 0, 100);
+      if (Math.abs(nm - 1 / 3) < 0.002) return 1 / 3;
+      if (Math.abs(nm - 2 / 3) < 0.002) return 2 / 3;
+      return Math.round(nm * 10000) / 10000;
+    })(),
     passMark: Math.round(num(r.passMark, 50, 1, 100)),
     showLiveMarks: !!r.showLiveMarks,
     rationale: r.rationale && typeof r.rationale === 'object' ? { showBook: !!r.rationale.showBook, showAi: !!r.rationale.showAi } : null,
@@ -133,7 +138,45 @@ export function isTemplateActive(t: QuizTemplate, settings: QuizSettings, ration
   return true;
 }
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
+const fmt = (n: number) => {
+  if (Math.abs(n - 1 / 3) < 0.002) return '⅓';
+  if (Math.abs(n - 2 / 3) < 0.002) return '⅔';
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+};
+
+/** Pre-configured optional exam presets (offered for 1-tap addition alongside the 3 factory templates). */
+export const NORCET_PRESET: QuizTemplate = {
+  id: 'norcet',
+  emoji: '🩺',
+  name: 'NORCET',
+  desc: '1 min per Q · Submit at end · +1 / −⅓ · Pass 50%',
+  rules: {
+    style: 'submit',
+    timer: 'scaled',
+    perQuestionSeconds: 60,
+    totalMinutes: 180,
+    minutesPerQuestion: 1,
+    marksPerQuestion: 1,
+    negativeMarking: true,
+    negativeMarks: 1 / 3,
+    passMark: 50,
+    showLiveMarks: false,
+    rationale: null,
+  },
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+export const QUICK_EXAM_PRESETS: readonly QuizTemplate[] = Object.freeze([NORCET_PRESET]);
+
+export function addBuiltInPreset(presetId: string): QuizTemplate | null {
+  const preset = QUICK_EXAM_PRESETS.find(p => p.id === presetId);
+  if (!preset) return null;
+  const s = loadTemplateStore();
+  const existing = s.items.find(t => t.id === preset.id || t.name.toLowerCase() === preset.name.toLowerCase());
+  if (existing) return existing;
+  return saveTemplate({ id: preset.id, emoji: preset.emoji, name: preset.name, desc: preset.desc, rules: preset.rules });
+}
 
 /** "Total time 1 min/Q · submit at end · +1 / −0.25 · pass 50%" */
 export function describeRules(rulesIn: TemplateRules): string {

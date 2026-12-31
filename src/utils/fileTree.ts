@@ -2,6 +2,7 @@ import { QuizQuestion } from '../types/quiz';
 import { idbGet, idbSet } from './indexedDB';
 import type { QuestionVisualFields } from '../question/visualParse';
 import { toLocalDateISO } from './dateFormat';
+import { quizHashFor } from './quizHash';
 
 // ─── Unified File Tree Node ────────────────────────────────────────────────────
 
@@ -33,9 +34,10 @@ export interface FileNode {
   questions?: QuizQuestion[];
   tags?: string[];
   description?: string;
-  // Link back to quiz history result
+  // Link back to quiz history result / question set
   sourceResultId?: string;
   sourceTimestamp?: number;
+  quizHash?: string;
   // Bookmark-specific
   bookmarkData?: BookmarkData;
 }
@@ -555,19 +557,18 @@ function qKey(q: QuizQuestion | undefined): string {
 
 /**
  * Is this quiz already a file directly inside `parentId`?
- * Same quiz = same hard link (cloud id or timestamp) OR identical questions
- * (same count, same first / middle / last question). Different quizzes that merely share a title are NOT duplicates.
+ * Same quiz = same hard link (cloud id or timestamp) OR identical full question set (order-insensitive hash).
+ * Different quizzes that merely share a title or first/middle/last question are NOT duplicates.
  */
 export function findDuplicateFile(
   root: FileNode,
   parentId: string,
-  candidate: { questions?: QuizQuestion[]; sourceResultId?: string; sourceTimestamp?: number },
+  candidate: { questions?: QuizQuestion[]; sourceResultId?: string; sourceTimestamp?: number; quizHash?: string },
 ): FileNode | null {
   const parent = findNode(root, parentId);
   if (!parent?.children) return null;
   const cq = candidate.questions || [];
-  const cLen = cq.length;
-  const cKeys = cLen > 0 ? [qKey(cq[0]), qKey(cq[Math.floor(cLen / 2)]), qKey(cq[cLen - 1])] : null;
+  const candHash = candidate.quizHash || (cq.length > 0 ? quizHashFor(cq) : '');
 
   for (const f of parent.children) {
     if (f.type !== 'file') continue;
@@ -576,21 +577,19 @@ export function findDuplicateFile(
         || (f.sourceTimestamp && String(f.sourceTimestamp) === candidate.sourceResultId))) return f;
     if (candidate.sourceTimestamp && (f.sourceTimestamp === candidate.sourceTimestamp
         || f.sourceResultId === String(candidate.sourceTimestamp))) return f;
-    // 2) identical questions
-    const fq = f.questions || [];
-    if (cKeys && fq.length === cLen && cLen > 0 && cKeys[0]
-        && qKey(fq[0]) === cKeys[0]
-        && qKey(fq[Math.floor(cLen / 2)]) === cKeys[1]
-        && qKey(fq[cLen - 1]) === cKeys[2]) return f;
+    // 2) exact full-set order-insensitive hash match
+    const fHash = f.quizHash || (f.questions?.length ? quizHashFor(f.questions) : '');
+    if (candHash && fHash && candHash === fHash) return f;
   }
   return null;
 }
 
-export function createFile(root: FileNode, parentId: string, name: string, questions: QuizQuestion[] = [], tags: string[] = [], icon = '📄', timestamp?: number, sourceResultId?: string, sourceTimestamp?: number): FileNode {
+export function createFile(root: FileNode, parentId: string, name: string, questions: QuizQuestion[] = [], tags: string[] = [], icon = '📄', timestamp?: number, sourceResultId?: string, sourceTimestamp?: number, explicitHash?: string): FileNode {
   const parent = findNode(root, parentId);
   if (!parent || parent.type !== 'folder') return root;
+  const computedHash = explicitHash || (questions.length > 0 ? quizHashFor(questions) : '');
   // Never add the same quiz twice to the same folder
-  if (findDuplicateFile(root, parentId, { questions, sourceResultId, sourceTimestamp })) return root;
+  if (findDuplicateFile(root, parentId, { questions, sourceResultId, sourceTimestamp, quizHash: computedHash })) return root;
   const ts = timestamp || Date.now();
   const newFile: FileNode = {
     id: genId(), name, type: 'file', icon,
@@ -598,6 +597,7 @@ export function createFile(root: FileNode, parentId: string, name: string, quest
     questions, tags, description: '',
     ...(sourceResultId ? { sourceResultId } : {}),
     ...(sourceTimestamp ? { sourceTimestamp } : {}),
+    ...(computedHash ? { quizHash: computedHash } : {}),
   };
   if (!parent.children) parent.children = [];
   parent.children.push(newFile);
@@ -618,7 +618,7 @@ export function renameNode(root: FileNode, nodeId: string, newName: string): Fil
 }
 
 /** Update node properties */
-export function updateNode(root: FileNode, nodeId: string, patch: Partial<Pick<FileNode, 'name' | 'icon' | 'posterUrl' | 'description' | 'tags' | 'questions' | 'sourceResultId' | 'sourceTimestamp'>>): FileNode {
+export function updateNode(root: FileNode, nodeId: string, patch: Partial<Pick<FileNode, 'name' | 'icon' | 'posterUrl' | 'description' | 'tags' | 'questions' | 'sourceResultId' | 'sourceTimestamp' | 'quizHash'>>): FileNode {
   const node = findNode(root, nodeId);
   if (node) {
     Object.assign(node, patch);

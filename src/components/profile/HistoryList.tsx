@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { ReportOrder, RationalePrefs, AIMode } from '../../types/quiz';
 import ReviewCard from '../results/ReviewCard';
 import { orderAttemptItems, type AttemptItem, type FacetKey } from '../../utils/attemptStats';
+import { formatDateDMY } from '../../utils/dateFormat';
 import type { QuizQuestion } from '../../types/quiz';
 
 interface Props {
@@ -36,7 +37,7 @@ const HistoryList = memo(function HistoryList({
   const displayItems = useMemo(() => orderAttemptItems(items, reportOrder).map(it => ({
     ...it,
     q: reportOrder === 'original' ? { ...it.q, shuffledOpts: it.q.options } : it.q,
-    date: new Date(it.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+    date: formatDateDMY(it.timestamp),
   })), [items, reportOrder]);
   const shownTotal = total ?? displayItems.length;
 

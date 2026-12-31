@@ -4,8 +4,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { QuizResult } from '../../types/quiz';
 import { QuizGroup } from '../../utils/quizGrouping';
 import { formatTime } from '../../utils/scoring';
-import { formatDateShort } from '../../utils/dateFormat';
+import { formatDateDMY } from '../../utils/dateFormat';
 import { hapticTap, hapticHeavy } from '../../utils/haptics';
+import { getSubjectColors } from '../../utils/subjects';
 
 const COLORS = [
   'from-primary/40 to-accent/40', 'from-emerald-500/40 to-teal-600/40',
@@ -119,7 +120,7 @@ export default function GroupedQuizCard({ group, isPinned, colorIdx, onViewResul
               <div className={`flex-shrink-0 text-base font-black px-3 py-1.5 rounded-xl border ${scoreBg(pct)} ${scoreColor(pct)}`}>{pct}%</div>
             </div>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
-              {group.subject && <span className="text-[9px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">{group.subject}</span>}
+              {group.subject && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${getSubjectColors(group.subject).badge}`}>{group.subject}</span>}
               {group.practices.length > 0 && (
                 <span className="text-[9px] font-bold text-amber-400/70 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
                   🏋️ ×{group.practices.length}
@@ -128,7 +129,7 @@ export default function GroupedQuizCard({ group, isPinned, colorIdx, onViewResul
               <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${lastLabel.warn ? 'text-amber-400/80 bg-amber-500/10 border-amber-500/20 animate-pulse' : 'text-foreground/30 bg-foreground/5 border-transparent'}`}>
                 {lastLabel.text}
               </span>
-              <span className="text-[10px] text-foreground/30 ml-auto">{formatDateShort(selected.timestamp)}</span>
+              <span className="text-[10px] text-foreground/30 ml-auto">{formatDateDMY(selected.timestamp)}</span>
             </div>
           </div>
         </button>
@@ -198,7 +199,7 @@ export default function GroupedQuizCard({ group, isPinned, colorIdx, onViewResul
                         <span className={`text-[10px] font-bold w-9 ${isMain ? 'text-primary' : 'text-amber-400'}`}>
                           {isMain ? 'Main' : `P${r.attemptNumber || i}`}
                         </span>
-                        <span className="text-[10px] text-foreground/30">{formatDateShort(r.timestamp)}</span>
+                        <span className="text-[10px] text-foreground/30">{formatDateDMY(r.timestamp)}</span>
                         <span className={`text-[10px] font-black ${scoreColor(r.percentage)}`}>{r.percentage}%</span>
                         <span className="text-[10px] text-foreground/20">{formatTime(r.timeTaken)}</span>
                         {delta !== null && (

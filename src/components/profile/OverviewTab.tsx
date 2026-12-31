@@ -6,13 +6,17 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@project/components/ui/alert-dialog';
 import { QuizResult } from '../../types/quiz';
 import { getHistorySync, setHistory } from '../../utils/historyStore';
+import { applyHistoryEdit, migrateResultKeys, normalizeQuizTitle, resultKeyOf, syncFolderLinksAfterEdit } from '../../utils/historyEdit';
+import { withoutHistoryTrash } from '../../utils/historyTrash';
 import { clearAllLocalData } from '../../utils/dataReset';
 import { useAccount } from '../../platform/cloud/useAccount';
+import { hasBackend } from '../../platform/ai/caller';
+import { updateQuizMeta } from 'zitejs/api';
 import { loadFullResults } from '../../utils/reports/loadFull';
 import { storeQuizDetail } from '../../hooks/useHistorySync';
 import FolderPickerSheet from '../shared/FolderPickerSheet';
-import { formatTime, calculateStreak } from '../../utils/scoring';
-import { toLocalDateISO } from '../../utils/dateFormat';
+import { formatTime, calculateStreak, isExactPass } from '../../utils/scoring';
+import { formatDateTimeDMY, resolveEditedTimestamp, toLocalDateISO } from '../../utils/dateFormat';
 import { DmyDateInput } from '../ui/DmyDateInput';
 import { isAnswerCorrect } from '../../question/answers';
 import { studyStrategy } from 'zitejs/api';
@@ -72,6 +76,7 @@ function RecentQuizList({ quizzes, onViewResult, onDeleteHistory }: {
   onViewResult: (r: QuizResult) => void;
   onDeleteHistory: (id: string) => void;
 }) {
+  const { signedIn } = useAccount();
   const [editTarget, setEditTarget] = useState<QuizResult | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editSubject, setEditSubject] = useState('');
@@ -90,24 +95,30 @@ function RecentQuizList({ quizzes, onViewResult, onDeleteHistory }: {
 
   const saveEdit = () => {
     if (!editTarget) return;
-    let newTimestamp = editTarget.timestamp;
-    try {
-      if (editDate) {
-        const [y, m, d] = editDate.split('-').map(Number);
-        const [hh, mm] = (editTime || '00:00').split(':').map(Number);
-        const dt = new Date(y, m - 1, d, hh || 0, mm || 0);
-        if (!isNaN(dt.getTime())) newTimestamp = dt.getTime();
-      }
-    } catch { /* keep original */ }
-
+    const newTimestamp = resolveEditedTimestamp(editTarget.timestamp, editDate, editTime);
+    const cleanTitle = normalizeQuizTitle(editTitle);
+    const cleanSubject = normalizeQuizTitle(editSubject);
     try {
       const all: QuizResult[] = getHistorySync();
       if (all.length) {
-        const idx = all.findIndex(r => (r.id || String(r.timestamp)) === (editTarget.id || String(editTarget.timestamp)));
-        if (idx !== -1) {
-          all[idx] = { ...all[idx], quizTitle: editTitle.trim() || undefined, subject: editSubject.trim() || undefined, timestamp: newTimestamp };
-          all.sort((a, b) => b.timestamp - a.timestamp);
-          setHistory(all);
+        const key = resultKeyOf(editTarget);
+        const edit = applyHistoryEdit(all, key, {
+          quizTitle: cleanTitle || undefined,
+          subject: cleanSubject || undefined,
+          timestamp: newTimestamp,
+        });
+        if (edit) {
+          withoutHistoryTrash(() => setHistory(edit.history));
+          void migrateResultKeys(edit.before, edit.after);
+          syncFolderLinksAfterEdit(edit.before, edit.after);
+          if (signedIn && edit.before.id && hasBackend()) {
+            updateQuizMeta({
+              id: edit.before.id,
+              quizTitle: cleanTitle || undefined,
+              subject: cleanSubject || undefined,
+              ...(edit.after.timestamp !== edit.before.timestamp ? { localTimestamp: edit.after.timestamp } : {}),
+            }).catch(() => toast.error('Cloud update failed — change saved locally'));
+          }
           toast.success('Quiz details updated ✓');
         }
       }
@@ -160,13 +171,14 @@ function RecentQuizList({ quizzes, onViewResult, onDeleteHistory }: {
           tags={saveColTarget.subject ? [saveColTarget.subject] : []}
           sourceResultId={saveColTarget.id}
           sourceTimestamp={saveColTarget.timestamp}
+          quiz={saveColTarget}
         />
       )}
 
       <div className="space-y-3 max-h-[480px] overflow-y-auto thin-scrollbar pr-1">
         {quizzes.map((r, i) => {
           const pct = r.maxScore > 0 ? Math.max(0, Math.min(100, Math.round(((r.netScore ?? r.score ?? 0) / r.maxScore) * 100))) : r.percentage;
-          const dDate = new Date(r.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+          const dDate = formatDateTimeDMY(r.timestamp);
           const preview = r.quizTitle || r.quizData?.[0]?.question?.substring(0, 55);
           const isTitle = !!r.quizTitle;
           const subjectColors = r.subject ? getSubjectColors(r.subject) : null;
@@ -190,11 +202,14 @@ function RecentQuizList({ quizzes, onViewResult, onDeleteHistory }: {
                     )}
                     <span className="text-[10px] text-foreground/30 hidden sm:inline">· {formatTime(r.timeTaken)}</span>
                   </div>
-                  {r.passMark !== undefined && (
-                    <span className={`text-[8px] font-black mt-0.5 inline-block ${pct >= r.passMark ? 'text-emerald-500' : 'text-red-500'}`}>
-                      {pct >= r.passMark ? '✓ PASS' : '✗ FAIL'}
-                    </span>
-                  )}
+                  {r.passMark !== undefined && (() => {
+                    const passed = isExactPass(r.netScore, r.maxScore, r.passMark, pct);
+                    return (
+                      <span className={`text-[8px] font-black mt-0.5 inline-block ${passed ? 'text-emerald-500' : 'text-red-500'}`}>
+                        {passed ? '✓ PASS' : '✗ FAIL'}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <div className="flex flex-col items-end gap-1 flex-shrink-0">
                   <span className="text-[10px] text-foreground/40">{dDate}</span>

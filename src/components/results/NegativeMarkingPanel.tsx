@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback } from 'react';
 import { X, ChevronDown, Calculator, Check, RotateCcw, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuizQuestion, ScoreResult } from '../../types/quiz';
-import { calculateScore } from '../../utils/scoring';
+import { calculateScore, formatNegMarks, isExactPass, isFlooredAtZero } from '../../utils/scoring';
 import Overlay from '../ui/Overlay';
 import { isNegativeMarkingApplied, getNegativeMarkingConfig, getOriginalScore } from '../../utils/negativeMarkingStore';
 
@@ -22,7 +22,7 @@ interface Props {
 
 const PRESETS = [
   { label: '1/4', value: 0.25 },
-  { label: '1/3', value: 0.33 },
+  { label: '⅓', value: 1 / 3 },
   { label: '1/2', value: 0.5 },
   { label: '1/1', value: 1 },
 ];
@@ -46,7 +46,7 @@ export default function NegativeMarkingPanel({
   const [customInput, setCustomInput] = useState('');
   const [activePreset, setActivePreset] = useState(() => {
     const val = currentConfig?.negMarks ?? 0.25;
-    return PRESETS.findIndex(p => Math.abs(p.value - val) < 0.01);
+    return PRESETS.findIndex(p => Math.abs(p.value - val) < 0.002);
   });
   // Settings collapsed by default when marking is applied, expanded when not
   const [showSettings, setShowSettings] = useState(!isApplied);
@@ -79,7 +79,7 @@ export default function NegativeMarkingPanel({
   const pctDiff = simResult.percentage - origRecalc.percentage;
   const scoreDiff = parseFloat((simResult.netScore - origRecalc.netScore).toFixed(2));
 
-  const simPassed = simResult.percentage >= passMark;
+  const simPassed = isExactPass(simResult.netScore, simResult.maxScore, passMark, simResult.percentage);
 
   const zone = simResult.percentage >= 67 ? { color: '#34C759' }
     : simResult.percentage >= 40 ? { color: '#F0A500' }
@@ -127,7 +127,7 @@ export default function NegativeMarkingPanel({
             {/* Side-by-side cards with VS badge */}
             <div className="relative grid grid-cols-2 gap-3">
               <CompactResultCard label="Without Negative Marking" result={origRecalc} passMark={passMark} />
-              <CompactResultCard label={`With -${negMarks}/wrong`} result={simResult} passMark={passMark} highlight />
+              <CompactResultCard label={`With -${formatNegMarks(negMarks)}/wrong`} result={simResult} passMark={passMark} highlight />
               {/* VS Badge */}
               <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20">
                 <div className={`w-9 h-9 rounded-full flex items-center justify-center text-[9px] font-black shadow-lg border-2 ${
@@ -155,7 +155,7 @@ export default function NegativeMarkingPanel({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-[10px] font-bold text-foreground/50">With Marking</span>
-                  <span className="text-[10px] font-black text-destructive">{simResult.netScore}/{simResult.maxScore} ({simResult.percentage}%)</span>
+                  <span className="text-[10px] font-black text-destructive">{simResult.netScore}{isFlooredAtZero(simResult.gain, simResult.penalty) ? ' (floor)' : ''}/{simResult.maxScore} ({simResult.percentage}%)</span>
                 </div>
                 <div className="h-3 bg-foreground/8 rounded-full overflow-hidden">
                   <div className="h-full rounded-full bg-destructive/70 transition-all duration-700" style={{ width: `${simResult.percentage}%` }} />
@@ -384,7 +384,7 @@ function CompactResultCard({ label, result, passMark, highlight }: {
   label: string; result: ScoreResult; passMark: number; highlight?: boolean;
 }) {
   const color = getZoneColor(result.percentage);
-  const passed = result.percentage >= passMark;
+  const passed = isExactPass(result.netScore, result.maxScore, passMark, result.percentage);
   const r = 26;
   const circ = 2 * Math.PI * r;
 

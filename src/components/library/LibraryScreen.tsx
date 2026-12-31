@@ -3,7 +3,7 @@ import { useState, useMemo, useCallback, useRef, useEffect, memo } from 'react';
 import { createPortal } from 'react-dom';
 import { loadQuizQuestions } from '../../utils/ensureQuestions';
 import { usePersistedState } from '../../hooks/usePersistedState';
-import { Trash2, RotateCcw, BookOpen, Pin, PinOff, ChevronRight, ChevronLeft, Pencil, FolderOpen, History, Plus, Home, FolderPlus, Share2, RotateCw, List, LayoutGrid, Download, Upload, SlidersHorizontal, Tag, X } from 'lucide-react';
+import { Trash2, RotateCcw, BookOpen, Pin, PinOff, ChevronRight, Pencil, FolderOpen, History, Plus, Share2, RotateCw, List, LayoutGrid, Download, Upload, SlidersHorizontal, Tag, X } from 'lucide-react';
 import { hapticTap, hapticHeavy } from '../../utils/haptics';
 import SummaryStatsStrip from './SummaryStatsStrip';
 import Overlay from '../ui/Overlay';
@@ -12,25 +12,26 @@ import {
   SearchField, Toolbar, ToolbarButton, ToolbarDivider, TrashToolbarButton, SessionToolbarButton, ChipsBar, Chip, TB_ICON,
 } from './LibraryToolbar';
 import SubjectFilterPopup from '../SubjectFilterPopup';
+import FolderPickerSheet from '../shared/FolderPickerSheet';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@project/components/ui/alert-dialog';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@project/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@project/components/ui/dialog';
 import EditQuizDialog, { type EditQuizValues } from './EditQuizDialog';
-import { addFolder, buildFolderIndex, fileQuizInFolder, keyOfResult, listFolders, type FolderRef } from '../../utils/quizFolders';
-import { addUserSubject, getUserSubjects, isReservedSubject } from '../../utils/subjects';
+import { addFolder, buildFolderIndex, buildFolderMembership, fileQuizInFolder, getQuizFolders, keyOfResult, listFolders, type FolderRef } from '../../utils/quizFolders';
+import { addUserSubject, getSubjectColors, getUserSubjects, isReservedSubject } from '../../utils/subjects';
 import OverflowText from '../shared/OverflowText';
 import { QuizResult, QuizQuestion } from '../../types/quiz';
 import { usePinnedQuizzes } from '../../hooks/usePinnedQuizzes';
 import { formatTime } from '../../utils/scoring';
-import { formatDateDMY, formatDateShort, isSameLocalDay } from '../../utils/dateFormat';
+import { formatDateDMY, formatDateShort, isSameLocalDay, resolveEditedTimestamp } from '../../utils/dateFormat';
 import { normalizeTimestampMs } from '../../utils/statsHelpers';
 import { toast } from 'sonner';
 import { getHistorySync, setHistory } from '../../utils/historyStore';
 import FileManager from './FileManager';
 import QuizExportImportModal from '../QuizExportImportModal';
-import { loadFileTree, saveFileTree, findNode as findNodeInTree, createFile, findDuplicateFile, createFolder as createFolderInTree, isBookmarksFolder, ROOT_ID, FileNode, getAllFiles, updateNode as updateNodeInTree, ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
+import { loadFileTree, findNode as findNodeInTree, ROOT_ID, ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
 
 import { writeClipboardText } from '../../platform/clipboard';
 interface Props {
@@ -88,7 +89,7 @@ function SubjectFolderChips({ subject, folders, onEditChip, compact }: { subject
   return (
     <>
       <button type="button" data-testid="card-subject-chip" onClick={stop('subject')} title="Change subject" style={{ minHeight: 0, minWidth: 0 }}
-        className={`${base} ${subject ? 'text-primary/70 bg-primary/10 border-primary/20' : 'text-foreground/35 bg-foreground/5 border-dashed border-foreground/15'}`}>{subject || '＋ Subject'}</button>
+        className={`${base} ${subject ? getSubjectColors(subject).badge : 'text-foreground/35 bg-foreground/5 border-dashed border-foreground/15'}`}>{subject || '＋ Subject'}</button>
       <button type="button" data-testid="card-folder-chip" onClick={stop('folder')} title={first ? `Folder: ${first.path.join(' / ')}` : 'File in a folder'} style={{ minHeight: 0, minWidth: 0 }}
         className={`${base} ${first ? 'text-emerald-500/80 bg-emerald-500/10 border-emerald-500/20' : 'text-foreground/35 bg-foreground/5 border-dashed border-foreground/15'}`}>{first ? `📁 ${first.name}${more > 0 ? ` +${more}` : ''}` : '＋ Folder'}</button>
     </>
@@ -418,193 +419,6 @@ function GridQuizCard({ result, idx, isPinned, folders, onEditChip, onView, onPr
   );
 }
 
-/* ─── Folder Picker Sheet ──────────────────────────────────────────── */
-function FolderPickerSheet({ open, onClose, quiz, onDone }: {
-  open: boolean; onClose: () => void; quiz: QuizResult | null;
-  onDone: () => void;
-}) {
-  const [browsingId, setBrowsingId] = useState(ROOT_ID);
-  const [newFolderName, setNewFolderName] = useState('');
-  const [showNewFolder, setShowNewFolder] = useState(false);
-
-  const tree = useMemo(() => loadFileTree(), [open]);
-  const browsingNode = useMemo(() => findNodeInTree(tree, browsingId), [tree, browsingId]);
-  const subfolders = useMemo(() =>
-    (browsingNode?.children || []).filter(c => c.type === 'folder' && !isBookmarksFolder(c)),
-    [browsingNode]
-  );
-
-  // Build breadcrumb path
-  const breadcrumbs = useMemo(() => {
-    const path: { id: string; name: string }[] = [];
-    function walk(node: FileNode): boolean {
-      path.push({ id: node.id, name: node.name });
-      if (node.id === browsingId) return true;
-      if (node.children) {
-        for (const c of node.children) { if (walk(c)) return true; }
-      }
-      path.pop();
-      return false;
-    }
-    walk(tree);
-    return path;
-  }, [tree, browsingId]);
-
-  const handleAddHere = async () => {
-    if (!quiz) return;
-    const name = quiz.quizTitle || `Quiz · ${quiz.totalQuestions} Questions`;
-    const resultId = quiz.id || String(quiz.timestamp);
-    // Cloud history rows are summaries (no questions) — load the real ones so the file is never empty.
-    const folderLabel = browsingNode?.name || 'Home';
-    // Already in this folder? Don't add it again.
-    if (findDuplicateFile(loadFileTree(), browsingId, { sourceResultId: resultId, sourceTimestamp: quiz.timestamp, questions: quiz.quizData })) {
-      toast.info(`"${name}" is already in ${folderLabel}`);
-      onClose();
-      setBrowsingId(ROOT_ID);
-      return;
-    }
-    const questions = await loadQuizQuestions(quiz);
-    const freshTree = loadFileTree();
-    if (findDuplicateFile(freshTree, browsingId, { sourceResultId: resultId, sourceTimestamp: quiz.timestamp, questions })) {
-      toast.info(`"${name}" is already in ${folderLabel}`);
-      onClose();
-      setBrowsingId(ROOT_ID);
-      return;
-    }
-    createFile(freshTree, browsingId, name, questions, quiz.subject ? [quiz.subject] : [], '📄', quiz.timestamp, resultId, quiz.timestamp);
-    saveFileTree(freshTree);
-    const folderName = browsingNode?.name || 'Home';
-    if (questions.length === 0) toast.warning(`Added "${name}", but its questions could not be loaded (offline?). They will fill in automatically.`);
-    else toast.success(`📄 Added "${name}" to ${folderName}`);
-    onDone();
-    onClose();
-    setBrowsingId(ROOT_ID);
-  };
-
-  const handleCreateFolder = () => {
-    if (!newFolderName.trim()) return;
-    const freshTree = loadFileTree();
-    createFolderInTree(freshTree, browsingId, newFolderName.trim());
-    saveFileTree(freshTree);
-    toast.success(`📁 Created "${newFolderName.trim()}"`);
-    setNewFolderName('');
-    setShowNewFolder(false);
-    // Force re-render by re-setting browsing
-    setBrowsingId(prev => prev);
-  };
-
-  const handleClose = () => {
-    onClose();
-    setBrowsingId(ROOT_ID);
-    setShowNewFolder(false);
-    setNewFolderName('');
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="bg-card border-border text-foreground rounded-2xl max-w-md max-h-[85vh] overflow-hidden flex flex-col p-0">
-        <DialogHeader className="px-5 pt-5 pb-3 border-b border-border flex-shrink-0">
-          <DialogTitle className="text-foreground font-bold text-left">Add to Folder</DialogTitle>
-        </DialogHeader>
-
-        {/* Quiz preview */}
-        {quiz && (
-          <div className="flex items-center gap-3 mx-5 mt-3 px-3 py-2.5 rounded-xl bg-primary/5 border border-primary/15 mb-3 flex-shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center text-sm font-black text-primary flex-shrink-0">
-              {quiz.quizTitle?.[0]?.toUpperCase() || '📝'}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-foreground truncate">{quiz.quizTitle || `Quiz · ${quiz.totalQuestions} Qs`}</p>
-              <div className="flex items-center gap-2 mt-0.5">
-                {quiz.subject && <span className="text-[9px] font-bold text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded">{quiz.subject}</span>}
-                <span className="text-[10px] text-foreground/30">{quiz.totalQuestions} Qs · {quiz.percentage}%</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-1 mb-2 overflow-x-auto no-scrollbar flex-shrink-0 px-5">
-          {breadcrumbs.map((bc, i) => (
-            <div key={bc.id} className="flex items-center gap-1 flex-shrink-0">
-              {i > 0 && <ChevronRight className="w-3 h-3 text-foreground/15" />}
-              <button onClick={() => setBrowsingId(bc.id)}
-                className={`text-[11px] font-bold transition-colors ${i === breadcrumbs.length - 1 ? 'text-foreground' : 'text-foreground/40 hover:text-foreground/70'}`}>
-                {i === 0 ? <Home className="w-3.5 h-3.5 inline" /> : bc.name}
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto space-y-1 px-5 pb-4">
-          {browsingId !== ROOT_ID && (
-            <button onClick={() => {
-              const parentIdx = breadcrumbs.findIndex(b => b.id === browsingId);
-              setBrowsingId(parentIdx > 0 ? breadcrumbs[parentIdx - 1].id : ROOT_ID);
-            }} className="w-full flex items-center gap-2 px-3 py-2.5 text-xs font-bold text-foreground/50 hover:bg-foreground/5 rounded-xl transition-all">
-              <ChevronLeft className="w-3.5 h-3.5" /> Back
-            </button>
-          )}
-
-          {/* Add here button */}
-          <button onClick={handleAddHere}
-            className="w-full flex items-center gap-2.5 px-3 py-3 text-xs font-bold text-emerald-400 bg-emerald-500/8 border border-emerald-500/20 rounded-xl transition-all hover:bg-emerald-500/15 active:scale-[0.98]">
-            <Plus className="w-4 h-4" /> Add quiz here — {browsingNode?.name || 'Home'}
-          </button>
-
-          {/* Subfolders */}
-          {subfolders.length > 0 && (
-            <div className="pt-1">
-              <p className="text-[9px] font-black text-foreground/25 uppercase tracking-widest px-1 mb-1">Subfolders</p>
-              {subfolders.map(f => (
-                <button key={f.id} onClick={() => setBrowsingId(f.id)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-semibold text-foreground/70 hover:bg-foreground/5 rounded-xl transition-all">
-                  <span className="text-base">{f.icon || '📁'}</span>
-                  <span className="flex-1 text-left truncate">{f.name}</span>
-                  <span className="text-[9px] text-foreground/25">{(f.children?.length || 0)} items</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-foreground/20" />
-                </button>
-              ))}
-            </div>
-          )}
-
-          {subfolders.length === 0 && (
-            <p className="text-center text-[10px] text-foreground/25 py-4">No subfolders here</p>
-          )}
-        </div>
-
-        {/* Bottom: New Folder + Cancel */}
-        <div className="flex-shrink-0 border-t border-border pt-3 pb-4 px-5 space-y-2">
-          {showNewFolder ? (
-            <div className="flex gap-2">
-              <input value={newFolderName} onChange={e => setNewFolderName(e.target.value.slice(0, 40))}
-                onKeyDown={e => e.key === 'Enter' && handleCreateFolder()}
-                autoFocus placeholder="Folder name…"
-                className="flex-1 bg-muted border border-border rounded-xl px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary/60" />
-              <button onClick={handleCreateFolder} disabled={!newFolderName.trim()}
-                className="text-xs font-bold px-4 py-2 rounded-xl bg-primary text-primary-foreground disabled:opacity-30">Create</button>
-              <button onClick={() => { setShowNewFolder(false); setNewFolderName(''); }}
-                className="text-xs font-bold px-3 py-2 rounded-xl border border-border text-foreground/50">✕</button>
-            </div>
-          ) : (
-            <div className="flex gap-2">
-              <button onClick={() => setShowNewFolder(true)}
-                className="flex-1 flex items-center justify-center gap-1.5 text-xs font-bold py-2.5 rounded-xl border border-dashed border-border text-foreground/40 hover:text-primary hover:border-primary/30 transition-all">
-                <FolderPlus className="w-3.5 h-3.5" /> New Folder
-              </button>
-              <button onClick={handleClose}
-                className="text-xs font-bold px-5 py-2.5 rounded-xl border border-border text-foreground/50 hover:text-foreground transition-all">
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /* ─── Main Library Screen ──────────────────────────────────────────── */
 export default function LibraryScreen({ history, onViewResult, onDeleteHistory, onPracticeMistakes, onHistoryChanged, onLibraryChanged, onEditQuiz, onOpenReportPreview, onOpenTrash }: Props) {
   const [activeTab, setActiveTab] = usePersistedState<LibTab>('lib_tab', 'history');
@@ -686,17 +500,11 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
     const target = editTarget;
     if (!target) return;
     setEditTarget(null);
-    const newTitle = v.title.trim();
+    const newTitle = v.title.trim().replace(/\s+/g, ' ');
     const newSubject = v.subject.trim();
     const newNotes = v.notes.trim();
-    // Build new timestamp from date+time if changed
-    let newTimestamp: number | undefined;
-    if (v.date) {
-      const [y, m, d] = v.date.split('-').map(Number);
-      const [hh, mm] = v.time ? v.time.split(':').map(Number) : [0, 0];
-      const built = new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0).getTime();
-      if (built !== target.timestamp) newTimestamp = built;
-    }
+    // Build new timestamp only if date or HH:MM changed; preserve original seconds & ms
+    const newTimestamp = resolveEditedTimestamp(target.timestamp, v.date, v.time);
     if (v.subjectIsNew && newSubject) { try { addUserSubject(newSubject); } catch { /* storage unavailable */ } }
 
     // 1) the folder first: the link of the filed copy follows the quiz when onEditQuiz then changes its date / id
@@ -706,7 +514,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
         const tree = loadFileTree();
         const folderId = v.folder.kind === 'existing' ? v.folder.id : addFolder(tree, v.folder.parentId || ROOT_ID, v.folder.name);
         if (folderId) {
-          const filedAlready = (folderIndex.get(keyOfResult(target)) ?? []).length > 0;
+          const filedAlready = getQuizFolders(target, tree, history).length > 0;
           const questions = filedAlready ? [] : await loadQuizQuestions(target); // a new file needs the questions
           const res = fileQuizInFolder(tree, target, folderId, questions);
           if (res.action === 'added' || res.action === 'moved') {
@@ -715,6 +523,12 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
             if (res.action === 'added' && questions.length === 0) toast.warning('Filed, but its questions could not be loaded (offline?). They fill in automatically.');
             setFmKey(k => k + 1);
             onLibraryChanged?.();
+          } else if (res.action === 'same') {
+            const name = findNodeInTree(tree, folderId)?.name || 'folder';
+            folderNote = `Already in “${name}”`;
+            setFmKey(k => k + 1);
+          } else {
+            toast.error('Could not file quiz in that folder');
           }
         }
       } catch { toast.error('Could not update the folder'); }
@@ -769,38 +583,17 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
 
   const effectiveSubjectFilter = subjectFilter !== 'all' && !subjectOptions.some(s => s.name === subjectFilter) ? 'all' : subjectFilter;
 
-  // ── Folder filter options ──
+  // ── Folder filter options (uses shared quizFolders membership so retakes match too) ──
   const folderOptions = useMemo(() => {
+    void orgTick;
     try {
-      const tree = loadFileTree();
-      const allFiles = getAllFiles(tree);
-      // Build map: folderId → { name, resultIds }
-      const folderMap = new Map<string, { name: string; resultIds: Set<string> }>();
-      const collectFolders = (node: FileNode, parentName?: string) => {
-        if (node.type === 'folder' && node.id !== ROOT_ID) {
-          if (isBookmarksFolder(node)) return;
-          const files = getAllFiles(node);
-          const resultIds = new Set<string>();
-          for (const f of files) {
-            if (f.sourceResultId) resultIds.add(f.sourceResultId);
-            if (f.sourceTimestamp) resultIds.add(String(f.sourceTimestamp));
-          }
-          if (resultIds.size > 0) {
-            folderMap.set(node.id, { name: parentName ? `${parentName} / ${node.name}` : node.name, resultIds });
-          }
-          for (const child of (node.children || [])) {
-            collectFolders(child, parentName ? `${parentName} / ${node.name}` : node.name);
-          }
-        } else if (node.children) {
-          for (const child of node.children) collectFolders(child, parentName);
-        }
-      };
-      collectFolders(tree);
-      return Array.from(folderMap.entries()).map(([id, { name, resultIds }]) => ({
-        id, name, resultIds
-      })).sort((a, b) => a.name.localeCompare(b.name));
+      return buildFolderMembership(loadFileTree(), sessionHistory).map(m => ({
+        id: m.id,
+        name: m.label,
+        resultIds: m.keys,
+      }));
     } catch { return []; }
-  }, [fmKey, history]);
+  }, [fmKey, orgTick, sessionHistory]);
 
   const effectiveFolderFilter = folderFilter !== 'all' && !folderOptions.some(f => f.id === folderFilter) ? 'all' : folderFilter;
   const folderResultIds = useMemo(() => {
@@ -822,7 +615,7 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
       const ts = normalizeTimestampMs(r.timestamp);
       const matchTime = timeFilter === 'all' || (timeFilter === 'today' ? isSameLocalDay(ts, refNow) : ts >= cutoffs[timeFilter]);
       const matchSubject = effectiveSubjectFilter === 'all' || r.subject === effectiveSubjectFilter;
-      const matchFolder = !folderResultIds || folderResultIds.has(r.id || '') || folderResultIds.has(String(r.timestamp));
+      const matchFolder = !folderResultIds || folderResultIds.has(keyOfResult(r));
       return matchSearch && matchDiff && matchTime && matchSubject && matchFolder;
     });
     const sorts: Record<SortBy, (a: QuizResult, b: QuizResult) => number> = {
@@ -932,8 +725,13 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
       <FolderPickerSheet
         open={!!folderPickerQuiz}
         onClose={() => setFolderPickerQuiz(null)}
+        questions={folderPickerQuiz?.quizData || []}
+        defaultName={folderPickerQuiz?.quizTitle || ''}
+        tags={folderPickerQuiz?.subject ? [folderPickerQuiz.subject] : []}
+        sourceResultId={folderPickerQuiz?.id}
+        sourceTimestamp={folderPickerQuiz?.timestamp}
         quiz={folderPickerQuiz}
-        onDone={() => setFmKey(k => k + 1)}
+        onSaved={() => { setFmKey(k => k + 1); onLibraryChanged?.(); }}
       />
 
       {/* Subject Filter Popup */}

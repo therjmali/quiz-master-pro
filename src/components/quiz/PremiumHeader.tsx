@@ -3,7 +3,8 @@ import {
   Clock, Flag, Settings2, LogOut, Pause, Play, Bookmark, Pencil, ZoomIn,
   MoreHorizontal, Zap, Palette, Layers, ScrollText, RotateCcw,
 } from 'lucide-react';
-import { formatTimeColon } from '../../utils/scoring';
+import { formatNegMarks, formatTimeColon } from '../../utils/scoring';
+import { getSubjectColors } from '../../utils/subjects';
 import { QuizSettings } from '../../types/quiz';
 import CountdownCircle from './CountdownCircle';
 import HeaderQuestionDock from './HeaderQuestionDock';
@@ -134,18 +135,21 @@ export default function PremiumHeader({
   const counts = useMemo(() => {
     let correct = 0;
     let wrong = 0;
+    let skipped = 0;
     let flagged = 0;
     let marked = 0;
     for (let i = 0; i < totalQuestions; i++) {
-      if (showCorrectness && userAnswers?.[i] !== null && userAnswers?.[i] !== undefined) {
+      const ua = userAnswers?.[i];
+      if (showCorrectness && ua !== null && ua !== undefined) {
         if (correctnessMap?.[i] === true) correct++;
         else if (correctnessMap?.[i] === false) wrong++;
       }
+      if ((ua === null || ua === undefined) && visited?.has(i) && i !== currentIndex) skipped++;
       if (flaggedQuestions?.[i]) flagged++;
       if (bookmarked?.[i]) marked++;
     }
-    return { correct, wrong, flagged, marked };
-  }, [totalQuestions, showCorrectness, userAnswers, correctnessMap, flaggedQuestions, bookmarked]);
+    return { correct, wrong, skipped, flagged, marked };
+  }, [totalQuestions, showCorrectness, userAnswers, correctnessMap, visited, currentIndex, flaggedQuestions, bookmarked]);
 
   const closeAnd = (fn?: () => void) => () => { setMenuOpen(false); fn?.(); };
   const hasDock = totalQuestions > 0 && !!onJump && !!userAnswers;
@@ -268,6 +272,56 @@ export default function PremiumHeader({
             </button>
             {menuOpen && (
               <div role="menu" className="qh-menu">
+                {/* Section 6: Rich compact live Quiz Status Card inside ⋯ menu */}
+                <div data-testid="menu-quiz-status" className="mb-1.5 rounded-xl border border-border/80 bg-foreground/[0.035] p-2.5 text-left">
+                  <div className="flex items-start gap-2.5">
+                    <div className="shrink-0 scale-90 origin-top-left">
+                      <ProgressRing pct={answeredPct} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-black text-foreground leading-snug break-words">
+                        {settings.quizTitle?.trim() || 'Active Quiz'}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {settings.subject?.trim() && (
+                          <span className={`px-1.5 py-px rounded border text-[9px] font-bold ${getSubjectColors(settings.subject).badge}`}>
+                            {settings.subject}
+                          </span>
+                        )}
+                        <span className="text-[10px] font-black text-foreground/75 tabular-nums">
+                          Q {currentIndex + 1}/{totalQuestions}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-bold text-foreground/70">
+                    <span>●{answeredCount} answered</span>
+                    <span>○{left} left</span>
+                    <span>⏭{counts.skipped} skipped</span>
+                    {counts.marked > 0 && <span className="text-blue-500">🔖{counts.marked}</span>}
+                    {counts.flagged > 0 && <span className="text-amber-500">🚩{counts.flagged}</span>}
+                  </div>
+                  {showCorrectness && (
+                    <div className="mt-1 flex items-center gap-2 text-[10px] font-extrabold">
+                      <span className="text-emerald-500">✓{counts.correct} right</span>
+                      <span className="text-rose-500">✕{counts.wrong} wrong</span>
+                    </div>
+                  )}
+
+                  <div className="mt-2 pt-1.5 border-t border-border/60 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] font-semibold text-foreground/55">
+                    <span className="font-mono font-bold text-foreground/75">
+                      ⏱ {formatTimeColon(settings.timerMode === 'total' ? totalTimeLeft : accumulatedTime)}
+                    </span>
+                    <span>·</span>
+                    <span>{modeLabel || (_isLiveMode ? 'Instant' : settings.mockExamMode ? 'Mock exam' : 'Exam')}</span>
+                    <span>·</span>
+                    <span>+{settings.marksPerQuestion} / {settings.negativeMarking ? `−${formatNegMarks(settings.negativeMarks)}` : 'No neg'}</span>
+                    <span>·</span>
+                    <span>Pass {settings.passMark}%</span>
+                  </div>
+                </div>
+
                 <button role="menuitem" className={`qh-menu-item ${isFlagged ? 'is-on' : ''}`} onClick={closeAnd(onToggleFlag)}>
                   <Flag className="w-4 h-4" fill={isFlagged ? 'currentColor' : 'none'} />{isFlagged ? 'Remove flag' : 'Flag for review'}
                 </button>

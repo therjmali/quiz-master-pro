@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { getScoreTextClass, weightedAveragePct } from '../../utils/scoring';
 import { Trophy, Target, Dumbbell, Flame } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
 
@@ -7,7 +8,7 @@ interface Props { history: QuizResult[] }
 export default function SummaryStatsStrip({ history }: Props) {
   const stats = useMemo(() => {
     const total = history.length;
-    const avg = total > 0 ? Math.round(history.reduce((a, r) => a + r.percentage, 0) / total) : 0;
+    const avg = weightedAveragePct(history);
     const practices = history.filter(r => r.attemptType === 'practice').length;
     const now = new Date();
     const weekStart = new Date(now);
@@ -21,9 +22,9 @@ export default function SummaryStatsStrip({ history }: Props) {
 
   const items = [
     { icon: <Trophy className="w-3 h-3" />, label: 'Total', value: stats.total, cls: 'text-primary' },
-    { icon: <Target className="w-3 h-3" />, label: 'Avg', value: `${stats.avg}%`, cls: 'text-emerald-400' },
+    { icon: <Target className="w-3 h-3" />, label: 'Avg', value: `${stats.avg}%`, cls: getScoreTextClass(stats.avg) },
     { icon: <Dumbbell className="w-3 h-3" />, label: 'Practice', value: stats.practices, cls: 'text-amber-400' },
-    { icon: <Flame className="w-3 h-3" />, label: 'Week', value: stats.thisWeek, cls: 'text-rose-400' },
+    { icon: <Flame className="w-3 h-3" />, label: 'This Week', value: stats.thisWeek, cls: 'text-rose-400' },
   ];
 
   return (

@@ -7,13 +7,17 @@ import ShareToAiSheet, { type ShareToAiPayload } from '../ai/ShareToAiSheet';
 import { setGlobalChromeHidden, useGlobalChromeHidden } from '../../platform/scrollChrome';
 import { toast } from 'sonner';
 import { QuizResult, QuizSettings, ReportOrder, RationalePrefs, AIMode } from '../../types/quiz';
-import { getUserSubjects } from '../../utils/subjects';
+import { getQuizFolders } from '../../utils/quizFolders';
+import { ORGANIZER_CHANGED_EVENT } from '../../utils/fileTree';
+import { getSubjectColors, getUserSubjects } from '../../utils/subjects';
+import { isExactPass } from '../../utils/scoring';
 import FolderPickerSheet from '../shared/FolderPickerSheet';
 import { buildQuestionDoc, reportFilename, styleFor } from '../../utils/reports/pdf/model';
 import { loadReportPrefs } from '../../utils/reports/reportPrefs';
 import { announceSaved, exportMarkdownReport, exportReportDoc, friendlyError, openSavedReportToast, shareSavedReportToast } from '../../utils/reports/exportReport';
 import { applyNegativeMarking, removeNegativeMarking, getOriginalScore, getQuizKey } from '../../utils/negativeMarkingStore';
-import { toLocalDateISO } from '../../utils/dateFormat';
+import { normalizeQuizTitle } from '../../utils/historyEdit';
+import { resolveEditedTimestamp, toLocalDateISO } from '../../utils/dateFormat';
 import { DmyDateInput } from '../ui/DmyDateInput';
 import { useProfileStore } from '../../hooks/useProfileStore';
 import ScoreHero from './ScoreHero';
@@ -86,6 +90,13 @@ export default function ResultsScreen({
   // ✅ ❌ ⏭️ 🔖 pills that are on (empty = All). The single filter of older versions is carried over once.
   const [reviewSel, setReviewSel] = usePersistedState<FacetKey[]>('results_review_filters_v2', readLegacyFacets('results_review_filter'));
   const [showFolderPicker, setShowFolderPicker] = useState(false);
+  const [orgTick, setOrgTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setOrgTick(t => t + 1);
+    window.addEventListener(ORGANIZER_CHANGED_EVENT, bump);
+    return () => window.removeEventListener(ORGANIZER_CHANGED_EVENT, bump);
+  }, []);
+  const resultFolders = useMemo(() => { void orgTick; return getQuizFolders(result, undefined, history); }, [result, history, orgTick]);
   const [editingMeta, setEditingMeta] = useState(false);
   const [editTitle, setEditTitle] = useState(result.quizTitle || '');
   const [editSubject, setEditSubject] = useState(result.subject || '');
@@ -190,7 +201,7 @@ export default function ResultsScreen({
   }, [result.timestamp]); // eslint-disable-line
 
   // ── Staged reveal ──
-  const [phase, setPhase] = useState<RevealPhase>('loading');
+  const [phase, setPhase] = useState<RevealPhase>('complete');
   const resultKey = result.id || String(result.timestamp);
 
   // Reset form states when result changes
@@ -207,12 +218,7 @@ export default function ResultsScreen({
   }, [resultKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    setPhase('loading');
-    const t1 = setTimeout(() => setPhase('hero'), 400);
-    const t2 = setTimeout(() => setPhase('charts'), 2000);
-    const t3 = setTimeout(() => setPhase('review'), 2400);
-    const t4 = setTimeout(() => setPhase('complete'), 2800);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(t4); };
+    setPhase('complete');
   }, [resultKey]);
 
   const availableSubjects = useMemo(() => {
@@ -222,16 +228,11 @@ export default function ResultsScreen({
   }, [history]);
 
   const handleSaveMeta = () => {
-    let newTs: number | undefined;
-    try {
-      if (editDate) {
-        const [y, m, d] = editDate.split('-').map(Number);
-        const [hh, mm] = (editTime || '00:00').split(':').map(Number);
-        const dt = new Date(y, m - 1, d, hh || 0, mm || 0);
-        if (!isNaN(dt.getTime()) && dt.getTime() !== result.timestamp) newTs = dt.getTime();
-      }
-    } catch { /* keep original */ }
-    onUpdateMeta?.(editTitle.trim(), editSubject.trim(), newTs, editNotes.trim());
+    const cleanTitle = normalizeQuizTitle(editTitle);
+    const cleanSubject = editSubject.trim();
+    const cleanNotes = editNotes.trim();
+    const newTs = resolveEditedTimestamp(result.timestamp, editDate, editTime);
+    onUpdateMeta?.(cleanTitle, cleanSubject, newTs, cleanNotes);
     setEditingMeta(false);
   };
 
@@ -463,23 +464,20 @@ export default function ResultsScreen({
         <div className="bg-card/60 rounded-2xl border border-border px-4 py-3 mb-4">
           {!editingMeta ? (
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2 flex-wrap min-w-0">
+              <div className="flex items-start gap-2 flex-wrap min-w-0 flex-1">
                 {result.attemptType === 'practice' && (
                   <span className="text-[9px] font-black text-amber-400 bg-amber-500/15 border border-amber-500/25 px-1.5 py-0.5 rounded-md uppercase tracking-widest flex-shrink-0">
                     🏋️ Practice #{result.attemptNumber || '?'}
                   </span>
                 )}
-                <span className="text-[9px] font-black text-foreground/30 uppercase tracking-widest flex-shrink-0">Quiz:</span>
-                <span className="text-sm font-bold text-foreground/70 truncate max-w-[200px]">
+                <span className="text-[9px] font-black text-foreground/30 uppercase tracking-widest flex-shrink-0 pt-0.5">Quiz:</span>
+                <span className="text-sm font-bold text-foreground/85 min-w-0 flex-1 break-words leading-snug">
                   {result.quizTitle || <span className="text-foreground/25 italic font-normal">Untitled</span>}
                 </span>
                 {result.subject && (
-                  <>
-                    <span className="text-foreground/15 flex-shrink-0">·</span>
-                    <span className="text-[10px] font-bold text-primary/80 bg-primary/10 px-2 py-0.5 rounded-lg border border-primary/20 flex-shrink-0">
-                      {result.subject}
-                    </span>
-                  </>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border flex-shrink-0 ${getSubjectColors(result.subject).badge}`}>
+                    {result.subject}
+                  </span>
                 )}
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -555,13 +553,23 @@ export default function ResultsScreen({
         tags={result.subject ? [result.subject] : []}
         sourceResultId={result.id}
         sourceTimestamp={result.timestamp}
+        quiz={result}
+        onSaved={() => setOrgTick(t => t + 1)}
       />
       <div className="flex items-center gap-2 mb-4">
           <button
             onClick={() => setShowFolderPicker(true)}
-            className="flex items-center gap-2 text-xs font-bold text-foreground/40 hover:text-foreground/70 bg-foreground/5 border border-border px-4 py-2.5 rounded-xl transition-all active:scale-95"
+            data-testid="result-folder-btn"
+            className={`flex items-center gap-2 text-xs font-bold border px-4 py-2.5 rounded-xl transition-all active:scale-95 ${
+              resultFolders[0]
+                ? 'text-emerald-500 bg-emerald-500/10 border-emerald-500/25 hover:bg-emerald-500/15'
+                : 'text-foreground/40 hover:text-foreground/70 bg-foreground/5 border-border'
+            }`}
           >
-            <FolderPlus className="w-3.5 h-3.5" /> Add to Folder
+            <FolderPlus className="w-3.5 h-3.5" />
+            {resultFolders[0]
+              ? `📁 ${resultFolders[0].name}${resultFolders.length > 1 ? ` +${resultFolders.length - 1}` : ''}`
+              : 'Add to Folder'}
           </button>
           <EmailReportButton result={result} rationaleCache={rationaleCache} />
           {/* Revision Sheet */}
@@ -812,7 +820,7 @@ export default function ResultsScreen({
                 {result.quizTitle || result.subject || 'Quiz Complete'}
               </span>
               <span className={`font-black tabular-nums ${
-                result.percentage >= (result.passMark ?? settings.passMark ?? 50)
+                isExactPass(result.netScore, result.maxScore, result.passMark ?? settings.passMark ?? 50, result.percentage)
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-rose-600 dark:text-rose-400'
               }`}>

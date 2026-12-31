@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 import { QuizResult } from '../../types/quiz';
 import { formatDateDMY } from '../../utils/dateFormat';
+import { weightedAveragePct } from '../../utils/scoring';
 
 interface Props {
   history: QuizResult[];
@@ -37,7 +38,7 @@ export default function SubjectViewPanel({ history, onViewResult }: Props) {
     return Array.from(map.entries()).map(([subject, quizzes]) => ({
       subject,
       quizzes: quizzes.sort((a, b) => b.timestamp - a.timestamp),
-      avgScore: Math.round(quizzes.reduce((a, r) => a + r.percentage, 0) / quizzes.length),
+      avgScore: weightedAveragePct(quizzes),
       icon: getIcon(subject),
     })).sort((a, b) => b.quizzes.length - a.quizzes.length);
   }, [history]);

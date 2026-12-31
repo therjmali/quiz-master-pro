@@ -6,8 +6,11 @@ import { registerOnlineSync, addToSyncQueue, removeFromSyncQueueByTimestamp } fr
 import { hapticHeavy } from '../utils/haptics';
 import { toast } from 'sonner';
 import { reapplyStoredNegativeMarking } from '../utils/negativeMarkingStore';
+import { quizHashFor } from '../utils/quizHash';
+import { loadFileTree, saveFileTree, notifyOrganizerChanged, type FileNode } from '../utils/fileTree';
 import { idbGet, idbSet, idbGetMulti } from '../utils/indexedDB';
 import { getHistory as getHistoryAsync, getHistorySync as getHistoryFromStore, setHistory as setHistoryStore } from '../utils/historyStore';
+import { withoutHistoryTrash } from '../utils/historyTrash';
 
 export const IDB_HISTORY_KEY = 'qmp_history_cache';
 const IDB_SYNC_TS_KEY = 'qmp_last_sync_ts';
@@ -54,6 +57,7 @@ export function parseSummaryRecord(r: any): QuizResult {
     parentQuizId: r.parentQuizId || undefined,
     parentQuizTimestamp: undefined,
     notes: r.notes || undefined,
+    quizHash: r.quizHash || undefined,
     scoring: inferredScoring,
   };
 }
@@ -65,8 +69,10 @@ export function parseFullRecord(r: any): QuizResult {
   try { quizData = JSON.parse(r.quizDataJson || '[]'); } catch {}
   try { userAnswers = JSON.parse(r.userAnswersJson || '[]'); } catch {}
   const summary = parseSummaryRecord(r);
+  const hash = summary.quizHash || (quizData.length > 0 ? quizHashFor(quizData) : undefined);
   return {
     ...summary,
+    ...(hash ? { quizHash: hash } : {}),
     quizData,
     userAnswers,
   };
@@ -188,6 +194,70 @@ export async function getQuizDetailsFromIDB(keys: string[]): Promise<Map<string,
   });
 }
 
+/**
+ * One-time / idempotent backfill: compute `quizHash` for existing history records from inline
+ * questions or IDB detail caches, and for Organizer files missing `quizHash` (never touches timestamps).
+ */
+export async function backfillQuizHashes(records: QuizResult[]): Promise<{ records: QuizResult[]; changed: boolean; treeUpdated: boolean }> {
+  let changed = false;
+  const needKeys: string[] = [];
+  const next = records.map(r => {
+    if (r.quizHash) return r;
+    if (r.quizData?.length) {
+      changed = true;
+      return { ...r, quizHash: quizHashFor(r.quizData) };
+    }
+    if (r.id) needKeys.push(r.id);
+    if (r.timestamp) needKeys.push(String(r.timestamp));
+    return r;
+  });
+
+  if (needKeys.length > 0) {
+    try {
+      const details = await getQuizDetailsFromIDB([...new Set(needKeys)]);
+      for (let i = 0; i < next.length; i++) {
+        const r = next[i];
+        if (r.quizHash) continue;
+        const d = (r.id && details.get(r.id)) || details.get(String(r.timestamp));
+        if (d?.quizData?.length) {
+          next[i] = { ...r, quizHash: quizHashFor(d.quizData) };
+          changed = true;
+        }
+      }
+    } catch { /* IDB unavailable */ }
+  }
+
+  let treeUpdated = false;
+  try {
+    const tree = loadFileTree();
+    const byId = new Map<string, string>();
+    const byTs = new Map<string, string>();
+    for (const r of next) {
+      if (!r.quizHash) continue;
+      if (r.id) byId.set(r.id, r.quizHash);
+      byTs.set(String(r.timestamp), r.quizHash);
+    }
+    const walk = (node: FileNode) => {
+      for (const c of node.children ?? []) {
+        if (c.type === 'folder') walk(c);
+        else if (c.type === 'file' && !c.quizHash) {
+          const h = c.questions?.length
+            ? quizHashFor(c.questions)
+            : (c.sourceResultId && byId.get(c.sourceResultId)) || (c.sourceTimestamp && byTs.get(String(c.sourceTimestamp))) || '';
+          if (h) { c.quizHash = h; treeUpdated = true; }
+        }
+      }
+    };
+    walk(tree);
+    if (treeUpdated) {
+      saveFileTree(tree);
+      notifyOrganizerChanged();
+    }
+  } catch { /* ignore */ }
+
+  return { records: next, changed, treeUpdated };
+}
+
 export function useHistorySync(user: any, isLoading: boolean) {
   const [history, setHistory] = useState<QuizResult[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
@@ -259,16 +329,29 @@ export function useHistorySync(user: any, isLoading: boolean) {
         // Guest / offline: the history store (IndexedDB, full data) is the source of truth.
         // Fall back to the signed-in cache only if the local store is empty.
         (async () => {
+          let loaded: QuizResult[] = [];
           try {
             const local = await getHistoryAsync();
-            if (local.length) { setHistory(local); return; }
+            if (local.length) loaded = local;
           } catch {}
-          const cached = await idbGet<QuizResult[]>(IDB_HISTORY_KEY);
-          if (cached?.length) { setHistory(cached); return; }
-          try {
-            const l = getHistoryFromStore();
-            if (l.length) setHistory(l);
-          } catch {}
+          if (!loaded.length) {
+            const cached = await idbGet<QuizResult[]>(IDB_HISTORY_KEY);
+            if (cached?.length) loaded = cached;
+          }
+          if (!loaded.length) {
+            try {
+              const l = getHistoryFromStore();
+              if (l.length) loaded = l;
+            } catch {}
+          }
+          if (loaded.length) {
+            setHistory(loaded);
+            const bf = await backfillQuizHashes(loaded);
+            if (bf.changed) {
+              setHistory(bf.records);
+              try { withoutHistoryTrash(() => setHistoryStore(bf.records)); } catch {}
+            }
+          }
         })();
       }
       return;
@@ -317,11 +400,13 @@ export function useHistorySync(user: any, isLoading: boolean) {
           setLoadingOlder(false);
         }
         const resolved = mergeLocalOnly(reapplyStoredNegativeMarking(resolveParentTimestamps(all)), cachedHistory);
-        setHistory(resolved);
-        setTotalRecords(resolved.length);
+        const bf = await backfillQuizHashes(resolved);
+        const finalRecords = bf.changed ? bf.records : resolved;
+        setHistory(finalRecords);
+        setTotalRecords(finalRecords.length);
         flashSynced();
 
-        await idbSet(IDB_HISTORY_KEY, resolved);
+        await idbSet(IDB_HISTORY_KEY, finalRecords);
         await idbSet(IDB_SYNC_TS_KEY, Date.now());
       } catch {
         setSyncStatus('error');
@@ -425,6 +510,7 @@ export function useHistorySync(user: any, isLoading: boolean) {
       adaptiveSkillLevel: result.adaptiveSkillLevel,
       scoring: result.scoring,
       fixedAt: result.fixedAt,
+      quizHash: result.quizHash || (result.quizData?.length ? quizHashFor(result.quizData) : undefined),
     };
 
     const newHist = [summary, ...historyRef.current];

@@ -251,6 +251,8 @@ export interface QuizSummary extends ScoreResult {
   confidenceLevels?: ('sure' | 'guessing' | null)[];
   /** The marking rules this attempt was scored with (kept so a corrected answer key can be re-scored exactly). */
   scoring?: { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number; partialMarking?: boolean };
+  /** Content hash over all question stems — shared across attempts of the same quiz. */
+  quizHash?: string;
   /** When a question of this attempt was last corrected. */
   fixedAt?: number;
 }
@@ -291,6 +293,8 @@ export interface QuizResult extends ScoreResult {
   notes?: string;
   /** The marking rules this attempt was scored with (kept so a corrected answer key can be re-scored exactly). */
   scoring?: { marksPerQuestion: number; negativeMarking: boolean; negativeMarks: number; partialMarking?: boolean };
+  /** Content hash over all question stems — shared across attempts of the same quiz. */
+  quizHash?: string;
   /** When a question of this attempt was last corrected. */
   fixedAt?: number;
 }

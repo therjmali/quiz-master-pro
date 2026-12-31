@@ -65,7 +65,43 @@ export function formatDateTimeDMY(ts: number | Date): string {
   const mins = String(d.getMinutes()).padStart(2, '0');
   const ampm = hours >= 12 ? 'PM' : 'AM';
   hours = hours % 12 || 12;
-  return `${date}, ${hours}:${mins} ${ampm}`;
+  return `${date}, ${String(hours).padStart(2, '0')}:${mins} ${ampm}`;
+}
+
+/** Local HH:MM (24-hour) matching HTML `<input type="time">` values without dropping seconds. */
+export function toLocalTimeHM(ts: number | Date): string {
+  const d = ts instanceof Date ? ts : new Date(ts);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Resolve an edited local date ("YYYY-MM-DD") + optional time ("HH:MM") against `originalTs`.
+ * Returns `undefined` when date and HH:MM match the original local clock values so unchanged
+ * timestamps (including seconds & ms) are never rewritten during unrelated metadata/folder edits.
+ * When changed, preserves original seconds & milliseconds.
+ */
+export function resolveEditedTimestamp(originalTs: number, dateStr?: string, timeStr?: string): number | undefined {
+  if (!dateStr) return undefined;
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return undefined;
+  const [y, m, d] = parts;
+  const orig = new Date(originalTs);
+  if (Number.isNaN(orig.getTime())) return undefined;
+  let hh = orig.getHours();
+  let mm = orig.getMinutes();
+  if (timeStr && /^\d{1,2}:\d{2}$/.test(timeStr.trim())) {
+    const [th, tm] = timeStr.trim().split(':').map(Number);
+    if (Number.isFinite(th) && Number.isFinite(tm) && th >= 0 && th <= 23 && tm >= 0 && tm <= 59) {
+      hh = th;
+      mm = tm;
+    }
+  }
+  const origDate = toLocalDateISO(orig);
+  const origTime = toLocalTimeHM(orig);
+  const targetTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  if (dateStr === origDate && targetTime === origTime) return undefined;
+  const built = new Date(y, m - 1, d, hh, mm, orig.getSeconds(), orig.getMilliseconds()).getTime();
+  return Number.isFinite(built) && built !== originalTs ? built : undefined;
 }
 
 /** Format timestamp to DD/MM (short) */

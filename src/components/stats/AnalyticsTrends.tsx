@@ -44,7 +44,7 @@ const QUOTES = [
   { text: 'An investment in knowledge pays the best interest.', author: 'Benjamin Franklin' },
 ];
 
-const MOOD_LABELS: Record<string, string> = { '😢': 'Sad', '😴': 'Tired', '😐': 'Neutral', '😄': 'Happy', '🔥': 'Motivated' };
+const MOOD_LABELS: Record<string, string> = { '😢': 'Sad', '😴': 'Tired', '😐': 'Neutral', '😄': 'Happy', '💪': 'Motivated', '🔥': 'Motivated' };
 
 // ═══════════════════════════════════════════
 //  Helpers

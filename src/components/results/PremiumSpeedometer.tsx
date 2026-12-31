@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Gauge, BarChart3, TrendingUp, Zap } from 'lucide-react';
+import { isExactPerfect } from '../../utils/scoring';
 
 interface Props {
   percentage: number;
@@ -14,8 +15,8 @@ interface Props {
 }
 
 /* ── Color zones ── */
-function getZone(pct: number) {
-  if (pct >= 100) return { primary: '#34C759', secondary: '#4ade80', glow: 'rgba(52,199,89,0.5)', label: 'PERFECT', perf: 'Perfect Score! 🎉', percentile: 'Top 1%', msg: "Flawless! You've achieved a perfect score." };
+function getZone(pct: number, exactPerfect = true) {
+  if (pct >= 100 && exactPerfect) return { primary: '#34C759', secondary: '#4ade80', glow: 'rgba(52,199,89,0.5)', label: 'PERFECT', perf: 'Perfect Score! 🎉', percentile: 'Top 1%', msg: "Flawless! You've achieved a perfect score." };
   if (pct >= 85)  return { primary: '#34C759', secondary: '#4ade80', glow: 'rgba(52,199,89,0.45)', label: 'EXCELLENT', perf: 'Impressive!', percentile: 'Top 5%', msg: "Outstanding! You've achieved excellence." };
   if (pct >= 67)  return { primary: '#34C759', secondary: '#86efac', glow: 'rgba(52,199,89,0.35)', label: 'WELL DONE', perf: 'Well Done!', percentile: 'Above 70%', msg: "Great job! You're in the green zone." };
   if (pct >= 50)  return { primary: '#F0A500', secondary: '#fbbf24', glow: 'rgba(240,165,0,0.4)', label: 'GOOD ATTEMPT', perf: 'Good Attempt', percentile: 'Above 50%', msg: "Good effort! You're getting there." };
@@ -96,13 +97,24 @@ export default function PremiumSpeedometer({ percentage, precisePct, netScore, m
     setBouncePhase(false);
     bounceRef.current = false;
 
-    // Start arc animation after a dramatic pause
-    const arcTimer = setTimeout(() => setAnimPct(percentage), 1200);
+    const lowPerf = typeof document !== 'undefined' && (
+      document.documentElement.classList.contains('qmp-perf-low') ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    );
+    if (lowPerf) {
+      setAnimPct(percentage);
+      setDisplayPct(Math.max(0, Math.min(Math.round(percentage), 100)));
+      setShowCards(true);
+      setHasAnimated(true);
+      return () => {};
+    }
 
-    // Start number counting animation with longer duration
+    // Immediate arc & crisp 420ms count (never holds content hostage behind 2-4s artificial waits)
+    const arcTimer = setTimeout(() => setAnimPct(percentage), 20);
+
     const numTimer = setTimeout(() => {
-      const dur = 4000;
-      const overshoot = Math.min(percentage * 1.07, 100);
+      const dur = 420;
+      const overshoot = Math.min(percentage * 1.03, 100);
       const start = performance.now();
       
       const tick = (now: number) => {
@@ -141,10 +153,10 @@ export default function PremiumSpeedometer({ percentage, precisePct, netScore, m
         }
       };
       numberAnimRef.current = requestAnimationFrame(tick);
-    }, 1000);
+    }, 30);
 
-    // Show stat cards after gauge animation completes
-    const cardsTimer = setTimeout(() => setShowCards(true), 2600);
+    // Reveal breakdown cards quickly
+    const cardsTimer = setTimeout(() => setShowCards(true), 80);
 
     setHasAnimated(true);
 
@@ -196,7 +208,7 @@ export default function PremiumSpeedometer({ percentage, precisePct, netScore, m
     triggerAnimation();
   }, [triggerAnimation]);
 
-  const zone = getZone(percentage);
+  const zone = getZone(percentage, isExactPerfect(netScore, maxScore, percentage));
   const gradStops = getArcGradient(percentage);
 
   const cx = 160, cy = 160, r = 120;

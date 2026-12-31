@@ -290,11 +290,40 @@ export function shardHistory(list: readonly Item[]): Record<string, { items: Rec
 
 /** Exposed for tests: rebuild the newest-first history list from every shard in `sections`. */
 export function unshardHistory(sections: Record<string, unknown>): Item[] {
-  const all: Item[] = [];
+  const all: Array<{ item: Item; shardKey: string }> = [];
   for (const [key, value] of Object.entries(sections)) {
-    if (HISTORY_KEY_RE.test(key)) all.push(...fromKeyedMap<Item>(value));
+    if (HISTORY_KEY_RE.test(key)) {
+      for (const item of fromKeyedMap<Item>(value)) all.push({ item, shardKey: key });
+    }
   }
-  return all.sort((a, b) => Number(b.timestamp ?? 0) - Number(a.timestamp ?? 0));
+  // Cross-month edits can temporarily leave an older copy of the same `id` in its previous month shard.
+  // Deduplicate by `id`, preferring the copy sitting in the shard matching its own current timestamp
+  // (or highest timestamp/updatedAt as tie-breaker), while leaving id-less legacy entries intact.
+  const byId = new Map<string, { item: Item; shardKey: string }>();
+  const idLess: Item[] = [];
+  for (const entry of all) {
+    const id = typeof entry.item.id === 'string' && entry.item.id.trim() ? entry.item.id : '';
+    if (!id) {
+      idLess.push(entry.item);
+      continue;
+    }
+    const existing = byId.get(id);
+    if (!existing) {
+      byId.set(id, entry);
+      continue;
+    }
+    const entryMatches = historyMonthKey(entry.item.timestamp) === entry.shardKey;
+    const existingMatches = historyMonthKey(existing.item.timestamp) === existing.shardKey;
+    if (entryMatches && !existingMatches) {
+      byId.set(id, entry);
+    } else if (entryMatches === existingMatches) {
+      const entryScore = Number(entry.item.updatedAt ?? entry.item.timestamp ?? 0);
+      const existingScore = Number(existing.item.updatedAt ?? existing.item.timestamp ?? 0);
+      if (entryScore >= existingScore) byId.set(id, entry);
+    }
+  }
+  const deduped = [...idLess, ...Array.from(byId.values(), v => v.item)];
+  return deduped.sort((a, b) => Number(b.timestamp ?? 0) - Number(a.timestamp ?? 0));
 }
 
 /* ---- localStorage JSON / string values ----------------------------------------------------- */

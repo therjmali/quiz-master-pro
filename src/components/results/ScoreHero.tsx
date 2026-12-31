@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Share2, RotateCcw, Sparkles, Calculator, CheckCircle2, XCircle, Bot } from 'lucide-react';
 import ResultStatsPanel from './ResultStatsPanel';
 import { toast } from 'sonner';
-import { formatTime, derivePercentage, precisePct as calcPrecisePct } from '../../utils/scoring';
+import { formatTime, derivePercentage, precisePct as calcPrecisePct, rawPercentage, isExactPass, isExactPerfect, isFlooredAtZero, formatNegMarks } from '../../utils/scoring';
+import { formatDateTimeDMY } from '../../utils/dateFormat';
 import { QuizResult, QuizSettings, QuizQuestion } from '../../types/quiz';
 import { getSubjectColors } from '../../utils/subjects';
 import { isNegativeMarkingApplied, getOriginalScore, getQuizKey } from '../../utils/negativeMarkingStore';
@@ -77,15 +78,16 @@ export default function ScoreHero({
   onMoreLikeThis, moreLikeThisLoading, onShareAi,
   quizData, userAnswers, onApplyMarking, onRemoveMarking, showDecimalPct = false,
 }: Props) {
+  const [showExplainer, setShowExplainer] = useState(false);
   const { netScore, maxScore, gain, penalty, correct, wrong, skipped, accuracy, timeTaken, totalQuestions } = result;
   // Always derive percentage from netScore/maxScore — never trust stored percentage which can be stale
   const percentage = derivePercentage(netScore, maxScore);
   const precisePercentage = calcPrecisePct(netScore, maxScore);
 
   const passMark = result.passMark ?? settings.passMark ?? 50;
-  const isPassed = percentage >= passMark;
-  const isPerfect = percentage === 100;
-  const showConfetti = percentage >= 50;
+  const isPassed = isExactPass(netScore, maxScore, passMark, percentage);
+  const isPerfect = isExactPerfect(netScore, maxScore, percentage);
+  const showConfetti = isExactPass(netScore, maxScore, 50, percentage);
 
   const [showShare, setShowShare] = useState(false);
   const [showNegPanel, setShowNegPanel] = useState(false);
@@ -99,8 +101,8 @@ export default function ScoreHero({
     : percentage >= passMark ? { a: '#f59e0b', b: 'hsl(var(--primary))', text: 'from-amber-500 to-primary' }
     : { a: '#ef4444', b: 'hsl(var(--accent))', text: 'from-rose-500 to-accent' };
   const when = new Date(result.timestamp);
-  const whenLabel = Number.isNaN(when.getTime()) ? '' : `${when.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · ${when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
-  const rawPctValue = maxScore > 0 ? (showDecimalPct ? Math.max(0, Math.min(100, Math.round((netScore / maxScore) * 10000) / 100)) : Math.max(0, Math.min(100, Math.round((netScore / maxScore) * 100)))) : undefined;
+  const whenLabel = Number.isNaN(when.getTime()) ? '' : formatDateTimeDMY(when);
+  const rawPctValue = maxScore > 0 ? rawPercentage(gain, maxScore, showDecimalPct) : undefined;
 
   return (
     <div className="glass-card rh-card rx-hero p-4 md:p-7 mb-4 flex flex-col items-center relative overflow-hidden animate-fade-in" style={{ ['--rx-a' as string]: tone.a, ['--rx-b' as string]: tone.b }} data-testid="result-hero">
@@ -137,7 +139,7 @@ export default function ScoreHero({
 
       {whenLabel && <p className="relative z-10 -mt-1 mb-3 text-[11px] font-bold uppercase tracking-[0.12em] text-foreground/45" data-testid="result-date">{whenLabel}</p>}
       <div className="rx-emoji relative z-10 mb-3 select-none" aria-hidden="true">{emoji}</div>
-      <h2 className={`relative z-10 mb-2 bg-gradient-to-r ${tone.text} bg-clip-text text-center text-[2rem] font-black leading-[1.05] tracking-tight text-transparent md:text-[2.75rem]`} data-testid="result-headline">{title}</h2>
+      <h2 className={`relative z-10 mb-2 bg-gradient-to-r ${tone.text} bg-clip-text text-center text-[2rem] font-black leading-[1.22] pb-1 tracking-tight text-transparent md:text-[2.75rem]`} data-testid="result-headline">{title}</h2>
 
       {/* Pass / Fail badge */}
       <div className={`relative z-10 mb-5 px-5 py-1.5 rounded-full border font-black text-sm tracking-widest uppercase backdrop-blur-sm ${
@@ -186,7 +188,7 @@ export default function ScoreHero({
                 ) : (
                   <span className="flex items-center gap-1.5">
                     <Calculator className="w-3.5 h-3.5" />
-                    <span>➖🎯</span>
+                    <span>Negative Marking</span>
                   </span>
                 )}
               </button>
@@ -211,9 +213,56 @@ export default function ScoreHero({
         </div>
         <span className="speedo-formula-op text-lg">=</span>
         <div className="flex flex-col items-center">
-          <span className="speedo-stat-blue font-black text-xl">{netScore}</span>
+          <span className="speedo-stat-blue font-black text-xl">{netScore}{isFlooredAtZero(gain, penalty) && <span className="ml-1 text-[10px] font-bold opacity-70">(floor)</span>}</span>
           <span className="text-[9px] text-blue-500/60 uppercase tracking-widest mt-0.5">Net Score</span>
         </div>
+      </div>
+
+      {/* Section 7: Score Explainer tap-popover */}
+      <div className="relative z-10 mt-2 flex flex-col items-center">
+        <button
+          type="button"
+          onClick={() => setShowExplainer(v => !v)}
+          data-testid="score-explainer-toggle"
+          aria-expanded={showExplainer}
+          className="text-[10px] font-bold text-foreground/45 hover:text-primary underline decoration-dotted underline-offset-4 transition-colors cursor-pointer"
+        >
+          {showExplainer ? 'Hide score math ▲' : 'How was this score calculated? ▼'}
+        </button>
+        {showExplainer && (() => {
+          const mpq = result.scoring?.marksPerQuestion ?? (totalQuestions > 0 && maxScore > 0 ? parseFloat((maxScore / totalQuestions).toFixed(2)) : 1);
+          const nmp = result.scoring?.negativeMarks ?? (wrong > 0 && penalty > 0 ? penalty / wrong : 0);
+          const floored = isFlooredAtZero(gain, penalty);
+          return (
+            <div data-testid="score-explainer-card" className="mt-2.5 w-full max-w-md rounded-2xl border border-border bg-card/95 p-3.5 text-left text-[11px] shadow-lg space-y-1.5">
+              <div className="flex justify-between font-bold text-foreground/80">
+                <span>Earned ({correct} ✓ × +{mpq})</span>
+                <span className="text-emerald-500 tabular-nums">+{gain}</span>
+              </div>
+              <div className="flex justify-between font-bold text-foreground/80">
+                <span>Penalty ({wrong} ✗ × −{formatNegMarks(nmp)})</span>
+                <span className="text-rose-500 tabular-nums">−{penalty}</span>
+              </div>
+              <div className="h-px bg-border my-1" />
+              <div className="flex justify-between font-black text-foreground">
+                <span>Net Score{floored ? ' (floored at 0)' : ''}</span>
+                <span className="tabular-nums">{netScore} / {maxScore} ({showDecimalPct ? precisePercentage : percentage}%)</span>
+              </div>
+              <div className="flex justify-between text-foreground/60">
+                <span>Raw Score (before penalty)</span>
+                <span className="font-bold tabular-nums">{rawPercentage(gain, maxScore, showDecimalPct)}% ({gain}/{maxScore})</span>
+              </div>
+              <div className="flex justify-between text-foreground/60">
+                <span>Accuracy (correct ÷ attempted)</span>
+                <span className="font-bold tabular-nums">{accuracy}% ({correct}/{correct + wrong})</span>
+              </div>
+              <div className="flex justify-between text-foreground/60">
+                <span>Pass rule ({passMark}% required)</span>
+                <span className={`font-black ${isPassed ? 'text-emerald-500' : 'text-rose-500'}`}>{isPassed ? 'PASSED' : 'FAILED'}</span>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* One merged stats panel: the numbers ARE the filter for the review below */}
@@ -255,7 +304,7 @@ export default function ScoreHero({
           userAnswers={userAnswers}
           originalMarksPerQ={maxScore > 0 && totalQuestions > 0 ? maxScore / totalQuestions : 1}
           originalNegMarking={penalty > 0}
-          originalNegMarks={wrong > 0 && penalty > 0 ? parseFloat((penalty / wrong).toFixed(4)) : 0}
+          originalNegMarks={result.scoring?.negativeMarks ?? (wrong > 0 && penalty > 0 ? (Math.abs(penalty / wrong - 1 / 3) < 0.002 ? 1 / 3 : parseFloat((penalty / wrong).toFixed(4))) : 0)}
           originalResult={{ correct, wrong, skipped, gain, penalty, netScore, maxScore, percentage, accuracy }}
           passMark={passMark}
           quizId={result.id || String(result.timestamp)}

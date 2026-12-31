@@ -3,6 +3,7 @@ import Overlay from '../ui/Overlay';
 import { X, ChevronDown, Calculator, Check, RotateCcw, Settings, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ScoreResult } from '../../types/quiz';
+import { formatNegMarks, isExactPass } from '../../utils/scoring';
 import { getAppliedCount, getAppliedCountForIds } from '../../utils/negativeMarkingStore';
 
 interface Props {
@@ -25,7 +26,7 @@ interface Props {
 
 const PRESETS = [
   { label: '1/4', value: 0.25 },
-  { label: '1/3', value: 0.33 },
+  { label: '⅓', value: 1 / 3 },
   { label: '1/2', value: 0.5 },
   { label: '1/1', value: 1 },
 ];
@@ -147,7 +148,7 @@ export default function LifetimeNegMarkingPanel({
             {/* Side-by-side cards with VS badge */}
             <div className="relative grid grid-cols-2 gap-3">
               <ResultCard label="Without Negative Marking" result={origResult} passMark={passMark} showDecimalPct={showDecimalPct} />
-              <ResultCard label={`With -${negMarks}/wrong`} result={simResult} passMark={passMark} highlight showDecimalPct={showDecimalPct} />
+              <ResultCard label={`With -${formatNegMarks(negMarks)}/wrong`} result={simResult} passMark={passMark} highlight showDecimalPct={showDecimalPct} />
               {/* VS Badge */}
               <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20">
                 <div className={`w-10 h-10 rounded-full flex items-center justify-center text-[10px] font-black shadow-xl border-2 ${
@@ -422,7 +423,7 @@ export default function LifetimeNegMarkingPanel({
             <span>·</span>
             <span>{marksPerQ} marks/Q</span>
             <span>·</span>
-            <span>-{negMarks}/wrong</span>
+            <span>-{formatNegMarks(negMarks)}/wrong</span>
             <span>·</span>
             <span>Pass: {passMark}%</span>
           </div>
@@ -436,7 +437,7 @@ function ResultCard({ label, result, passMark, highlight, showDecimalPct }: {
   label: string; result: ScoreResult & { percentageDecimal?: number }; passMark: number; highlight?: boolean; showDecimalPct?: boolean;
 }) {
   const color = getZoneColor(result.percentage);
-  const passed = result.percentage >= passMark;
+  const passed = isExactPass(result.netScore, result.maxScore, passMark, result.percentage);
   const r = 30;
   const circ = 2 * Math.PI * r;
 
