@@ -589,12 +589,12 @@ export default function ThemeGallery({ compactWallpaper = false, onThemePicked }
             <p className="text-[11px] text-foreground/55 mt-0.5">
               {autoRotate
                 ? autoRotateScope === 'all'
-                  ? 'Switches across all 44+ Light & Dark themes on every launch and app reopen'
+                  ? 'Switches across all 44+ Light & Dark themes on every fresh launch (stays locked while in background)'
                   : autoRotateScope === 'light'
-                    ? 'Rotates across Light themes on every launch and reopen'
+                    ? 'Rotates across Light themes on every fresh launch (stays locked in background)'
                     : autoRotateScope === 'dark'
-                      ? 'Rotates across Dark themes on every launch and reopen'
-                      : 'Rotates within your OS Light/Dark mode on every launch and reopen'
+                      ? 'Rotates across Dark themes on every fresh launch (stays locked in background)'
+                      : 'Rotates within your OS Light/Dark mode on every fresh launch'
                 : 'Keeps the same theme until you pick another'}
             </p>
           </div>
@@ -614,7 +614,7 @@ export default function ThemeGallery({ compactWallpaper = false, onThemePicked }
               checked={autoRotate}
               onChange={v => {
                 setThemeAutoRotate(v);
-                toast.success(v ? 'Fresh theme enabled on every open & reopen' : 'Auto-rotate disabled');
+                toast.success(v ? 'Fresh theme enabled on every new app launch' : 'Auto-rotate disabled');
               }}
               label="Complete change on every open"
             />

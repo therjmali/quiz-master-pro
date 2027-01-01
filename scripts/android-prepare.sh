@@ -70,9 +70,9 @@ fi
 # rotation / screen-size change.  This preserves quiz state (current question, answers,
 # timer, zoom level) across orientation switches on tablets and phones.
 if grep -q 'android:configChanges' "$MANIFEST"; then
-  sed -i 's#android:configChanges="[^"]*"#android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|locale"#g' "$MANIFEST"
+  sed -i 's#android:configChanges="[^"]*"#android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|layoutDirection|keyboard|keyboardHidden|locale"#g' "$MANIFEST"
 else
-  sed -i '/<activity /a\        android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|locale"' "$MANIFEST"
+  sed -i '/<activity /a\        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|layoutDirection|keyboard|keyboardHidden|locale"' "$MANIFEST"
 fi
 
 # The app is offline-first, but optional online features (AI, sync, e-mail) need network access.

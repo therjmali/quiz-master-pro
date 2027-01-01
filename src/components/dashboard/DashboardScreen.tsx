@@ -470,8 +470,13 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
               </div>
             </div>
             <div className="flex items-center gap-1.5 mt-2">
-              <Flame className={`w-4 h-4 flex-shrink-0 ${streak > 0 ? 'text-orange-400' : 'text-foreground/20'}`} />
-              <span className={`text-sm font-black ${streak > 0 ? 'text-orange-400' : 'text-foreground/20'}`}>
+              <span
+                className={streak > 0 ? 'qmp-live-fire qmp-hero-fire' : 'opacity-30'}
+                style={streak > 0 ? { filter: 'drop-shadow(0 0 6px hsla(25, 95%, 52%, 0.5))' } : undefined}
+              >
+                <Flame className={`w-4 h-4 flex-shrink-0 ${streak > 0 ? 'text-orange-500' : 'text-foreground/40'}`} />
+              </span>
+              <span className={`text-sm font-black ${streak > 0 ? 'text-orange-500' : 'text-foreground/25'}`}>
                 {streak > 0 ? `${streak}-day streak!` : 'Start your streak today'}
               </span>
             </div>

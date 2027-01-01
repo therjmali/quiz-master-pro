@@ -8,6 +8,7 @@ import { findTheme } from '../src/utils/antigemThemes';
 import {
   ANTIGEM_THEME_KEY,
   DEFAULT_ANTIGEM_STATE,
+  __resetThemeBootForTests,
   applyThemeToDocument,
   getActiveTheme,
   getAntiGemState,
@@ -79,7 +80,7 @@ test('pre-v10.1.0 unconfigured autoRotate:false auto-upgrades once, while explic
   assert.equal(getAntiGemState().autoRotate, false, 'explicit user toggle stays off');
 });
 
-test('full-spectrum resume rotation alternates Light and Dark worlds without writing synced storage or mutating Auto mode', () => {
+test('v17.0.0: full-spectrum rotation alternates Light/Dark across fresh launches, never writes sync storage, and stays locked in background/soft-reload', () => {
   freshLocalStorage();
   setAutoRotateScope('all');
   setThemeAutoRotate(true);
@@ -88,7 +89,10 @@ test('full-spectrum resume rotation alternates Light and Dark worlds without wri
   const seen = new Set<string>();
   const darknessSequence: boolean[] = [];
   for (let i = 0; i < 6; i++) {
-    const id = rotateThemeOnResume(() => ((i * 37) % 100) / 100, true);
+    // Simulate closing the previous session & launching fresh (cleared RAM + cleared sessionStorage)
+    __resetThemeBootForTests();
+    sessionStorage.clear();
+    const id = rotateThemeOnOpen(() => ((i * 37) % 100) / 100);
     const theme = findTheme(id);
     assert.ok(theme, `picked theme ${id} exists`);
     seen.add(id);
@@ -96,37 +100,36 @@ test('full-spectrum resume rotation alternates Light and Dark worlds without wri
     assert.equal(getAntiGemState().mode, 'system', 'Auto mode stays honest during rotationOverride');
     assert.equal(resolveEffectiveDark(getAntiGemState()), theme.dark);
     assert.equal(getActiveTheme(getAntiGemState()).id, id);
-    assert.equal(localStorage.getItem(ANTIGEM_THEME_KEY), stored, 'resume rotation never dirties cloud sync');
+    assert.equal(localStorage.getItem(ANTIGEM_THEME_KEY), stored, 'fresh launch rotation never dirties cloud sync');
+
+    // Simulate Home button background/resume or soft WebView reload without closing previous session
+    assert.equal(rotateThemeOnResume(() => 0.99, true), id, 'background resume never switches theme');
+    __resetThemeBootForTests();
+    assert.equal(rotateThemeOnOpen(() => 0.88), id, 'soft reload inside open session preserves exact boot theme');
   }
 
-  assert.equal(seen.size, 6, 'every open/resume delivers a unique appearance');
+  assert.equal(seen.size, 6, 'every closed-then-opened launch delivers a unique appearance');
   for (let i = 1; i < darknessSequence.length; i++) {
     assert.notEqual(darknessSequence[i], darknessSequence[i - 1], 'alternates Light <-> Dark for dramatic contrast');
   }
 });
 
-test('rotateThemeOnResume coalesces rapid duplicate focus/visibility callbacks unless cooldown bypassed', () => {
-  freshLocalStorage();
-  setAutoRotateScope('all');
-  setThemeAutoRotate(true);
-
-  const first = rotateThemeOnResume(() => 0.1, true);
-  const duplicate = rotateThemeOnResume(() => 0.9, false);
-  assert.equal(duplicate, first, 'duplicate visibilitychange + appStateChange within 1200ms coalesces');
-});
-
-test('Light-only and Dark-only scope locks strictly constrain auto-rotation', () => {
+test('Light-only and Dark-only scope locks strictly constrain fresh-launch auto-rotation', () => {
   freshLocalStorage();
   setAutoRotateScope('light');
   for (let i = 0; i < 4; i++) {
-    const picked = rotateThemeOnResume(() => i * 0.22, true);
+    __resetThemeBootForTests();
+    sessionStorage.clear();
+    const picked = rotateThemeOnOpen(() => i * 0.22);
     assert.equal(findTheme(picked)?.dark, false, `light lock picked ${picked}`);
     assert.equal(resolveEffectiveDark(getAntiGemState()), false);
   }
 
   setAutoRotateScope('dark');
   for (let i = 0; i < 4; i++) {
-    const picked = rotateThemeOnResume(() => i * 0.22, true);
+    __resetThemeBootForTests();
+    sessionStorage.clear();
+    const picked = rotateThemeOnOpen(() => i * 0.22);
     assert.equal(findTheme(picked)?.dark, true, `dark lock picked ${picked}`);
     assert.equal(resolveEffectiveDark(getAntiGemState()), true);
   }
@@ -187,6 +190,6 @@ test('useProfileStore never overwrites --primary with ACCENT_HSL & ambient glass
   assert.match(css, /var\(--ag-partner, var\(--accent\)\)/);
   assert.match(navbar, /flex items-center gap-1\.5 sm:gap-2 min-w-0 flex-1 overflow-hidden/);
   assert.match(navbar, /truncate min-w-0 text-left/);
-  assert.match(app, /rotateThemeOnResume\(\)/);
+  assert.doesNotMatch(app, /rotateThemeOnResume\(/, 'App never rotates theme on Home/background resume');
   assert.match(backdrop, /data-ag-backdrop="ambient"/);
 });

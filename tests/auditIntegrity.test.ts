@@ -207,8 +207,9 @@ test('HeroClock renders Watch left + 3 right-side telemetry buttons (vertical po
   const app = read('src/App.tsx');
   assert.match(hero, /data-testid="hero-landscape-telemetry"/, 'HeroClock keeps telemetry test id');
   assert.match(hero, /qmp-hero-telemetry/, 'HeroClock uses responsive telemetry grid');
-  assert.match(hero, /qmp-live-fire/, 'HeroClock Streak tile includes live fire animation');
-  assert.match(hero, /streak-embers/, 'HeroClock Streak tile includes floating ember fire particles');
+  assert.match(hero, /qmp-live-fire qmp-hero-fire/, 'HeroClock Streak tile includes live hero fire animation');
+  assert.match(hero, /streak-embers qmp-hero-embers/, 'HeroClock Streak tile includes floating ember fire particles');
+  assert.match(hero, /qmp-hero-tile/, 'HeroClock tiles scale with landscape/tablet layout');
   assert.match(hero, /CLOCK_ORDER/, 'HeroClock cycles watch styles directly on tap without popup');
   assert.doesNotMatch(hero, /PopupShell|popup-clock/, 'HeroClock does not render a clock style popup');
   assert.doesNotMatch(hero, /Tap card to switch style|tap to change/i, 'HeroClock omits tap-to-switch-style hint text');
@@ -220,5 +221,8 @@ test('HeroClock renders Watch left + 3 right-side telemetry buttons (vertical po
   assert.match(app, /onOpenCalendar=\{\(\) => openStatsSection\('calendar'\)\}/, 'App wires Today redirect to Calendar');
   assert.match(css, /\.qmp-hero-telemetry/, 'index.css defines responsive telemetry layout');
   assert.match(css, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/, 'Landscape switches telemetry to 3 horizontal columns');
+  assert.match(css, /grid-template-columns:\s*minmax\(0,\s*0\.84fr\)\s+minmax\(0,\s*1\.16fr\)/, 'Wide landscape fills hero card cleanly without empty gaps');
+  assert.doesNotMatch(css, /html\.qmp-perf-low \.qmp-live-fire,/, 'Low-perf budget never hides Streak fire emoji with display:none');
+  assert.match(read('scripts/android-prepare.sh'), /uiMode\|density\|fontScale\|layoutDirection/, 'Android manifest preserves Activity across dark-mode & layout config changes');
   assert.doesNotMatch(read('src/components/dashboard/LiveClockWidget.tsx'), /Tap to flip/i, 'LiveClockWidget omits Tap to flip hint');
 });

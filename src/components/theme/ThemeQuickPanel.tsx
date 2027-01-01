@@ -142,20 +142,20 @@ export default function ThemeQuickPanel({
             </div>
           </div>
 
-          {/* Auto-rotate on every open & resume */}
+          {/* Auto-rotate on fresh launch (never swaps while resuming from background) */}
           <div className="rounded-xl border border-border bg-card/70 px-3 py-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs font-black text-foreground">Change theme on every open</p>
+                <p className="text-xs font-black text-foreground">Change theme on every fresh launch</p>
                 <p className="text-[10px] text-foreground/55">
                   {autoRotate
                     ? autoRotateScope === 'all'
-                      ? 'Switching across all Light & Dark worlds'
+                      ? 'Switches Light & Dark worlds on fresh open (locked in background)'
                       : autoRotateScope === 'light'
-                        ? 'Locked to Light themes'
+                        ? 'Locked to Light themes (changes on fresh launch)'
                         : autoRotateScope === 'dark'
-                          ? 'Locked to Dark themes'
-                          : 'Matching OS Light / Dark mode'
+                          ? 'Locked to Dark themes (changes on fresh launch)'
+                          : 'Matching OS Light / Dark mode on fresh launch'
                     : 'Fixed theme until you change it'}
                 </p>
               </div>

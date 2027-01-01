@@ -560,14 +560,28 @@ public class MainActivity extends BridgeActivity {
         public boolean requestPinPhotoWidget() {
             return PhotoWidgetProvider.requestPin(MainActivity.this);
         }
+
+        @JavascriptInterface
+        public String getSessionBootTheme() {
+            return sessionBootTheme != null ? sessionBootTheme : "";
+        }
+
+        @JavascriptInterface
+        public void setSessionBootTheme(String json) {
+            sessionBootTheme = json != null ? json : "";
+        }
     }
 
     private boolean recoveredRendererThisLaunch = false;
+    private volatile String sessionBootTheme = "";
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(QmNativePlugin.class);
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            sessionBootTheme = savedInstanceState.getString("qmp_session_boot_theme", "");
+        }
         cleanupAiShareCache(getApplicationContext());
         ApkUpdater.cleanupStale(getApplicationContext());
         applyNativeStatusBarIfAlways();
@@ -617,6 +631,14 @@ public class MainActivity extends BridgeActivity {
         });
 
         captureWidgetIntent(getIntent());
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (outState != null && sessionBootTheme != null && !sessionBootTheme.isEmpty()) {
+            outState.putString("qmp_session_boot_theme", sessionBootTheme);
+        }
     }
 
     @Override

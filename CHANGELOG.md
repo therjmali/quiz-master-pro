@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [17.0.0] - 2027-01-01
+
+**Larger Landscape HeroClock Status Tiles, Live Streak 🔥 & Floating Embers Fix, and Session-Locked Themes Across Background Resume.**
+
+### Changed (`HeroClock.tsx`, `DashboardScreen.tsx`, `App.tsx`, `theme.ts`, `MainActivity.java`, `android-prepare.sh`, `index.css`)
+- **Balanced Landscape HeroClock & Bigger Status Tiles:** Upgraded landscape & tablet HeroClock layout to a proportional 2-column grid (`.qmp-hero-layout`) filling the entire hero card cleanly with zero empty gaps, expanding **Streak**, **Today**, and **Progress** cards in width, height, font scale, and subtitle labels (`View history`, `Calendar`, `Progress board`).
+- **Fixed Missing Streak 🔥 & Ember Animations:** Removed the `html.qmp-perf-low` `display: none` rule that hid `.qmp-live-fire` and `.streak-embers` on 4GB / perf-low tablets, upgraded `.qmp-hero-fire` + 4 staggered compositor-animated rising flames (`.qmp-hero-embers`), and added live glow to Daily Practice's active streak flame.
+- **Session-Stable Theme Protection:** Removed resume/visibility/appStateChange theme rotation from `App.tsx` so backgrounding via Home button (mid-paste, mid-quiz, or on any screen) never switches the theme; locked fresh-launch theme rotation to the open session via `sessionStorage` + Android `onSaveInstanceState` + full `android:configChanges` flags so themes only rotate when launching fresh after closing the previous session.
+
 ## [16.0.0] - 2027-01-01
 
 **Watch-Left / Telemetry-Right HeroClock, Direct Tap-to-Flip, Live Streak Fire Embers & Quick Navigation Redirects.**

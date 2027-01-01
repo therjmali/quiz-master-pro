@@ -35,6 +35,7 @@ if (!g.document) {
 export function freshLocalStorage(): Storage {
   const s = new MemoryStorage() as unknown as Storage;
   g.localStorage = s;
+  g.sessionStorage = new MemoryStorage();
   return s;
 }
 export function currentLocalStorage(): Storage { return g.localStorage as Storage; }

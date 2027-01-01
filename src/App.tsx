@@ -156,7 +156,7 @@ import { loadMistakeStore, addMistakesFromResult } from './utils/globalMistakes'
 // Hooks
 import { useHistorySync } from './hooks/useHistorySync';
 import { initLocalStores } from './utils/localStores';
-import { applyThemeToDocument, resolveEffectiveDark, rotateThemeOnResume, setColorMode, useAntiGemTheme } from './utils/theme';
+import { applyThemeToDocument, resolveEffectiveDark, setColorMode, useAntiGemTheme } from './utils/theme';
 import WallpaperBackdrop from './components/theme/WallpaperBackdrop';
 import { useCloudSync } from './hooks/useCloudSync';
 import { SyncStatus } from './components/Navbar';
@@ -1538,32 +1538,16 @@ function AppContent() {
     return () => { alive = false; };
   }, []);
 
-  // ── Foreground Lifecycle Sync & Fresh Theme Rotation (App Resume) ──
+  // ── Foreground Lifecycle Sync (Theme stays locked across Home/background resume; rotates only on fresh open) ──
   useEffect(() => {
     // Coalesced with the engine's own resume handling: one sync per resume, not one per event.
     const triggerForegroundSync = () => {
       requestForegroundSync('app-foreground-resume');
     };
 
-    let backgroundedAt = 0;
-    const maybeRotateOnResume = () => {
-      const awayMs = backgroundedAt > 0 ? Date.now() - backgroundedAt : 0;
-      if (backgroundedAt > 0 && awayMs >= 600) {
-        backgroundedAt = 0;
-        const cur = activeScreenRef.current;
-        const themeSheetOpen = typeof document !== 'undefined' && !!document.querySelector('[data-testid="popup-theme"]');
-        if (cur !== 'quiz' && cur !== 'settings' && !themeSheetOpen) {
-          rotateThemeOnResume();
-        }
-      }
-    };
-
     const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        backgroundedAt = Date.now();
-      } else if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible') {
         triggerForegroundSync();
-        maybeRotateOnResume();
       }
     };
 
@@ -1576,9 +1560,6 @@ function AppContent() {
         const listenerPromise = App.addListener('appStateChange', (state) => {
           if (state.isActive) {
             triggerForegroundSync();
-            maybeRotateOnResume();
-          } else {
-            backgroundedAt = Date.now();
           }
         });
         removeCapacitorListener = () => {

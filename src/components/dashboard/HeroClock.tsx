@@ -310,6 +310,8 @@ function HeroStatusTile({
   label,
   value,
   accentClass,
+  surfaceClass,
+  subtitle,
   onClick,
   ariaLabel,
   extra,
@@ -318,6 +320,8 @@ function HeroStatusTile({
   label: string;
   value: React.ReactNode;
   accentClass?: string;
+  surfaceClass?: string;
+  subtitle?: string;
   onClick?: () => void;
   ariaLabel: string;
   extra?: React.ReactNode;
@@ -326,18 +330,23 @@ function HeroStatusTile({
   const inner = (
     <>
       {embers && (
-        <div className="absolute inset-0 pointer-events-none streak-embers" aria-hidden="true">
-          {[0, 1, 2].map(i => (
+        <div className="absolute inset-0 pointer-events-none streak-embers qmp-hero-embers" aria-hidden="true">
+          {[
+            { left: '24%', ex: -7, ey: -24, dur: 1.75, delay: 0 },
+            { left: '46%', ex: 5, ey: -28, dur: 2.05, delay: 0.35 },
+            { left: '66%', ex: -4, ey: -22, dur: 1.85, delay: 0.7 },
+            { left: '78%', ex: 7, ey: -26, dur: 2.15, delay: 1.05 },
+          ].map((e, i) => (
             <span
               key={i}
               className="streak-ember absolute text-xs"
               style={{
-                left: '54%',
-                top: '30%',
-                ['--ex' as string]: `${(i % 2 === 0 ? 1 : -1) * (4 + i * 2)}px`,
-                ['--ey' as string]: `${-14 - i * 3}px`,
-                animationDuration: `${1.8 + i * 0.35}s`,
-                animationDelay: `${i * 0.45}s`,
+                left: e.left,
+                top: '56%',
+                ['--ex' as string]: `${e.ex}px`,
+                ['--ey' as string]: `${e.ey}px`,
+                animationDuration: `${e.dur}s`,
+                animationDelay: `${e.delay}s`,
               }}
             >
               🔥
@@ -345,14 +354,21 @@ function HeroStatusTile({
           ))}
         </div>
       )}
-      <p className="relative z-10 text-[10px] font-black uppercase tracking-wider text-foreground/45 leading-none">{label}</p>
-      <p className={`relative z-10 text-[13px] sm:text-base font-black tabular-nums leading-tight mt-0.5 flex items-center justify-center gap-1 ${accentClass || 'text-foreground'}`}>
+      <p className="relative z-10 qmp-hero-tile-label font-black uppercase tracking-wider text-foreground/50 leading-none">{label}</p>
+      <p className={`relative z-10 qmp-hero-tile-value font-black tabular-nums leading-tight flex items-center justify-center gap-1 ${accentClass || 'text-foreground'}`}>
         {value}
       </p>
       {extra}
+      {subtitle && (
+        <span className="relative z-10 qmp-hero-tile-sub font-bold text-foreground/45 leading-none truncate max-w-full">
+          {subtitle}
+        </span>
+      )}
     </>
   );
-  const tileCls = 'relative overflow-hidden rounded-2xl border border-border/70 bg-background/45 backdrop-blur-sm px-2.5 py-2 text-center flex flex-col items-center justify-center transition-colors hover:bg-background/65 active:scale-[0.97] min-w-0 cursor-pointer';
+  const tileCls = `relative overflow-hidden qmp-hero-tile border backdrop-blur-sm text-center flex flex-col items-center justify-center transition-all hover:shadow-md active:scale-[0.97] min-w-0 cursor-pointer ${
+    surfaceClass || 'border-border/70 bg-background/50 hover:bg-background/70'
+  }`;
   return onClick ? (
     <button type="button" onClick={onClick} aria-label={ariaLabel} className={tileCls}>
       {inner}
@@ -423,7 +439,7 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
           onClick={handleFlip}
           aria-label={`Clock face (${style})`}
           data-testid="clock-card"
-          className="flex-1 min-w-0 flex items-center justify-center cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          className="w-full flex-1 min-w-0 flex items-center justify-center cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
         >
           <motion.div
             animate={{ rotateY: isFlipping ? 90 : 0 }}
@@ -451,7 +467,7 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
           </motion.div>
         </button>
 
-        {/* RIGHT SIDE: 3 Status Buttons (vertical in portrait, horizontal in landscape / tablet) */}
+        {/* RIGHT SIDE: 3 Status Buttons (vertical in portrait, wide horizontal in landscape / tablet) */}
         <div
           data-testid="hero-landscape-telemetry"
           className="qmp-hero-telemetry"
@@ -461,11 +477,15 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
             ariaLabel={`Streak ${streakVal} days — open History`}
             onClick={onOpenHistory}
             embers={streakVal > 0}
-            accentClass="text-orange-400"
+            accentClass="text-orange-500"
+            surfaceClass={streakVal > 0
+              ? 'border-amber-500/40 bg-gradient-to-br from-amber-500/14 via-background/60 to-orange-500/10 hover:from-amber-500/20 hover:to-orange-500/18'
+              : undefined}
+            subtitle={streakVal > 0 ? 'View history' : 'History'}
             value={
               <>
                 <span
-                  style={streakVal >= 3 ? {
+                  style={streakVal >= 1 ? {
                     background: 'linear-gradient(135deg, hsl(40 95% 55%), hsl(25 100% 50%), hsl(40 95% 55%))',
                     WebkitBackgroundClip: 'text',
                     WebkitTextFillColor: 'transparent',
@@ -476,8 +496,8 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
                 </span>
                 <span
                   aria-hidden="true"
-                  className={streakVal > 0 ? 'qmp-live-fire' : 'opacity-50'}
-                  style={streakVal > 0 ? { filter: 'drop-shadow(0 0 6px hsla(25, 95%, 52%, 0.55))' } : undefined}
+                  className={streakVal > 0 ? 'qmp-live-fire qmp-hero-fire' : 'opacity-50'}
+                  style={streakVal > 0 ? { filter: 'drop-shadow(0 0 8px hsla(25, 95%, 52%, 0.65))' } : undefined}
                 >
                   🔥
                 </span>
@@ -489,6 +509,8 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
             ariaLabel={`Today ${todayVal} ${todayVal === 1 ? 'quiz' : 'quizzes'} — open Calendar`}
             onClick={onOpenCalendar}
             accentClass="text-primary"
+            surfaceClass="border-primary/30 bg-gradient-to-br from-primary/10 via-background/60 to-background/45 hover:bg-background/75"
+            subtitle="Calendar"
             value={`${todayVal} ${todayVal === 1 ? 'quiz' : 'quizzes'}`}
           />
           <HeroStatusTile
@@ -496,9 +518,11 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
             ariaLabel={`Progress ${avgVal} percent — open Combined Progress`}
             onClick={onOpenProgress}
             accentClass="text-foreground"
+            surfaceClass="border-border/75 bg-gradient-to-br from-secondary/10 via-background/60 to-background/45 hover:bg-background/75"
+            subtitle="Progress board"
             value={`${avgVal}%`}
             extra={
-              <span className="relative z-10 mt-1 w-full h-1 rounded-full bg-foreground/10 overflow-hidden" aria-hidden="true">
+              <span className="relative z-10 qmp-hero-tile-bar w-full rounded-full bg-foreground/10 overflow-hidden" aria-hidden="true">
                 <span className="block h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${avgVal}%` }} />
               </span>
             }
