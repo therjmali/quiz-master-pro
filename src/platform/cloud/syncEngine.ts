@@ -37,6 +37,8 @@ import {
   loadMeta,
   saveBase,
   saveMeta,
+  toCloudWireSections,
+  withDeviceOnlyFieldsPreserved,
   type SyncMeta,
 } from './sections';
 import { AssetStorageService } from '../../storage/AssetStorageService';
@@ -563,11 +565,11 @@ async function performSync(reason: string): Promise<SyncResult> {
     clearOutbox();
     meta = loadMeta();
   }
-  const base = onlySyncable(await loadBase());
+  const base = toCloudWireSections(onlySyncable(await loadBase()));
 
   // ── Pull remote state from Supabase ──
   const doc = await deps.remote.pullDoc(haveHeader(meta));
-  const remote = onlySyncable(remoteFromDoc(doc, base));
+  const remote = toCloudWireSections(onlySyncable(remoteFromDoc(doc, base)));
   const remoteChanged =
     Object.keys(doc.data ?? {}).length > 0 ||
     (doc.changedKeys ?? []).length > 0 ||
@@ -594,8 +596,9 @@ async function performSync(reason: string): Promise<SyncResult> {
     try { await AssetStorageService.syncPendingAssets(); } catch { /* media retry stays queued */ }
   }
 
-  // Read local device data
-  const local = onlySyncable(await deps.readLocal());
+  // Read local device data (stripping device-only styling fields before cloud comparison/push)
+  const rawLocal = onlySyncable(await deps.readLocal());
+  const local = toCloudWireSections(rawLocal);
   const localCount = Object.keys(local).length;
   const remoteCount = Object.keys(remote).length;
   const localDiffers = [...new Set([...Object.keys(local), ...Object.keys(remote)])].some(
@@ -671,7 +674,7 @@ async function performSync(reason: string): Promise<SyncResult> {
 
       // Optimistic concurrency: another device pushed first. Merge its document and retry push.
       const details = (e.details ?? {}) as Partial<RemoteDoc>;
-      const retryRemote = onlySyncable({ ...(details.data ?? {}) });
+      const retryRemote = toCloudWireSections(onlySyncable({ ...(details.data ?? {}) }));
       version = Number(details.version) || version + 1;
       serverSections = details.sections ?? serverSections;
       const outcome = mergeSections(base, local, retryRemote);
@@ -703,16 +706,18 @@ async function performSync(reason: string): Promise<SyncResult> {
 
   // Preserve any local edits made mid-sync
   const sig = (v: unknown): string => (v === undefined ? '\u2205' : fingerprint(v));
-  const freshNow = onlySyncable(await deps.readLocal());
+  const rawFreshNow = onlySyncable(await deps.readLocal());
+  const freshNow = toCloudWireSections(rawFreshNow);
   const touched = new Set<string>();
   for (const key of new Set([...Object.keys(local), ...Object.keys(freshNow)])) {
     if (sig(freshNow[key]) !== sig(local[key])) touched.add(key);
   }
 
+  const deviceMerged = withDeviceOnlyFieldsPreserved(merged, rawFreshNow);
   let appliedKeys: string[] = [];
   setSyncWriteGuard(true);
   try {
-    appliedKeys = await deps.applyLocal(merged, touched);
+    appliedKeys = await deps.applyLocal(deviceMerged, touched);
   } finally {
     setSyncWriteGuard(false);
   }
@@ -828,14 +833,16 @@ export async function fetchRevisions(): Promise<RevisionRow[]> {
 export async function restoreRevision(version: number): Promise<SyncResult> {
   if (!deps.getUserId()) return { ok: false, reason: 'restore', skipped: true, error: 'Not signed in' };
   try {
+    const rawLocal = onlySyncable(await deps.readLocal());
     const doc = await deps.remote.restoreRevisionRemote(version);
-    const remote = onlySyncable(doc.data ?? {});
+    const remote = toCloudWireSections(onlySyncable(doc.data ?? {}));
+    const deviceTarget = withDeviceOnlyFieldsPreserved(remote, rawLocal);
     await clearBase();
     clearOutbox();
     let appliedKeys: string[] = [];
     setSyncWriteGuard(true);
     try {
-      appliedKeys = await deps.applyLocal(remote, new Set());
+      appliedKeys = await deps.applyLocal(deviceTarget, new Set());
     } finally {
       setSyncWriteGuard(false);
     }

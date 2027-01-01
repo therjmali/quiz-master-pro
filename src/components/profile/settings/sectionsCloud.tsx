@@ -338,7 +338,7 @@ function WhatSyncs() {
   return (
     <div className="space-y-1.5">
       <SubHeading>What syncs</SubHeading>
-      <p className="text-[12px] text-foreground/55 leading-relaxed">Quiz history, library &amp; folders, bookmarks, mistake book, flashcards &amp; spaced repetition, study plan, exam dates, notes and preferences.</p>
+      <p className="text-[12px] text-foreground/55 leading-relaxed">Quiz history, library &amp; folders, bookmarks, mistake book, flashcards &amp; spaced repetition, study plan, exam dates, notes, goals and quiz rules.</p>
       <button type="button" className="text-[11px] font-bold text-primary hover:underline" onClick={() => setShow(v => !v)}>{show ? 'Hide details' : 'Show details'}</button>
       {show && (
         <Card>

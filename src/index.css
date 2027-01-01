@@ -4571,3 +4571,79 @@ html.qmp-perf-low .streak-embers:not(.qmp-hero-embers) { animation: none !import
   .qmp-live-fire { animation: none !important; }
   .streak-embers { display: none !important; }
 }
+
+/* ═══ Responsive Flashcards Studio Workspace (Portrait + Landscape + Tablet) ═══ */
+.qmp-fc-shell {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+}
+.qmp-fc-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  align-items: start;
+}
+.qmp-fc-sidebar {
+  min-width: 0;
+}
+.qmp-fc-stage {
+  min-width: 0;
+  width: 100%;
+}
+.qmp-fc-card-frame {
+  min-height: 360px;
+  height: clamp(360px, 54dvh, 470px);
+}
+.qmp-fc-card-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 640px) {
+  .qmp-fc-card-frame {
+    min-height: 410px;
+    height: clamp(410px, 57dvh, 520px);
+  }
+}
+@media (orientation: landscape) and (min-width: 720px), (min-width: 900px) {
+  .qmp-fc-workspace {
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .qmp-fc-workspace.qmp-fc-workspace-expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .qmp-fc-sidebar {
+    position: sticky;
+    top: 0.5rem;
+    max-height: calc(var(--qmp-app-h, 100dvh) - 6.75rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .qmp-fc-card-frame {
+    min-height: 420px;
+    height: clamp(420px, 60dvh, 560px);
+  }
+}
+@media (min-width: 1200px) {
+  .qmp-fc-workspace {
+    grid-template-columns: minmax(305px, 365px) minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .qmp-fc-sidebar {
+    max-height: calc(var(--qmp-app-h, 100dvh) - 4.75rem);
+  }
+  .qmp-fc-card-frame {
+    min-height: 245px;
+    height: clamp(245px, 56dvh, 380px);
+  }
+}

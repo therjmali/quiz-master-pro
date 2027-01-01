@@ -132,12 +132,12 @@ test('a version conflict (another device pushed first) is merged and retried tra
   await on(a, () => syncNow('a1'));
   await on(b, () => syncNow('b1'));
   a.dev.edit('qmp_pinned', ['x']);
-  b.dev.edit('qmp_font_size', { __raw: 'large' });
+  b.dev.edit('qmp_training_rationale', { __raw: 'always' });
   // While B is about to push, A sneaks in a push.
   cloud.beforePush = () => { cloud.seed({ ...cloud.data(), qmp_pinned: ['x'] }); };
   const rb = await on(b, async () => { noteLocalChange(); return syncNow('b2'); });
   assert.equal(rb.ok, true);
-  assert.deepEqual(Object.keys(cloud.data()).sort(), ['qmp_font_size', 'qmp_pinned', 'qmp_settings']);
+  assert.deepEqual(Object.keys(cloud.data()).sort(), ['qmp_pinned', 'qmp_settings', 'qmp_training_rationale']);
   assert.deepEqual(b.dev.data.qmp_pinned, ['x']);
   assert.ok(cloud.pushes >= 2);
 });
@@ -158,11 +158,11 @@ test('first contact with an account that already has different data asks before 
 test('first-sync choice "cloud" replaces the device, "device" replaces the cloud, "merge" combines', async () => {
   // cloud
   cloud = new FakeCloud(); cloud.seed({ qmp_settings: settings({ theme: 'light' }), qmp_pinned: ['c'] });
-  let p = new Phone('B'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' })); p.dev.edit('qmp_font_size', { __raw: 'x' });
+  let p = new Phone('B'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' })); p.dev.edit('qmp_training_rationale', { __raw: 'wrong' });
   await on(p, () => syncNow('boot'));
   await on(p, () => resolveFirstSync('cloud'));
   assert.deepEqual(p.dev.data, cloud.data());
-  assert.equal('qmp_font_size' in p.dev.data, false, 'device-only section removed by "use cloud"');
+  assert.equal('qmp_training_rationale' in p.dev.data, false, 'device-only section removed by "use cloud"');
   // device
   cloud = new FakeCloud(); cloud.seed({ qmp_settings: settings({ theme: 'light' }), qmp_pinned: ['c'] });
   p = new Phone('C'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' }));
@@ -171,11 +171,28 @@ test('first-sync choice "cloud" replaces the device, "device" replaces the cloud
   assert.deepEqual(cloud.data(), { qmp_settings: settings({ theme: 'amoled' }) });
   // merge
   cloud = new FakeCloud(); cloud.seed({ qmp_settings: settings({ theme: 'light' }), qmp_pinned: ['c'] });
-  p = new Phone('D'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' })); p.dev.edit('qmp_font_size', { __raw: 'x' });
+  p = new Phone('D'); p.dev.edit('qmp_settings', settings({ theme: 'amoled' })); p.dev.edit('qmp_training_rationale', { __raw: 'wrong' });
   await on(p, () => syncNow('boot'));
   await on(p, () => resolveFirstSync('merge'));
-  assert.deepEqual(Object.keys(cloud.data()).sort(), ['qmp_font_size', 'qmp_pinned', 'qmp_settings']);
-  assert.deepEqual(Object.keys(p.dev.data).sort(), ['qmp_font_size', 'qmp_pinned', 'qmp_settings']);
+  assert.deepEqual(Object.keys(cloud.data()).sort(), ['qmp_pinned', 'qmp_settings', 'qmp_training_rationale']);
+  assert.deepEqual(Object.keys(p.dev.data).sort(), ['qmp_pinned', 'qmp_settings', 'qmp_training_rationale']);
+});
+
+test('device-only profile styling fields (cardDensity, accentColor) stay local while study goals sync', async () => {
+  const a = new Phone('A'); const b = new Phone('B');
+  a.dev.edit('rjquiz:profile', { displayName: 'RJ', dailyGoal: 6, cardDensity: 'comfortable', accentColor: '#6366F1' });
+  b.dev.edit('rjquiz:profile', { displayName: 'RJ', dailyGoal: 5, cardDensity: 'compact', accentColor: '#EC4899' });
+
+  await on(a, () => syncNow('a1'));
+  const cloudProf = cloud.data()['rjquiz:profile'] as Record<string, unknown>;
+  assert.equal('cardDensity' in cloudProf, false, 'cardDensity must never upload to cloud');
+  assert.equal('accentColor' in cloudProf, false, 'accentColor must never upload to cloud');
+  assert.equal(cloudProf.dailyGoal, 6);
+
+  await on(b, () => syncNow('b1'));
+  const bProf = b.dev.data['rjquiz:profile'] as Record<string, unknown>;
+  assert.equal(bProf.cardDensity, 'compact', 'phone cardDensity stays local after sync');
+  assert.equal(bProf.accentColor, '#EC4899', 'phone accentColor stays local after sync');
 });
 
 test('data written on the device while the sync is in flight is never overwritten', async () => {

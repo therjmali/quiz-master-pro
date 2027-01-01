@@ -12,7 +12,8 @@
  *     is what lets two phones add different quizzes and both keep them.
  *
  * Never leaves the device on purpose: AI provider keys, caches (rationale/notes), themes/wallpapers/skins,
- * install and onboarding flags, the active quiz session, backup bookkeeping and this module's own sync metadata.
+ * clock styles, text size, card density, home-screen widget visuals & notification schedules, install flags,
+ * the active quiz session, backup bookkeeping and this module's own sync metadata.
  */
 import { STORE, idbGet, idbPut, idbDelete } from '../idb';
 import { stableStringify } from './merge3';
@@ -61,19 +62,14 @@ const LS_SECTIONS: SectionInfo[] = [
   { key: 'rjquiz:practice_goal', label: 'Practice goal', group: 'progress' },
   { key: 'qmp_exam_dates', label: 'Exam dates', group: 'progress' },
   { key: 'qmp_drafts_v1', label: 'Quiz drafts (resume on any device)', group: 'quiz' },
-  // preferences
-  { key: 'qmp_settings', label: 'App settings', group: 'preferences' },
+  // preferences (quiz behavior & goals synced across devices; visual/clock/widget/sound settings stay on each device)
+  { key: 'qmp_settings', label: 'Quiz rules & defaults', group: 'preferences' },
   { key: 'qmp_ai_prefs', label: 'AI preferences', group: 'preferences' },
   { key: 'qmp_rationale_prefs', label: 'Rationale preferences', group: 'preferences' },
   { key: 'qmp_training_rationale', label: 'Training rationale mode', group: 'preferences' },
-  { key: 'qmp_study_reminder', label: 'Daily reminder', group: 'preferences' },
-  { key: 'qmp_study_reminders', label: 'Reminder settings', group: 'preferences' },
-  { key: 'qmp_font_size', label: 'Text size', group: 'preferences' },
   { key: 'qmp_profile', label: 'Profile', group: 'preferences' },
-  { key: 'rjquiz:profile', label: 'Profile (display)', group: 'preferences' },
-  { key: 'qmp_widget_config_v1', label: 'Home widget customization', group: 'preferences' },
+  { key: 'rjquiz:profile', label: 'Profile & study goals', group: 'preferences' },
   { key: 'qmp_subject_logos_v1', label: 'Subject logos', group: 'library' },
-  { key: 'qmp_widget_subjects_v1', label: 'Widget featured subjects', group: 'preferences' },
 ];
 
 const LS_MAP: Record<string, SectionInfo> = Object.fromEntries(LS_SECTIONS.map(s => [s.key, s]));
@@ -108,14 +104,65 @@ export const LS_WATCH_KEYS: ReadonlySet<string> = new Set([
 
 /** What stays on the device (shown in the privacy copy of the UI). */
 export const DEVICE_ONLY_ITEMS = [
+  'Theme, wallpaper & quiz skin of this device',
+  'Theme auto-rotate, clock style (Digital / Flip / Analog), text size & card density',
+  'Home-screen widget layout, theme & pinned subjects of this device',
+  'Text motion, haptics, zoom & quiz view mode (Card / Paper)',
   'AI provider keys',
   'AI caches (rationales, revision notes)',
-  'Theme, wallpaper & quiz skin of this device',
   'Text typed in the quiz creator box (not yet a quiz)',
   'Install, onboarding and tip flags',
   'Automatic-backup files and settings of this device',
-  'Notification schedule of this device',
+  'Notification & study reminder schedules of this device',
 ];
+
+/** Visual fields inside `rjquiz:profile` that remain strictly device-local during cloud sync. */
+export const DEVICE_ONLY_PROFILE_FIELDS: ReadonlySet<string> = new Set(['cardDensity', 'accentColor']);
+
+function stripProfileDeviceFields(profile: unknown): unknown {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return profile;
+  const rec = profile as Record<string, unknown>;
+  let changed = false;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rec)) {
+    if (DEVICE_ONLY_PROFILE_FIELDS.has(k)) {
+      changed = true;
+      continue;
+    }
+    out[k] = v;
+  }
+  return changed ? out : profile;
+}
+
+/** Strips device-only UI styling fields from sections before comparing or uploading to the cloud. */
+export function toCloudWireSections(sections: Record<string, unknown>): Record<string, unknown> {
+  const profile = sections['rjquiz:profile'];
+  if (profile === undefined) return sections;
+  const stripped = stripProfileDeviceFields(profile);
+  if (stripped === profile) return sections;
+  return { ...sections, 'rjquiz:profile': stripped };
+}
+
+/** Preserves this device's local styling fields (e.g. `cardDensity`, `accentColor`) when applying synced data. */
+export function withDeviceOnlyFieldsPreserved(
+  target: Record<string, unknown>,
+  currentLocal: Record<string, unknown>,
+): Record<string, unknown> {
+  const nextProfile = target['rjquiz:profile'];
+  if (!nextProfile || typeof nextProfile !== 'object' || Array.isArray(nextProfile)) return target;
+  const baseProfile = stripProfileDeviceFields(nextProfile) as Record<string, unknown>;
+  const localProfile = currentLocal['rjquiz:profile'];
+  const mergedProfile: Record<string, unknown> = { ...baseProfile };
+  if (localProfile && typeof localProfile === 'object' && !Array.isArray(localProfile)) {
+    const localRec = localProfile as Record<string, unknown>;
+    for (const key of DEVICE_ONLY_PROFILE_FIELDS) {
+      if (key in localRec && localRec[key] !== undefined) {
+        mergedProfile[key] = localRec[key];
+      }
+    }
+  }
+  return { ...target, 'rjquiz:profile': mergedProfile };
+}
 
 export function isSyncKey(key: string): boolean {
   return key in LS_MAP || key in STORE_MAP || HISTORY_KEY_RE.test(key) || DETAIL_KEY_RE.test(key) || key === ASSET_INDEX_KEY || ASSET_PACK_RE.test(key);

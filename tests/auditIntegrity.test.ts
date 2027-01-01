@@ -236,3 +236,17 @@ test('HeroClock renders Watch left + 4 right-side telemetry buttons (Streak, Tod
   assert.match(app, /qmp:quiz-exit-request/, 'App delegates back during active quiz cleanly to QuizScreen Exit confirmation');
   assert.doesNotMatch(read('src/components/dashboard/LiveClockWidget.tsx'), /Tap to flip/i, 'LiveClockWidget omits Tap to flip hint');
 });
+
+test('Flashcards studio expands cleanly in landscape without narrow cap or top-clipping scroll bug', () => {
+  const fc = read('src/components/flashcards/FlashcardScreen.tsx');
+  const fcStats = read('src/components/flashcards/FlashcardStats.tsx');
+  const css = read('src/index.css');
+
+  assert.doesNotMatch(fc, /\bmax-w-2xl\b/, 'FlashcardScreen removes narrow max-w-2xl container cap');
+  assert.doesNotMatch(fcStats, /\bmax-w-2xl\b/, 'FlashcardStats expands cleanly beyond max-w-2xl');
+  assert.match(fc, /qmp-fc-workspace/, 'FlashcardScreen uses responsive landscape workspace grid');
+  assert.match(fc, /qmp-fc-workspace-expanded/, 'FlashcardScreen supports collapsible Filters focus expansion');
+  assert.match(fc, /qmp-fc-card-scroll[\s\S]*?my-auto/, 'FlashCard centers short cards via my-auto without clipping overflowing content');
+  assert.match(fc, /scrollTop\s*=\s*0/, 'FlashCard resets face scroll position on card change or flip');
+  assert.match(css, /\.qmp-fc-workspace\s*\{[\s\S]*?\.qmp-fc-card-scroll/, 'index.css defines responsive Flashcard workspace and card scroll rules');
+});

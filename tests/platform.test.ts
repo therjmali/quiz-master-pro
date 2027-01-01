@@ -34,41 +34,52 @@ test('history is sharded by month and rebuilt newest-first; legacy results witho
   assert.ok(isSyncKey('hist:2026-11') && isSyncKey('bookmarks') && !isSyncKey('qmp_api_keys') && !isSyncKey('hist:bad'));
 });
 
-test('secrets, caches, and device themes/skins are never part of the sync set', () => {
+test('secrets, caches, device themes, clocks, text size, widget visuals & notification schedules never sync', () => {
   for (const key of [
     'qmp_api_keys', 'qmp_user_api_keys', 'qmp_input', 'qmp_active_session', 'qm-supabase-auth-v1', 'qmp_rationale_cache',
     'qmp_theme', 'qmp_antigem_theme_v1', 'qmp_accent_hsl', 'qmp_accent_hex', 'qmp_quiz_skin', 'qmp_quiz_skins', 'qmp_quiz_skin_v2', 'qmp_skin_auto_rotate_v1',
+    'qmp_font_size', 'qmp-clock-mode', 'clock_analog', 'qmp_widget_config_v1', 'qmp_widget_subjects_v1',
+    'qmp_study_reminder', 'qmp_study_reminders', 'rj-text-motion-v1', 'qmp_haptics', 'qmp_quiz_view_mode', 'qm-zoom-v1',
   ]) {
     assert.equal(isSyncKey(key), false, `${key} must stay on the device`);
   }
 });
 
-test('plain localStorage values round-trip, including raw strings and deletions', async () => {
+test('plain localStorage values round-trip, including raw strings and deletions, while keeping device prefs local', async () => {
   localStorage.setItem('qmp_settings', JSON.stringify({ a: 1 }));
-  localStorage.setItem('qmp_font_size', 'large');
+  localStorage.setItem('qmp_training_rationale', 'wrong');
   localStorage.setItem('qmp_antigem_theme_v1', '{"mode":"dark"}');
+  localStorage.setItem('qmp_font_size', 'large');
+  localStorage.setItem('qmp-clock-mode', 'flip');
   const read = await readAllLocalSections();
   assert.deepEqual(read.qmp_settings, { a: 1 });
-  assert.deepEqual(read.qmp_font_size, { __raw: 'large' });
+  assert.deepEqual(read.qmp_training_rationale, { __raw: 'wrong' });
   assert.equal('qmp_antigem_theme_v1' in read, false, 'device theme must never be uploaded');
+  assert.equal('qmp_font_size' in read, false, 'device text size must never be uploaded');
+  assert.equal('qmp-clock-mode' in read, false, 'device clock style must never be uploaded');
 
   const changed = await applySectionsToDevice({
     qmp_settings: { a: 2 },
-    qmp_font_size: { __raw: 'small' },
+    qmp_training_rationale: { __raw: 'both' },
     qmp_antigem_theme_v1: { mode: 'light' },
+    qmp_font_size: { __raw: 'small' },
+    'qmp-clock-mode': { __raw: 'analog' },
   });
-  assert.deepEqual(changed.sort(), ['qmp_font_size', 'qmp_settings']);
-  assert.equal(localStorage.getItem('qmp_font_size'), 'small', 'raw string written back raw');
+  assert.deepEqual(changed.sort(), ['qmp_settings', 'qmp_training_rationale']);
+  assert.equal(localStorage.getItem('qmp_training_rationale'), 'both', 'raw string written back raw');
   assert.equal(localStorage.getItem('qmp_antigem_theme_v1'), '{"mode":"dark"}', 'remote theme never overwrites local device theme');
+  assert.equal(localStorage.getItem('qmp_font_size'), 'large', 'remote text size never overwrites local text size');
+  assert.equal(localStorage.getItem('qmp-clock-mode'), 'flip', 'remote clock style never overwrites local clock style');
   assert.deepEqual(JSON.parse(localStorage.getItem('qmp_settings')!), { a: 2 });
 
-  const skipped = await applySectionsToDevice({ qmp_settings: { a: 3 } }, new Set(['qmp_settings', 'qmp_font_size']));
+  const skipped = await applySectionsToDevice({ qmp_settings: { a: 3 } }, new Set(['qmp_settings', 'qmp_training_rationale']));
   assert.deepEqual(skipped, [], 'keys changed mid-sync are skipped');
   assert.deepEqual(JSON.parse(localStorage.getItem('qmp_settings')!), { a: 2 });
 
   await applySectionsToDevice({ qmp_settings: { a: 3 } });
-  assert.equal(localStorage.getItem('qmp_font_size'), null, 'section absent from the target is removed');
+  assert.equal(localStorage.getItem('qmp_training_rationale'), null, 'section absent from the target is removed');
   assert.equal(localStorage.getItem('qmp_antigem_theme_v1'), '{"mode":"dark"}', 'local theme preserved when absent from cloud snapshot');
+  assert.equal(localStorage.getItem('qmp-clock-mode'), 'flip', 'local clock style preserved when absent from cloud snapshot');
 });
 
 test('quiz history is read from and written back to the real history store', async () => {

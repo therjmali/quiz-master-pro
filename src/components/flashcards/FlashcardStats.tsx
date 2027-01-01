@@ -181,7 +181,7 @@ export default function FlashcardStats({ allCards, progress, knownCount, reviewC
 
   if (total === 0) {
     return (
-      <div className="animate-fade-in pb-4">
+      <div className="qmp-fc-shell w-full max-w-[1280px] mx-auto animate-fade-in pb-4">
         <button onClick={onBack} className="flex items-center gap-1.5 text-xs font-bold text-foreground/40 hover:text-foreground transition-colors mb-4">
           <ArrowLeft className="w-3.5 h-3.5" /> Back to Cards
         </button>
@@ -195,7 +195,7 @@ export default function FlashcardStats({ allCards, progress, knownCount, reviewC
   }
 
   return (
-    <div className="animate-fade-in pb-4 space-y-4 max-w-2xl mx-auto">
+    <div className="qmp-fc-shell w-full max-w-[1280px] mx-auto animate-fade-in pb-4 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <button onClick={onBack} className="flex items-center gap-1.5 text-xs font-bold text-foreground/40 hover:text-foreground transition-colors">

@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [20.0.0] - 2027-01-01
+
+**Expanded Landscape Flashcards Studio, Ultra-Refined Filter Console & Device-Local UI Preferences.**
+
+### Added & Changed (`FlashcardScreen.tsx`, `FlashcardStats.tsx`, `sections.ts`, `syncEngine.ts`, `index.css`)
+- **Expanded Landscape & Tablet Flashcards Workspace:** Removed the narrow `max-w-2xl` column cap on Flashcards & Flashcard Stats, introducing a full-width responsive `.qmp-fc-workspace` matching Quiz Attempt — 2-column studio split on tablet/landscape (`Smart Deck Filters` + telemetry on left, wide roomy 3D Flashcard on right) with one-tap **Filters** collapse for full-width focus mode.
+- **Refined Flashcard Filters & Scroll Fix:** Separated Source Deck, Difficulty, Mastery Progress, Scope/Time dropdowns, and Smart Priority modes (`AI Priority`, `Most Wrong`, `Due Today` with live count badge + clickable SRS bar) with an active filter count & **Reset Filters** button; fixed top-edge answer clipping via top-safe `.qmp-fc-card-scroll` (`my-auto` + `scrollTop = 0` reset on card flip/advance).
+- **Strictly Device-Local Preferences Sync:** Kept text size (`qmp_font_size`), home-screen widget customization/pins (`qmp_widget_config_v1`, `qmp_widget_subjects_v1`), reminder schedules (`qmp_study_reminder`, `qmp_study_reminders`), and profile visual styling (`cardDensity`, `accentColor`) alongside clock style & themes strictly per-device so changing appearance on one device never affects another, while syncing essential quiz/study data.
+
 ## [19.0.0] - 2027-01-01
 
 **Android Release Compilation Fix (`MainActivity.java`) & Flashcards / Unified Exit APK Release.**

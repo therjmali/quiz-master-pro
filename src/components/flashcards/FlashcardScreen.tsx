@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import AiRationaleText from '../AiRationaleText';
-import { ArrowLeft, RotateCcw, ChevronLeft, ChevronRight, Shuffle, Bot, X, BookOpen, BarChart2, RotateCw } from 'lucide-react';
+import { ArrowLeft, RotateCcw, ChevronLeft, ChevronRight, Shuffle, Bot, BookOpen, BarChart2, RotateCw, SlidersHorizontal, ChevronDown, Flame, CalendarClock, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@project/components/ui/alert-dialog';
 import FlashcardStats from './FlashcardStats';
@@ -91,17 +91,25 @@ interface Props {
 }
 
 /* ── Filter Chip ── */
-function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+function Chip({ label, active, onClick, badge }: { label: string; active: boolean; onClick: () => void; badge?: number | string }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`flex-shrink-0 text-[11px] font-bold px-3 py-2 rounded-xl border whitespace-nowrap transition-all active:scale-95 ${
+      className={`inline-flex items-center gap-1.5 flex-shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border whitespace-nowrap transition-all active:scale-95 ${
         active
-          ? 'bg-primary/20 border-primary/40 text-primary shadow-sm'
-          : 'bg-card border-border text-foreground/50 hover:border-foreground/20'
+          ? 'bg-primary/18 border-primary/45 text-primary shadow-sm ring-1 ring-primary/15'
+          : 'bg-background/60 border-border/80 text-foreground/65 hover:text-foreground hover:border-foreground/25 hover:bg-card'
       }`}
     >
-      {label}
+      <span>{label}</span>
+      {badge !== undefined && badge !== 0 && (
+        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full tabular-nums ${
+          active ? 'bg-primary/20 text-primary' : 'bg-foreground/10 text-foreground/60'
+        }`}>
+          {badge}
+        </span>
+      )}
     </button>
   );
 }
@@ -114,18 +122,19 @@ function FilterSelect({ value, options, onChange, label }: {
   label: string;
 }) {
   return (
-    <div className="flex-shrink-0 relative">
+    <div className="relative min-w-0 flex-1">
       <select
         value={value}
         onChange={e => onChange(e.target.value)}
-        className="appearance-none text-[11px] font-bold px-3 py-2 pr-6 rounded-xl border bg-card border-border text-foreground/70 cursor-pointer focus:outline-none focus:border-primary/40 transition-all"
+        aria-label={label}
+        className="w-full h-9 appearance-none text-[11px] font-bold px-3 pr-8 rounded-xl border bg-background/70 border-border/80 text-foreground/80 cursor-pointer focus:outline-none focus:border-primary/45 transition-all truncate"
         title={label}
       >
         {options.map(o => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
       </select>
-      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-foreground/30 text-[8px] pointer-events-none">▾</span>
+      <ChevronDown className="w-3.5 h-3.5 text-foreground/45 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
     </div>
   );
 }
@@ -141,112 +150,151 @@ function FlashCard({ card, isFlipped, onFlip, progress, srInfo, cardNumber, tota
   totalCards: number;
 }) {
   const badge = getMergedBadge(card.difficulty, card.questionType);
+  const frontScrollRef = useRef<HTMLDivElement>(null);
+  const backScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (frontScrollRef.current) frontScrollRef.current.scrollTop = 0;
+    if (backScrollRef.current) backScrollRef.current.scrollTop = 0;
+  }, [cardNumber, isFlipped]);
 
   return (
-    <button onClick={onFlip} className="w-full text-left" style={{ perspective: '1000px' }}>
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={isFlipped ? `Flashcard ${cardNumber} of ${totalCards}, answer side. Tap to flip to question` : `Flashcard ${cardNumber} of ${totalCards}, question side. Tap to flip to answer`}
+      onClick={onFlip}
+      onKeyDown={e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onFlip();
+        }
+      }}
+      className="w-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-2xl"
+      style={{ perspective: '1200px' }}
+    >
       <div
-        className="relative w-full min-h-[380px] sm:min-h-[420px] transition-transform duration-500"
+        className="qmp-fc-card-frame relative w-full transition-transform duration-500"
         style={{ transformStyle: 'preserve-3d', transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
       >
         {/* Front */}
         <div
-          className="absolute inset-0 rounded-2xl bg-card border border-border p-5 sm:p-7 flex flex-col"
-          style={{ backfaceVisibility: 'hidden' }}
+          className="absolute inset-0 rounded-2xl bg-card/95 border border-border p-4 sm:p-6 md:p-7 flex flex-col shadow-sm"
+          style={{ backfaceVisibility: 'hidden', pointerEvents: isFlipped ? 'none' : 'auto' }}
         >
           {/* Top badges */}
-          <div className="flex items-center gap-2 flex-wrap mb-4">
-            <span className={`text-[9px] font-black px-2 py-1 rounded-lg ${badge.classes}`}>
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap mb-3 flex-shrink-0">
+            <span className={`text-[10px] font-black px-2 py-1 rounded-lg ${badge.classes}`}>
               {badge.emoji} {badge.label}
             </span>
             {card.subject && (
-              <span className="text-[9px] font-bold px-2 py-1 rounded-lg bg-primary/10 text-primary border border-primary/20">
+              <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-primary/10 text-primary border border-primary/20">
                 {card.subject}
               </span>
             )}
             {card.wrongCount > 0 && (
-              <span className="text-[9px] font-bold px-2 py-1 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20">
+              <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20">
                 ✗ {card.wrongCount}×
               </span>
             )}
             {card.practiceCount > 0 && (
-              <span className="text-[9px] font-bold px-2 py-1 rounded-lg bg-foreground/5 text-foreground/40 border border-border">
+              <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-foreground/5 text-foreground/50 border border-border">
                 🔄 {card.practiceCount}
               </span>
             )}
             {progress && (
-              <span className={`text-[9px] font-black px-2 py-1 rounded-lg border ${
-                progress === 'known' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-orange-500/10 text-orange-400 border-orange-500/20'
+              <span className={`text-[10px] font-black px-2 py-1 rounded-lg border ${
+                progress === 'known' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25' : 'bg-orange-500/10 text-orange-500 border-orange-500/25'
               }`}>
                 {progress === 'known' ? '✓ Known' : '↻ Review'}
-                {srInfo && <span className="ml-1 opacity-70 font-bold">· {formatNextReview(srInfo.nextReview)}</span>}
+                {srInfo && <span className="ml-1 opacity-75 font-bold">· {formatNextReview(srInfo.nextReview)}</span>}
               </span>
             )}
-            <span className="text-[10px] font-black text-foreground/20 tabular-nums ml-auto">#{cardNumber}</span>
+            <span className="text-[11px] font-black text-foreground/35 tabular-nums ml-auto">#{cardNumber}/{totalCards}</span>
           </div>
 
-          {/* Question */}
-          <div className="flex-1 flex flex-col items-center justify-center text-center overflow-y-auto">
-            <span className="text-[9px] font-black text-foreground/25 uppercase tracking-widest mb-3">QUESTION</span>
-            {card.imageUrl && <QuestionImage url={card.imageUrl} maxHeight="135px" className="!mb-2" />}
-            {card.promptBlocks?.some(b => b.type !== 'text')
-              ? <VisualContent blocks={card.promptBlocks} compact maxImageHeight={135} textClassName="text-base sm:text-lg font-bold text-foreground leading-relaxed max-w-lg" />
-              : <p className="text-base sm:text-lg font-bold text-foreground leading-relaxed max-w-lg">{card.question}</p>}
-            <div className="mt-5 flex flex-wrap justify-center gap-1.5">
-              {(card.shuffledOpts || card.options).map((opt, i) => (
-                <span key={i} className="text-[10px] text-foreground/40 bg-foreground/5 border border-border px-2.5 py-1.5 rounded-lg">
-                  ({String.fromCharCode(97 + i)}) {opt}
-                </span>
-              ))}
+          {/* Question (top-safe scroll container prevents slicing long content) */}
+          <div ref={frontScrollRef} className="qmp-fc-card-scroll px-1 sm:px-3">
+            <div className="my-auto w-full flex flex-col items-center text-center py-2">
+              <span className="text-[10px] font-black text-foreground/35 uppercase tracking-widest mb-2.5">QUESTION</span>
+              {card.imageUrl && <QuestionImage url={card.imageUrl} maxHeight="160px" className="!mb-2" />}
+              {card.promptBlocks?.some(b => b.type !== 'text')
+                ? <VisualContent blocks={card.promptBlocks} compact maxImageHeight={160} textClassName="text-base sm:text-lg md:text-[1.18rem] font-bold text-foreground leading-relaxed max-w-3xl" />
+                : <p className="text-base sm:text-lg md:text-[1.18rem] font-bold text-foreground leading-relaxed max-w-3xl">{card.question}</p>}
+              <div className="mt-4 flex flex-wrap justify-center gap-2 max-w-3xl">
+                {(card.shuffledOpts || card.options).map((opt, i) => (
+                  <span key={i} className="text-xs font-medium text-foreground/75 bg-foreground/[0.045] border border-border/80 px-3 py-1.5 rounded-xl text-left">
+                    <span className="font-bold text-foreground/50 mr-1">({String.fromCharCode(97 + i)})</span>{opt}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
 
           {/* Source info */}
-          <div className="mt-4 pt-3 border-t border-border flex items-center justify-between">
-            <p className="text-[9px] text-foreground/25 truncate max-w-[60%]">
+          <div className="mt-3 pt-2.5 border-t border-border/70 flex items-center justify-between gap-2 flex-shrink-0">
+            <p className="text-[10px] font-medium text-foreground/40 truncate max-w-[68%]">
               📝 {card.quizTitle || 'Quiz'} · {new Date(card.quizDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
             </p>
-            <p className="text-[9px] text-foreground/20">Tap to flip →</p>
+            <p className="text-[10px] font-semibold text-foreground/35">Tap to flip →</p>
           </div>
         </div>
 
         {/* Back */}
         <div
-          className="absolute inset-0 rounded-2xl bg-card border-2 border-emerald-500/25 p-5 sm:p-7 flex flex-col"
-          style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+          className="absolute inset-0 rounded-2xl bg-card/95 border-2 border-emerald-500/30 p-4 sm:p-6 md:p-7 flex flex-col shadow-sm"
+          style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)', pointerEvents: isFlipped ? 'auto' : 'none' }}
         >
-          <div className="flex-1 flex flex-col items-center justify-center text-center overflow-y-auto">
-            <span className="text-[9px] font-black text-emerald-400/60 uppercase tracking-widest mb-3">✓ ANSWER</span>
-            {(() => {
-              const caIdx = card.options.indexOf(card.correctAnswer);
-              return (
-                <div className="mb-4">
-                  <VisualOptionContent
-                    text={card.correctAnswer}
-                    blocks={caIdx >= 0 ? card.optionBlocks?.[caIdx] : undefined}
-                    compact
-                    textClassName="text-lg sm:text-xl font-black text-emerald-400 leading-relaxed"
-                  />
-                </div>
-              );
-            })()}
-            {(card.rationale || card.rationaleBlocks?.length) && (
-              <div className="bg-amber-500/8 border border-amber-500/15 rounded-xl px-4 py-3 max-w-lg w-full text-left">
-                <p className="text-[9px] font-black text-amber-400/60 uppercase tracking-widest mb-1.5">📖 Rationale</p>
-                <AiRationaleText text={card.rationale} blocks={card.rationaleBlocks} className="text-sm text-foreground/50" />
-              </div>
-            )}
-            {card.wrongCount > 1 && (
-              <p className="text-[10px] text-red-400/60 mt-3 font-bold">
-                ⚠️ You got this wrong {card.wrongCount} time{card.wrongCount > 1 ? 's' : ''}
-              </p>
-            )}
+          <div className="flex items-center justify-between gap-2 mb-3 flex-shrink-0">
+            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">✓ ANSWER</span>
+            <div className="flex items-center gap-1.5">
+              {card.subject && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-primary/10 text-primary border border-primary/20">
+                  {card.subject}
+                </span>
+              )}
+              <span className="text-[11px] font-black text-foreground/35 tabular-nums">#{cardNumber}/{totalCards}</span>
+            </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-emerald-500/15 text-center">
-            <p className="text-[9px] text-foreground/20">Tap to see question ←</p>
+
+          <div ref={backScrollRef} className="qmp-fc-card-scroll px-1 sm:px-3">
+            <div className="my-auto w-full flex flex-col items-center text-center py-2">
+              {(() => {
+                const caIdx = card.options.indexOf(card.correctAnswer);
+                return (
+                  <div className="mb-4 max-w-3xl">
+                    <VisualOptionContent
+                      text={card.correctAnswer}
+                      blocks={caIdx >= 0 ? card.optionBlocks?.[caIdx] : undefined}
+                      compact
+                      textClassName="text-lg sm:text-xl md:text-2xl font-black text-emerald-500 leading-relaxed"
+                    />
+                  </div>
+                );
+              })()}
+              {(card.rationale || card.rationaleBlocks?.length) && (
+                <div className="bg-amber-500/8 border border-amber-500/20 rounded-xl px-4 py-3 sm:px-5 sm:py-4 max-w-3xl w-full text-left">
+                  <p className="text-[10px] font-black text-amber-500/80 uppercase tracking-widest mb-1.5">📖 Rationale</p>
+                  <AiRationaleText text={card.rationale} blocks={card.rationaleBlocks} className="text-sm leading-relaxed text-foreground/75" />
+                </div>
+              )}
+              {card.wrongCount > 1 && (
+                <p className="text-[11px] text-red-500/75 mt-3 font-bold">
+                  ⚠️ You got this wrong {card.wrongCount} time{card.wrongCount > 1 ? 's' : ''}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-3 pt-2.5 border-t border-emerald-500/15 flex items-center justify-between gap-2 flex-shrink-0">
+            <span className="text-[10px] text-foreground/35 truncate max-w-[65%]">
+              📝 {card.quizTitle || 'Quiz'}
+            </span>
+            <p className="text-[10px] font-semibold text-foreground/35">← Tap to see question</p>
           </div>
         </div>
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -356,6 +404,35 @@ export default function FlashcardScreen({ history: rawHistory, onBack, initialPr
   const [showStats, setShowStats] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [dueFilter, setDueFilter] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return !(window.innerHeight <= 460 && window.innerWidth > window.innerHeight);
+  });
+  const defaultSource: SourceFilter = initialProgressFilter && initialProgressFilter !== 'all' ? 'all' : 'incorrect';
+  const activeFilterCount =
+    (source !== defaultSource ? 1 : 0) +
+    (diff !== 'all' ? 1 : 0) +
+    (progressFilter !== 'all' ? 1 : 0) +
+    (subject !== 'all' ? 1 : 0) +
+    (qType !== 'all' ? 1 : 0) +
+    (time !== 'all' ? 1 : 0) +
+    (aiImportant ? 1 : 0) +
+    (sortMode !== 'default' ? 1 : 0) +
+    (dueFilter ? 1 : 0);
+
+  const resetAllFilters = useCallback(() => {
+    setSource(defaultSource);
+    setSubject('all');
+    setDiff('all');
+    setQType('all');
+    setTime('all');
+    setCustomFrom('');
+    setCustomTo('');
+    setAiImportant(false);
+    setSortMode('default');
+    setProgressFilter('all');
+    setDueFilter(false);
+  }, [defaultSource]);
   const sessionStartRef = useRef(Date.now());
   const sessionActionsRef = useRef({ reviewed: 0, known: 0, review: 0 });
 
@@ -536,6 +613,18 @@ export default function FlashcardScreen({ history: rawHistory, onBack, initialPr
   const knownCount = useMemo(() => allCards.filter(c => progress[hashQuestion(c.question)] === 'known').length, [allCards, progress]);
   const reviewCount = useMemo(() => allCards.filter(c => progress[hashQuestion(c.question)] === 'review').length, [allCards, progress]);
   const accuracyEst = total > 0 ? Math.round((knownCount / total) * 100) : 0;
+  const dueStats = useMemo(() => {
+    const now = Date.now();
+    let dueNow = 0;
+    let upcoming = 0;
+    for (const c of allCards) {
+      const sr = srData[hashQuestion(c.question)];
+      if (!sr) continue;
+      if (sr.nextReview <= now) dueNow++;
+      else if (sr.nextReview <= now + 86400000) upcoming++;
+    }
+    return { dueNow, upcoming };
+  }, [allCards, srData]);
 
   const handleNext = useCallback(() => {
     setIsFlipped(false);
@@ -643,14 +732,14 @@ export default function FlashcardScreen({ history: rawHistory, onBack, initialPr
   // ── Empty state ──
   if (enriching) {
     return (
-      <div className="animate-fade-in pb-4">
-        <button onClick={onBack} className="flex items-center gap-1.5 text-xs font-bold text-foreground/40 hover:text-foreground transition-colors mb-4 px-1">
+      <div className="qmp-fc-shell w-full max-w-[1280px] mx-auto animate-fade-in pb-4">
+        <button onClick={onBack} className="flex items-center gap-1.5 text-xs font-bold text-foreground/50 hover:text-foreground transition-colors mb-4 px-1">
           <ArrowLeft className="w-3.5 h-3.5" /> Back
         </button>
         <div className="rounded-2xl bg-card border border-border p-10 flex flex-col items-center text-center">
           <span className="text-4xl mb-4 animate-pulse">🃏</span>
           <h3 className="text-base font-black text-foreground mb-2">Loading Flashcards…</h3>
-          <p className="text-sm text-foreground/40 max-w-xs">Retrieving full question data from storage.</p>
+          <p className="text-sm text-foreground/45 max-w-xs">Retrieving full question data from storage.</p>
         </div>
       </div>
     );
@@ -658,42 +747,69 @@ export default function FlashcardScreen({ history: rawHistory, onBack, initialPr
 
   if (history.length === 0) {
     return (
-      <div className="animate-fade-in pb-4">
-        <button onClick={onBack} className="flex items-center gap-1.5 text-xs font-bold text-foreground/40 hover:text-foreground transition-colors mb-4 px-1">
+      <div className="qmp-fc-shell w-full max-w-[1280px] mx-auto animate-fade-in pb-4">
+        <button onClick={onBack} className="flex items-center gap-1.5 text-xs font-bold text-foreground/50 hover:text-foreground transition-colors mb-4 px-1">
           <ArrowLeft className="w-3.5 h-3.5" /> Back
         </button>
         <div className="rounded-2xl bg-card border border-border p-10 flex flex-col items-center text-center">
           <span className="text-4xl mb-4">🃏</span>
           <h3 className="text-base font-black text-foreground mb-2">No Flashcards Yet</h3>
-          <p className="text-sm text-foreground/40 max-w-xs">Complete some quizzes first — flashcards are generated from your quiz history.</p>
+          <p className="text-sm text-foreground/45 max-w-xs">Complete some quizzes first — flashcards are generated from your quiz history.</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="animate-fade-in pb-4 max-w-2xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-3">
-        <button onClick={onBack} className="flex items-center gap-1.5 text-xs font-bold text-foreground/40 hover:text-foreground transition-colors">
-          <ArrowLeft className="w-3.5 h-3.5" /> Back
-        </button>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-bold text-foreground/30">
-            {total > 0 ? `${currentIdx + 1}/${total}` : '0/0'}
-          </span>
-          <button onClick={() => setShowStats(true)} className="flex items-center gap-1 text-[10px] font-bold text-foreground/30 hover:text-foreground/60 bg-card border border-border px-2.5 py-1.5 rounded-lg transition-all active:scale-95">
-            <BarChart2 className="w-3 h-3" /> Stats
+    <div className="qmp-fc-shell w-full max-w-[1280px] mx-auto animate-fade-in pb-4">
+      {/* Compact Command Header */}
+      <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <button onClick={onBack} className="flex items-center gap-1.5 text-xs font-bold text-foreground/60 hover:text-foreground bg-card/80 border border-border/80 px-2.5 py-1.5 rounded-xl transition-all active:scale-95">
+            <ArrowLeft className="w-3.5 h-3.5" /> Back
           </button>
-          <button onClick={handleShuffle} className="flex items-center gap-1 text-[10px] font-bold text-foreground/30 hover:text-foreground/60 bg-card border border-border px-2.5 py-1.5 rounded-lg transition-all active:scale-95">
-            <Shuffle className="w-3 h-3" /> Shuffle
+          <div className="flex items-center gap-2 min-w-0 px-1">
+            <span className="text-xl leading-none">🃏</span>
+            <h2 className="text-base sm:text-lg font-black text-foreground tracking-tight truncate">Flashcards</h2>
+            <span className="text-[11px] font-black text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full tabular-nums">
+              {total > 0 ? `${currentIdx + 1}/${total}` : '0/0'}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {!showStats && (
+            <button
+              type="button"
+              onClick={() => setFiltersOpen(v => !v)}
+              aria-expanded={filtersOpen}
+              className={`flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition-all active:scale-95 ${
+                filtersOpen || activeFilterCount > 0
+                  ? 'bg-primary/12 border-primary/35 text-primary'
+                  : 'bg-card/80 border-border text-foreground/60 hover:text-foreground'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground tabular-nums">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          )}
+          <button onClick={() => setShowStats(true)} className="flex items-center gap-1 text-[11px] font-bold text-foreground/60 hover:text-foreground bg-card/80 border border-border px-2.5 py-1.5 rounded-xl transition-all active:scale-95">
+            <BarChart2 className="w-3.5 h-3.5" /> Stats
+          </button>
+          <button onClick={handleShuffle} className="flex items-center gap-1 text-[11px] font-bold text-foreground/60 hover:text-foreground bg-card/80 border border-border px-2.5 py-1.5 rounded-xl transition-all active:scale-95">
+            <Shuffle className="w-3.5 h-3.5" /> Shuffle
           </button>
           {(knownCount > 0 || reviewCount > 0) && (
             <button
               onClick={() => setShowResetConfirm(true)}
-              className="flex items-center gap-1 text-[10px] font-bold text-red-400/60 hover:text-red-400 bg-card border border-border px-2.5 py-1.5 rounded-lg transition-all active:scale-95"
+              className="flex items-center gap-1 text-[11px] font-bold text-red-500/80 hover:text-red-500 bg-card/80 border border-border px-2.5 py-1.5 rounded-xl transition-all active:scale-95"
             >
-              <RotateCw className="w-3 h-3" /> Reset All
+              <RotateCw className="w-3.5 h-3.5" /> Reset All
             </button>
           )}
         </div>
@@ -711,290 +827,361 @@ export default function FlashcardScreen({ history: rawHistory, onBack, initialPr
         />
       )}
 
-      {showStats ? null : <>
-      {/* Title */}
-      <div className="flex items-center gap-3 mb-4">
-        <span className="text-2xl">🃏</span>
-        <div>
-          <h2 className="text-lg font-black text-foreground">Flashcards</h2>
-          <p className="text-[11px] text-foreground/40">Swipe right = Know It · Swipe left = Review</p>
-        </div>
-      </div>
+      {showStats ? null : (
+        <div className={`qmp-fc-workspace ${filtersOpen ? '' : 'qmp-fc-workspace-expanded'}`}>
+          {/* ── Left / Collapsible Refined Filter & Telemetry Console ── */}
+          {filtersOpen && (
+            <aside className="qmp-fc-sidebar rounded-2xl bg-card/88 backdrop-blur-md border border-border/80 p-3.5 sm:p-4 space-y-3 shadow-sm">
+              {/* Console Header */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-foreground/45 flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3 h-3 text-primary" /> Smart Deck Filters
+                </span>
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:underline"
+                  >
+                    <X className="w-3 h-3" /> Reset ({activeFilterCount})
+                  </button>
+                )}
+              </div>
 
-      {/* ── Filter Bar Row 1: Source chips ── */}
-      <div className="overflow-x-auto no-scrollbar -mx-1 px-1 mb-2">
-        <div className="flex items-center gap-1.5 pb-1">
-          {([
-            { key: 'incorrect' as const, label: '❌ Incorrect' },
-            { key: 'correct' as const, label: '✅ Correct' },
-            { key: 'skipped' as const, label: '⏭️ Skipped' },
-            { key: 'all' as const, label: '📚 All' },
-            { key: 'random20' as const, label: '🔀 Random 20' },
-          ] as const).map(s => (
-            <Chip key={s.key} label={s.label} active={source === s.key} onClick={() => setSource(s.key)} />
-          ))}
-        </div>
-      </div>
+              {/* Group 1: Source Deck */}
+              <div>
+                <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-foreground/40 mb-1.5">Source Deck</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    { key: 'incorrect' as const, label: '❌ Incorrect' },
+                    { key: 'correct' as const, label: '✅ Correct' },
+                    { key: 'skipped' as const, label: '⏭️ Skipped' },
+                    { key: 'all' as const, label: '📚 All' },
+                    { key: 'random20' as const, label: '🔀 Random 20' },
+                  ] as const).map(s => (
+                    <Chip key={s.key} label={s.label} active={source === s.key} onClick={() => setSource(s.key)} />
+                  ))}
+                </div>
+              </div>
 
-      {/* ── Filter Bar Row 2: Difficulty chips ── */}
-      <div className="overflow-x-auto no-scrollbar -mx-1 px-1 mb-2">
-        <div className="flex items-center gap-1.5 pb-1">
-          {([
-            { key: 'all' as const, label: 'All Levels' },
-            { key: 'hard' as const, label: '🔴 Hard' },
-            { key: 'medium' as const, label: '🟡 Medium' },
-            { key: 'easy' as const, label: '🟢 Easy' },
-          ] as const).map(d => (
-            <Chip key={d.key} label={d.label} active={diff === d.key} onClick={() => setDiff(d.key)} />
-          ))}
+              {/* Group 2: Difficulty (explicitly separated from Status) */}
+              <div>
+                <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-foreground/40 mb-1.5">Difficulty</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    { key: 'all' as const, label: 'All Levels' },
+                    { key: 'hard' as const, label: '🔴 Hard' },
+                    { key: 'medium' as const, label: '🟡 Medium' },
+                    { key: 'easy' as const, label: '🟢 Easy' },
+                  ] as const).map(d => (
+                    <Chip key={d.key} label={d.label} active={diff === d.key} onClick={() => setDiff(d.key)} />
+                  ))}
+                </div>
+              </div>
 
-          {/* Progress filters */}
-          <Chip label="📋 All Progress" active={progressFilter === 'all'} onClick={() => setProgressFilter('all')} />
-          <Chip label="✓ Known" active={progressFilter === 'known'} onClick={() => setProgressFilter(p => p === 'known' ? 'all' : 'known')} />
-          <Chip label="↻ Review" active={progressFilter === 'review'} onClick={() => setProgressFilter(p => p === 'review' ? 'all' : 'review')} />
-          <Chip label="⬜ Unmarked" active={progressFilter === 'unmarked'} onClick={() => setProgressFilter(p => p === 'unmarked' ? 'all' : 'unmarked')} />
+              {/* Group 3: Mastery Status */}
+              <div>
+                <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-foreground/40 mb-1.5">Mastery Progress</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Chip label="All" active={progressFilter === 'all'} onClick={() => setProgressFilter('all')} />
+                  <Chip label="✓ Known" active={progressFilter === 'known'} onClick={() => setProgressFilter(p => p === 'known' ? 'all' : 'known')} />
+                  <Chip label="↻ Review" active={progressFilter === 'review'} onClick={() => setProgressFilter(p => p === 'review' ? 'all' : 'review')} />
+                  <Chip label="⬜ Unmarked" active={progressFilter === 'unmarked'} onClick={() => setProgressFilter(p => p === 'unmarked' ? 'all' : 'unmarked')} />
+                </div>
+              </div>
 
-          {/* Sort: Most Wrong */}
-          <Chip
-            label="🔥 Most Wrong"
-            active={sortMode === 'mostWrong'}
-            onClick={() => setSortMode(s => s === 'mostWrong' ? 'default' : 'mostWrong')}
-          />
+              {/* Group 4: Subject / Type / Time */}
+              <div className="space-y-1.5">
+                <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-foreground/40">Scope &amp; Time</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-1.5">
+                  {subjects.length > 0 && (
+                    <FilterSelect
+                      label="Subject"
+                      value={subject}
+                      onChange={setSubject}
+                      options={[{ value: 'all', label: '📖 All Subjects' }, ...subjects.map(s => ({ value: s, label: s }))]}
+                    />
+                  )}
+                  {questionTypes.length > 0 && (
+                    <FilterSelect
+                      label="Question Type"
+                      value={qType}
+                      onChange={setQType}
+                      options={[{ value: 'all', label: '🏷️ All Types' }, ...questionTypes.map(t => ({ value: t, label: t }))]}
+                    />
+                  )}
+                  <FilterSelect
+                    label="Time"
+                    value={time}
+                    onChange={v => setTime(v as TimeFilter)}
+                    options={[
+                      { value: 'all', label: '⏳ All Time' },
+                      { value: 'today', label: '📅 Today' },
+                      { value: 'this_week', label: '📆 This Week' },
+                      { value: '7d', label: '📆 Last 7 Days' },
+                      { value: 'this_month', label: '🗓️ This Month' },
+                      { value: '30d', label: '🗓️ Last 30 Days' },
+                      { value: 'custom', label: '🎯 Custom Date' },
+                    ]}
+                  />
+                </div>
+              </div>
 
-          {/* Due Today */}
-          <Chip
-            label="📅 Due Today"
-            active={dueFilter}
-            onClick={() => setDueFilter(d => !d)}
-          />
-        </div>
-      </div>
+              {/* Custom date range inputs */}
+              {time === 'custom' && (
+                <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[120px]">
+                    <label className="text-[9px] font-bold text-foreground/45 uppercase">From</label>
+                    <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)}
+                      className="w-full text-[11px] font-bold bg-background border border-border rounded-lg px-2 py-1 text-foreground focus:outline-none focus:border-primary/40" />
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[120px]">
+                    <label className="text-[9px] font-bold text-foreground/45 uppercase">To</label>
+                    <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)}
+                      className="w-full text-[11px] font-bold bg-background border border-border rounded-lg px-2 py-1 text-foreground focus:outline-none focus:border-primary/40" />
+                  </div>
+                </div>
+              )}
 
-      {/* Row 3: dropdowns + AI toggle */}
-      <div className="flex items-center gap-2 mb-3 overflow-x-auto no-scrollbar">
-        {subjects.length > 0 && (
-          <FilterSelect
-            label="Subject"
-            value={subject}
-            onChange={setSubject}
-            options={[{ value: 'all', label: '📖 All Subjects' }, ...subjects.map(s => ({ value: s, label: s }))]}
-          />
-        )}
-        {questionTypes.length > 0 && (
-          <FilterSelect
-            label="Question Type"
-            value={qType}
-            onChange={setQType}
-            options={[{ value: 'all', label: '🏷️ All Types' }, ...questionTypes.map(t => ({ value: t, label: t }))]}
-          />
-        )}
-        <FilterSelect
-          label="Time"
-          value={time}
-          onChange={v => setTime(v as TimeFilter)}
-          options={[
-            { value: 'all', label: '⏳ All Time' },
-            { value: 'today', label: '📅 Today' },
-            { value: 'this_week', label: '📆 This Week' },
-            { value: '7d', label: '📆 Last 7 Days' },
-            { value: 'this_month', label: '🗓️ This Month' },
-            { value: '30d', label: '🗓️ Last 30 Days' },
-            { value: 'custom', label: '🎯 Custom Date' },
-          ]}
-        />
-        <button
-          onClick={() => setAiImportant(v => !v)}
-          className={`flex-shrink-0 flex items-center gap-1.5 text-[11px] font-bold px-3 py-2 rounded-xl border whitespace-nowrap transition-all active:scale-95 ${
-            aiImportant
-              ? 'bg-accent/18 border-accent/40 text-accent'
-              : 'bg-card border-border text-foreground/50'
-          }`}
-        >
-          <Bot className="w-3.5 h-3.5" /> AI Priority
-        </button>
-      </div>
+              {/* Group 5: Smart Priority Modes */}
+              <div>
+                <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-foreground/40 mb-1.5">Priority &amp; Queue</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAiImportant(v => !v)}
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border whitespace-nowrap transition-all active:scale-95 ${
+                      aiImportant
+                        ? 'bg-accent/18 border-accent/45 text-accent shadow-sm'
+                        : 'bg-background/60 border-border/80 text-foreground/65 hover:text-foreground'
+                    }`}
+                  >
+                    <Bot className="w-3.5 h-3.5" /> AI Priority
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSortMode(s => s === 'mostWrong' ? 'default' : 'mostWrong')}
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border whitespace-nowrap transition-all active:scale-95 ${
+                      sortMode === 'mostWrong'
+                        ? 'bg-primary/18 border-primary/45 text-primary shadow-sm'
+                        : 'bg-background/60 border-border/80 text-foreground/65 hover:text-foreground'
+                    }`}
+                  >
+                    <Flame className="w-3.5 h-3.5" /> Most Wrong
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDueFilter(d => !d)}
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border whitespace-nowrap transition-all active:scale-95 ${
+                      dueFilter
+                        ? 'bg-primary/18 border-primary/45 text-primary shadow-sm'
+                        : 'bg-background/60 border-border/80 text-foreground/65 hover:text-foreground'
+                    }`}
+                  >
+                    <CalendarClock className="w-3.5 h-3.5" /> Due Today
+                    {dueStats.dueNow > 0 && (
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-primary/15 text-primary tabular-nums">{dueStats.dueNow}</span>
+                    )}
+                  </button>
+                </div>
+              </div>
 
-      {/* Custom date range inputs */}
-      {time === 'custom' && (
-        <div className="flex items-center gap-2 mb-3 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <label className="text-[9px] font-bold text-foreground/40 uppercase">From</label>
-            <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)}
-              className="text-[11px] font-bold bg-card border border-border rounded-lg px-2.5 py-1.5 text-foreground focus:outline-none focus:border-primary/40" />
-          </div>
-          <div className="flex items-center gap-1.5">
-            <label className="text-[9px] font-bold text-foreground/40 uppercase">To</label>
-            <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)}
-              className="text-[11px] font-bold bg-card border border-border rounded-lg px-2.5 py-1.5 text-foreground focus:outline-none focus:border-primary/40" />
-          </div>
-          <p className="text-[9px] text-foreground/25 font-bold">Leave "To" empty for single date</p>
-        </div>
-      )}
+              {/* Compact Deck Telemetry inside Console */}
+              <div className="pt-2 border-t border-border/70 space-y-2">
+                <div className="grid grid-cols-4 md:grid-cols-2 gap-1.5">
+                  {[
+                    { label: 'Total', value: total, color: 'text-foreground' },
+                    { label: 'Known', value: knownCount, color: 'text-emerald-500' },
+                    { label: 'Review', value: reviewCount, color: 'text-orange-500' },
+                    { label: 'Mastery', value: `${accuracyEst}%`, color: 'text-primary' },
+                  ].map(s => (
+                    <div key={s.label} className="bg-background/60 border border-border/70 rounded-xl px-2.5 py-1.5 text-center">
+                      <div className={`text-sm font-black tabular-nums ${s.color}`}>{s.value}</div>
+                      <div className="text-[8.5px] text-foreground/45 uppercase tracking-wider font-bold">{s.label}</div>
+                    </div>
+                  ))}
+                </div>
+                {(dueStats.dueNow > 0 || dueStats.upcoming > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => setDueFilter(d => !d)}
+                    className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-xl border text-left transition-all ${
+                      dueFilter ? 'bg-primary/16 border-primary/40' : 'bg-primary/8 border-primary/20 hover:bg-primary/12'
+                    }`}
+                  >
+                    <span className="text-xs">📅</span>
+                    <span className="flex-1 text-[11px] font-bold truncate">
+                      {dueStats.dueNow > 0 && <span className="text-primary">{dueStats.dueNow} due now</span>}
+                      {dueStats.dueNow > 0 && dueStats.upcoming > 0 && <span className="text-foreground/30"> · </span>}
+                      {dueStats.upcoming > 0 && <span className="text-foreground/55">{dueStats.upcoming} tomorrow</span>}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </aside>
+          )}
 
-      {/* ── Stats Bar ── */}
-      <div className="grid grid-cols-4 gap-2 mb-3">
-        {[
-          { label: 'Total', value: total, color: 'text-foreground' },
-          { label: 'Known', value: knownCount, color: 'text-emerald-400' },
-          { label: 'Review', value: reviewCount, color: 'text-orange-400' },
-          { label: 'Mastery', value: `${accuracyEst}%`, color: 'text-primary' },
-        ].map(s => (
-          <div key={s.label} className="bg-card border border-border rounded-xl p-2.5 text-center">
-            <div className={`text-lg font-black ${s.color}`}>{s.value}</div>
-            <div className="text-[8px] text-foreground/30 uppercase tracking-widest font-bold">{s.label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* ── Due Review Countdown ── */}
-      {(() => {
-        const srSnap = srData;
-        const now = Date.now();
-        const dueNow = allCards.filter(c => {
-          const sr = srSnap[hashQuestion(c.question)];
-          return sr && sr.nextReview <= now;
-        }).length;
-        const upcoming = allCards.filter(c => {
-          const sr = srSnap[hashQuestion(c.question)];
-          return sr && sr.nextReview > now && sr.nextReview <= now + 86400000;
-        }).length;
-        if (dueNow === 0 && upcoming === 0) return null;
-        return (
-          <div className="flex items-center gap-2 mb-3 px-3 py-2 bg-primary/8 border border-primary/20 rounded-xl animate-fade-in">
-            <span className="text-sm">📅</span>
-            <div className="flex-1 flex items-center gap-2 text-[11px] font-bold">
-              {dueNow > 0 && <span className="text-primary">{dueNow} due now</span>}
-              {dueNow > 0 && upcoming > 0 && <span className="text-foreground/15">·</span>}
-              {upcoming > 0 && <span className="text-foreground/40">{upcoming} due tomorrow</span>}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* ── Progress Bar ── */}
-      {total > 0 && (
-        <div className="h-1.5 bg-foreground/5 rounded-full overflow-hidden mb-4">
-          <div className="h-full bg-primary/60 rounded-full transition-all duration-300" style={{ width: `${((currentIdx + 1) / total) * 100}%` }} />
-        </div>
-      )}
-
-      {/* ── Card or Empty ── */}
-      {total === 0 ? (
-        <div className="rounded-2xl bg-card border border-border p-10 flex flex-col items-center text-center">
-          <span className="text-3xl mb-3">🔍</span>
-          <h3 className="text-sm font-black text-foreground mb-1">No cards match filters</h3>
-          <p className="text-xs text-foreground/40 max-w-xs">Try changing your source, difficulty, or time filters.</p>
-        </div>
-      ) : current && (
-        <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-          <FlashCard
-            card={current}
-            isFlipped={isFlipped}
-            onFlip={() => setIsFlipped(f => !f)}
-            progress={progress[currentHash]}
-            srInfo={srData[currentHash]}
-            cardNumber={currentIdx + 1}
-            totalCards={total}
-          />
-        </div>
-      )}
-
-      {/* ── Navigation Dots ── */}
-      {total > 0 && total <= 30 && (
-        <div className="flex items-center justify-center gap-1 mt-3 flex-wrap">
-          {allCards.map((_, i) => {
-            const h = hashQuestion(allCards[i].question);
-            const p = progress[h];
-            return (
-              <button key={i} onClick={() => { setIsFlipped(false); setTimeout(() => setCurrentIdx(i), 100); }}
-                className={`rounded-full transition-all ${
-                  i === currentIdx ? 'w-2.5 h-2.5' : 'w-1.5 h-1.5'
-                } ${
-                  i === currentIdx ? 'bg-primary scale-125' :
-                  p === 'known' ? 'bg-emerald-500/60' :
-                  p === 'review' ? 'bg-orange-500/60' :
-                  'bg-foreground/15'
-                }`}
-              />
-            );
-          })}
-        </div>
-      )}
-
-      {/* ── Navigation ── */}
-      {total > 0 && (
-        <div className="flex items-center justify-between gap-2 mt-4">
-          <button onClick={handlePrev} disabled={currentIdx === 0}
-            className="flex items-center gap-1.5 bg-card border border-border text-foreground/60 font-bold text-sm px-4 py-3 rounded-xl hover:bg-foreground/5 disabled:opacity-25 transition-all active:scale-[0.97]">
-            <ChevronLeft className="w-4 h-4" /> Prev
-          </button>
-
-          <div className="flex gap-2">
-            <button onClick={() => markCard('review')}
-              className="flex items-center gap-1.5 bg-orange-500/10 border border-orange-500/25 text-orange-400 font-bold text-xs px-3 py-3 rounded-xl hover:bg-orange-500/15 transition-all active:scale-[0.97]">
-              ↻ Review
-            </button>
-            <button onClick={() => setIsFlipped(f => !f)}
-              className="flex items-center gap-1.5 bg-foreground/5 border border-border text-foreground/50 font-bold text-xs px-3 py-3 rounded-xl hover:bg-foreground/10 transition-all active:scale-[0.97]">
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-            {/* Reset single card — always visible */}
-            {current && (
-              <button onClick={() => {
-                const p = { ...progress };
-                delete p[currentHash];
-                setProgress(p);
-                saveProgress(p);
-                const sr = { ...srData };
-                delete sr[currentHash];
-                setSrData(sr);
-                saveSR(sr);
-                hapticTap();
-                toast.success('Card reset to unmarked');
-              }}
-                className={`flex items-center gap-1.5 font-bold text-xs px-2.5 py-3 rounded-xl transition-all active:scale-[0.97] ${
-                  progress[currentHash]
-                    ? progress[currentHash] === 'known'
-                      ? 'bg-emerald-500/10 border border-emerald-500/25 text-emerald-400/70 hover:bg-emerald-500/20'
-                      : 'bg-orange-500/10 border border-orange-500/25 text-orange-400/70 hover:bg-orange-500/20'
-                    : 'bg-foreground/5 border border-border text-foreground/25 hover:text-foreground/50 hover:bg-foreground/10'
-                }`}
-                title="Reset this card"
-              >
-                <RotateCw className="w-3 h-3" />
-              </button>
+          {/* ── Right / Main Flashcard Stage ── */}
+          <main className="qmp-fc-stage min-w-0">
+            {/* Slim inline summary when filters are collapsed (so focus mode retains metrics + due bar) */}
+            {!filtersOpen && (
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-2.5 px-3 py-2 rounded-2xl bg-card/85 border border-border/80">
+                <div className="flex items-center gap-3 text-[11px] font-bold tabular-nums">
+                  <span className="text-foreground/75">{total} cards</span>
+                  <span className="text-emerald-500">✓ {knownCount}</span>
+                  <span className="text-orange-500">↻ {reviewCount}</span>
+                  <span className="text-primary">{accuracyEst}% mastery</span>
+                </div>
+                {(dueStats.dueNow > 0 || dueStats.upcoming > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => setDueFilter(d => !d)}
+                    className={`text-[10.5px] font-bold px-2.5 py-1 rounded-full border transition-all ${
+                      dueFilter ? 'bg-primary/18 border-primary/40 text-primary' : 'bg-primary/8 border-primary/20 text-foreground/65'
+                    }`}
+                  >
+                    📅 {dueStats.dueNow > 0 ? `${dueStats.dueNow} due now` : ''}{dueStats.dueNow > 0 && dueStats.upcoming > 0 ? ' · ' : ''}{dueStats.upcoming > 0 ? `${dueStats.upcoming} tomorrow` : ''}
+                  </button>
+                )}
+              </div>
             )}
-            <button onClick={() => markCard('known')}
-              className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 font-bold text-xs px-3 py-3 rounded-xl hover:bg-emerald-500/15 transition-all active:scale-[0.97]">
-              ✓ Know It
-            </button>
-          </div>
 
-          <button onClick={handleNext} disabled={currentIdx >= total - 1}
-            className="flex items-center gap-1.5 bg-primary text-primary-foreground font-bold text-sm px-4 py-3 rounded-xl hover:brightness-110 disabled:opacity-25 transition-all active:scale-[0.97]">
-            Next <ChevronRight className="w-4 h-4" />
-          </button>
+            {/* Progress Bar */}
+            {total > 0 && (
+              <div className="h-1.5 bg-foreground/8 rounded-full overflow-hidden mb-3">
+                <div className="h-full bg-primary/70 rounded-full transition-all duration-300" style={{ width: `${((currentIdx + 1) / total) * 100}%` }} />
+              </div>
+            )}
+
+            {/* Card or Empty */}
+            {total === 0 ? (
+              <div className="rounded-2xl bg-card border border-border p-10 flex flex-col items-center text-center">
+                <span className="text-3xl mb-3">🔍</span>
+                <h3 className="text-sm font-black text-foreground mb-1">No cards match filters</h3>
+                <p className="text-xs text-foreground/45 max-w-xs mb-3">Try adjusting your source, difficulty, or time filters.</p>
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="text-xs font-bold px-3.5 py-2 rounded-xl bg-primary/12 border border-primary/25 text-primary hover:bg-primary/18 transition-all"
+                  >
+                    Reset Filters
+                  </button>
+                )}
+              </div>
+            ) : current && (
+              <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+                <FlashCard
+                  card={current}
+                  isFlipped={isFlipped}
+                  onFlip={() => setIsFlipped(f => !f)}
+                  progress={progress[currentHash]}
+                  srInfo={srData[currentHash]}
+                  cardNumber={currentIdx + 1}
+                  totalCards={total}
+                />
+              </div>
+            )}
+
+            {/* Navigation Dots */}
+            {total > 0 && total <= 30 && (
+              <div className="flex items-center justify-center gap-1 mt-3 flex-wrap">
+                {allCards.map((_, i) => {
+                  const h = hashQuestion(allCards[i].question);
+                  const p = progress[h];
+                  return (
+                    <button key={i} onClick={() => { setIsFlipped(false); setTimeout(() => setCurrentIdx(i), 100); }}
+                      aria-label={`Jump to card ${i + 1}`}
+                      className={`rounded-full transition-all ${
+                        i === currentIdx ? 'w-2.5 h-2.5' : 'w-1.5 h-1.5'
+                      } ${
+                        i === currentIdx ? 'bg-primary scale-125' :
+                        p === 'known' ? 'bg-emerald-500/60' :
+                        p === 'review' ? 'bg-orange-500/60' :
+                        'bg-foreground/20'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Navigation & Action Dock */}
+            {total > 0 && (
+              <div className="flex items-center justify-between gap-2 mt-3.5 flex-wrap sm:flex-nowrap">
+                <button onClick={handlePrev} disabled={currentIdx === 0}
+                  className="flex items-center gap-1.5 bg-card border border-border text-foreground/75 font-bold text-sm px-4 py-3 rounded-xl hover:bg-foreground/5 disabled:opacity-30 transition-all active:scale-[0.97]">
+                  <ChevronLeft className="w-4 h-4" /> Prev
+                </button>
+
+                <div className="flex items-center justify-center gap-1.5 sm:gap-2 flex-1 min-w-0">
+                  <button onClick={() => markCard('review')}
+                    className="flex items-center gap-1.5 bg-orange-500/12 border border-orange-500/30 text-orange-500 font-bold text-xs px-3 py-3 rounded-xl hover:bg-orange-500/18 transition-all active:scale-[0.97]">
+                    ↻ Review
+                  </button>
+                  <button onClick={() => setIsFlipped(f => !f)} aria-label="Flip flashcard"
+                    className="flex items-center gap-1.5 bg-foreground/5 border border-border text-foreground/65 font-bold text-xs px-3 py-3 rounded-xl hover:bg-foreground/10 transition-all active:scale-[0.97]">
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                  {current && (
+                    <button onClick={() => {
+                      const p = { ...progress };
+                      delete p[currentHash];
+                      setProgress(p);
+                      saveProgress(p);
+                      const sr = { ...srData };
+                      delete sr[currentHash];
+                      setSrData(sr);
+                      saveSR(sr);
+                      hapticTap();
+                      toast.success('Card reset to unmarked');
+                    }}
+                      className={`flex items-center gap-1.5 font-bold text-xs px-2.5 py-3 rounded-xl transition-all active:scale-[0.97] ${
+                        progress[currentHash]
+                          ? progress[currentHash] === 'known'
+                            ? 'bg-emerald-500/12 border border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/20'
+                            : 'bg-orange-500/12 border border-orange-500/30 text-orange-500 hover:bg-orange-500/20'
+                          : 'bg-foreground/5 border border-border text-foreground/35 hover:text-foreground/60 hover:bg-foreground/10'
+                      }`}
+                      title="Reset this card"
+                      aria-label="Reset this card"
+                    >
+                      <RotateCw className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button onClick={() => markCard('known')}
+                    className="flex items-center gap-1.5 bg-emerald-500/12 border border-emerald-500/30 text-emerald-500 font-bold text-xs px-3 py-3 rounded-xl hover:bg-emerald-500/18 transition-all active:scale-[0.97]">
+                    ✓ Know It
+                  </button>
+                </div>
+
+                <button onClick={handleNext} disabled={currentIdx >= total - 1}
+                  className="flex items-center gap-1.5 bg-primary text-primary-foreground font-bold text-sm px-4 py-3 rounded-xl hover:brightness-110 disabled:opacity-30 transition-all active:scale-[0.97]">
+                  Next <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Completion */}
+            {total > 0 && currentIdx === total - 1 && isFlipped && (
+              <div className="mt-4 bg-primary/10 border border-primary/25 rounded-xl p-4 text-center animate-fade-in">
+                <p className="text-sm font-bold text-foreground">🎉 You've reviewed all {total} flashcards!</p>
+                <p className="text-xs text-foreground/55 mt-1">{knownCount} known · {reviewCount} to review · {total - knownCount - reviewCount} unmarked</p>
+                <button onClick={() => { setSource('random20'); }} className="mt-3 text-xs font-bold text-primary hover:text-primary/80 transition-colors">
+                  🔀 Random 20 cards
+                </button>
+              </div>
+            )}
+
+            {/* Swipe hint */}
+            {total > 0 && currentIdx === 0 && !isFlipped && (
+              <p className="text-center text-[10.5px] text-foreground/35 mt-2.5">
+                👈 Swipe left = Still Learning · Tap card = Flip · Swipe right = Know It 👉
+              </p>
+            )}
+          </main>
         </div>
       )}
-
-      {/* ── Completion ── */}
-      {total > 0 && currentIdx === total - 1 && isFlipped && (
-        <div className="mt-4 bg-primary/10 border border-primary/25 rounded-xl p-4 text-center animate-fade-in">
-          <p className="text-sm font-bold text-foreground">🎉 You've reviewed all {total} flashcards!</p>
-          <p className="text-xs text-foreground/40 mt-1">{knownCount} known · {reviewCount} to review · {total - knownCount - reviewCount} unmarked</p>
-          <button onClick={() => { setSource('random20'); }} className="mt-3 text-xs font-bold text-primary hover:text-primary/80 transition-colors">
-            🔀 Random 20 cards
-          </button>
-        </div>
-      )}
-
-      {/* Swipe hint */}
-      {total > 0 && currentIdx === 0 && !isFlipped && (
-        <p className="text-center text-[10px] text-foreground/20 mt-3">
-          👈 Swipe left = Still Learning · Swipe right = Know It 👉
-        </p>
-      )}
-      </>}
 
       {/* Reset All Confirmation */}
       <AlertDialog open={showResetConfirm} onOpenChange={setShowResetConfirm}>
