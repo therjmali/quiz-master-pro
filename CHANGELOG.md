@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [19.0.0] - 2027-01-01
+
+**Android Release Compilation Fix (`MainActivity.java`) & Flashcards / Unified Exit APK Release.**
+
+### Fixed (`MainActivity.java`, `verify-repo.mjs`)
+- Fixed `MainActivity.onSaveInstanceState(Bundle)` override visibility (`public` matching Capacitor `BridgeActivity`) so session-locked theme persistence (`qmp_session_boot_theme`) compiles cleanly during Android release APK builds (`assembleRelease`).
+- Added repository integrity verification in `scripts/verify-repo.mjs` ensuring `MainActivity.onSaveInstanceState` remains `public`.
+
 ## [18.0.0] - 2027-01-01
 
 **HeroClock Flashcards Status Tile (4-Button Responsive Grid) & Hardware Back Exit Confirmation / Draft Auto-Save Parity.**
