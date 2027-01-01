@@ -45,6 +45,7 @@ interface Props {
   onOpenProgress?: () => void;
   onOpenCalendar?: () => void;
   onOpenDailyLog?: () => void;
+  onOpenHistory?: () => void;
   onLibrary: () => void;
   onPractice?: (questions: QuizQuestion[]) => void;
   onFlashcards?: (filter?: 'review') => void;
@@ -221,7 +222,7 @@ function RecentQuizCard({ result, idx, onClick }: { result: QuizResult; idx: num
   );
 }
 
-export default function DashboardScreen({ history, hasSavedSession, onResumeDraft, onResumeSession, onDiscardSession, onStartCreate, onViewResult, onDeleteHistory, onOpenProgress, onOpenCalendar, onOpenDailyLog, onLibrary, onPractice, onFlashcards, onOpenChatbot, onPracticeDashboard, loadingOlder, subjectFilter, onSubjectFilterChange, sessionMode, subjectPopupOpen, onSubjectPopupOpen, onSubjectPopupClose }: Props) {
+export default function DashboardScreen({ history, hasSavedSession, onResumeDraft, onResumeSession, onDiscardSession, onStartCreate, onViewResult, onDeleteHistory, onOpenProgress, onOpenCalendar, onOpenDailyLog, onOpenHistory, onLibrary, onPractice, onFlashcards, onOpenChatbot, onPracticeDashboard, loadingOlder, subjectFilter, onSubjectFilterChange, sessionMode, subjectPopupOpen, onSubjectPopupOpen, onSubjectPopupClose }: Props) {
   const { user } = useAuth();
   const { profile } = useProfileStore();
   const vis = profile.featureVisibility;
@@ -292,8 +293,9 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
         streak={streak}
         todayCount={todayCount}
         avgScore={avgScore}
+        onOpenHistory={onOpenHistory}
+        onOpenCalendar={onOpenCalendar}
         onOpenProgress={onOpenProgress}
-        onOpenDailyLog={onOpenDailyLog}
       />
 
       {/* Main/Practice Sub-tabs — enhanced */}

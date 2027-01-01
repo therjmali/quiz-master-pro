@@ -96,11 +96,12 @@ test('v10.0.0: StatusStrip renders theme-adaptive telemetry UI and preserves all
   }
 });
 
-test('v15.0.0: package version, changelog, and Titanium Hex default icon pack match release', () => {
+test('v16.0.0: package version, changelog, and Titanium Hex default icon pack match release', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '15.0.0');
+  assert.equal(pkg.version, '16.0.0');
 
   const changelog = read('CHANGELOG.md');
+  assert.match(changelog, /^## \[16\.0\.0\]/m);
   assert.match(changelog, /^## \[15\.0\.0\]/m);
   assert.match(changelog, /^## \[13\.1\.0\]/m);
   assert.match(changelog, /^## \[13\.0\.0\]/m);

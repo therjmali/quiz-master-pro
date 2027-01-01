@@ -4438,17 +4438,26 @@ html.qmp-scrolling[data-ag-ambient="on"] .glass-liquid {
   .rj-marquee-anim { animation: none !important; }
 }
 
-/* ── HeroClock left-side responsive telemetry & live streak fire ── */
+/* ── HeroClock right-side responsive telemetry & live streak fire ── */
 @keyframes qmp-fire-flicker {
   0%, 100% { transform: scale(1) rotate(-2deg) translate3d(0, 0, 0); opacity: 0.95; }
   25% { transform: scale(1.1) rotate(3deg) translate3d(0, -1px, 0); opacity: 1; }
   50% { transform: scale(0.96) rotate(-1deg) translate3d(0, 0.4px, 0); opacity: 0.92; }
   75% { transform: scale(1.12) rotate(2deg) translate3d(0, -1.2px, 0); opacity: 1; }
 }
+@keyframes qmp-streak-ember {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.45); }
+  35% { opacity: 0.92; transform: translate3d(calc(var(--ex) * 0.5), calc(var(--ey) * 0.5), 0) scale(0.85); }
+  100% { opacity: 0; transform: translate3d(var(--ex), var(--ey), 0) scale(0.35); }
+}
 .qmp-live-fire {
   display: inline-flex;
   transform-origin: center bottom;
   animation: qmp-fire-flicker 1.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.streak-ember {
+  animation: qmp-streak-ember 2s ease-out infinite;
   will-change: transform, opacity;
 }
 .qmp-hero-layout {
@@ -4477,5 +4486,9 @@ html.qmp-scrolling[data-ag-ambient="on"] .glass-liquid {
     gap: 0.5rem;
   }
 }
-html.qmp-perf-low .qmp-live-fire { animation: none !important; }
-@media (prefers-reduced-motion: reduce) { .qmp-live-fire { animation: none !important; } }
+html.qmp-perf-low .qmp-live-fire,
+html.qmp-perf-low .streak-embers { animation: none !important; display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .qmp-live-fire { animation: none !important; }
+  .streak-embers { display: none !important; }
+}

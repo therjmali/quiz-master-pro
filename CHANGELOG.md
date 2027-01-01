@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [16.0.0] - 2027-01-01
+
+**Watch-Left / Telemetry-Right HeroClock, Direct Tap-to-Flip, Live Streak Fire Embers & Quick Navigation Redirects.**
+
+### Changed (`HeroClock.tsx`, `DashboardScreen.tsx`, `LibraryScreen.tsx`, `App.tsx`, `index.css`)
+- **Watch Left & Status Right:** Placed the Watch on the left and the 3 interactive Status Buttons (**Streak**, **Today**, **Progress**) on the right — stacked vertically in portrait and arranged horizontally in phone landscape & tablets without shrinking the Watch.
+- **Direct Tap-to-Flip:** Restored direct tapping on the Watch to cycle `Digital` → `Flip` → `Analog` smoothly without opening a popup window, and kept all `"Tap card to switch style"` hint text removed.
+- **Live Streak Fire & Redirects:** Added floating `.streak-embers` fire particles + glowing flame to the **Streak** tile and wired direct redirects: **Streak 🔥** → Library **History**, **Today** → Stats **Calendar**, and **Progress** → **Combined Progress** board.
+
 ## [15.0.0] - 2026-12-31
 
 **P0 Saved Quiz Session Identity, Unified Matching, 3-State Folder Cards, Practice Mistakes Parentage, Backup Date & Title Repair, and P1 Stability/Layout Polish Release.**

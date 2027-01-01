@@ -176,9 +176,10 @@ async function run(label, w, h) {
     ok(`[${label}] and back to Light`, (await themeOf()) === 'light');
     const clock = tp.getByTestId('clock-card').first();
     if (await clock.count()) {
-      await clock.click(); await tp.waitForTimeout(450);
-      ok(`[${label}] the home clock opens a style window (Digital / Flip / Analog) instead of cycling`, await tp.getByTestId('popup-clock').isVisible() && (await tp.locator('[data-testid="popup-clock"] [role="radio"]').count()) === 3);
-      await tp.keyboard.press('Escape'); await tp.waitForTimeout(300);
+      const before = await clock.getAttribute('aria-label');
+      await clock.click(); await tp.waitForTimeout(800);
+      const after = await clock.getAttribute('aria-label');
+      ok(`[${label}] tapping the home clock cycles styles directly without a popup`, before !== after && (await tp.getByTestId('popup-clock').count()) === 0);
     }
     ok(`[${label}] no JS errors (popups)`, t.errs.length === 0, t.errs.slice(0, 2).join(' | '));
     await t.ctx.close();

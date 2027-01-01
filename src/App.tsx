@@ -1115,8 +1115,13 @@ function AppScreens({
                   onViewResult={r => viewResultWithDetail(r, 'dashboard')}
                   onDeleteHistory={id => { trashResult(id); onCloudDirty('quiz', 'critical'); }}
                   onOpenProgress={() => navigateTo('profile')}
-                  onOpenCalendar={() => openStatsSection('daily-today')}
+                  onOpenCalendar={() => openStatsSection('calendar')}
                   onOpenDailyLog={() => openStatsSection('daily-today')}
+                  onOpenHistory={() => {
+                    try { sessionStorage.setItem('qm-open-lib-tab', 'history'); } catch { /* ignore */ }
+                    window.dispatchEvent(new Event('qm:library-jump'));
+                    navigateTo('library');
+                  }}
                   onLibrary={() => navigateTo('library')}
                   onPractice={qs => { quiz.startQuiz(qs); setScreen('quiz'); }}
                   onFlashcards={(filter?: 'review') => { if (filter) setFlashcardInitFilter(filter); else setFlashcardInitFilter('all'); navigateTo('flashcards'); }}

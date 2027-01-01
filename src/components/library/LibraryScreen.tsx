@@ -471,6 +471,11 @@ export default function LibraryScreen({ history, onViewResult, onDeleteHistory, 
   useEffect(() => {
     const consumeJump = () => {
       try {
+        const libTab = sessionStorage.getItem('qm-open-lib-tab');
+        if (libTab === 'history' || libTab === 'organizer') {
+          sessionStorage.removeItem('qm-open-lib-tab');
+          setActiveTab(libTab);
+        }
         const sub = sessionStorage.getItem('qm-open-subject');
         if (sub) {
           sessionStorage.removeItem('qm-open-subject');
