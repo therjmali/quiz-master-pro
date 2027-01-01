@@ -200,3 +200,16 @@ test('v9.0.0 AntiGem theme cascade, navbar title, HeroClock, calendar selection 
   assert.match(settingsTab, /settings-cat-/, 'SettingsTab exposes stable category card test ids');
   assert.match(settingsTab, /pendingScroll/, 'SettingsTab uses mount-aware search redirect scrolling');
 });
+
+test('HeroClock renders 3 left-side telemetry tiles (vertical portrait / horizontal landscape) with live fire & popup without tap hint', () => {
+  const hero = read('src/components/dashboard/HeroClock.tsx');
+  const css = read('src/index.css');
+  assert.match(hero, /data-testid="hero-landscape-telemetry"/, 'HeroClock keeps telemetry test id');
+  assert.match(hero, /qmp-hero-telemetry/, 'HeroClock uses responsive telemetry grid');
+  assert.match(hero, /qmp-live-fire/, 'HeroClock Streak tile includes live fire animation');
+  assert.match(hero, /testId="popup-clock"/, 'HeroClock keeps Clock Style popup');
+  assert.doesNotMatch(hero, /Tap card to switch style|tap to change/i, 'HeroClock omits tap-to-switch-style hint text');
+  assert.match(css, /\.qmp-hero-telemetry/, 'index.css defines responsive telemetry layout');
+  assert.match(css, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/, 'Landscape switches telemetry to 3 horizontal columns');
+  assert.doesNotMatch(read('src/components/dashboard/LiveClockWidget.tsx'), /Tap to flip/i, 'LiveClockWidget omits Tap to flip hint');
+});

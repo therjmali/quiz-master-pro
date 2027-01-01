@@ -245,7 +245,7 @@ export default function LiveClockWidget({ streak, todayCount, avgScore }: Props)
           >
             <span className="text-xs">{isAnalog ? '🔢' : '⌚'}</span>
             <span className="tracking-wider uppercase">
-              {isAnalog ? 'Analog' : 'Digital'} · Tap to flip
+              {isAnalog ? 'Analog' : 'Digital'}
             </span>
           </button>
         </div>

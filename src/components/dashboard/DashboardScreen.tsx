@@ -288,7 +288,13 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
     <div className="animate-fade-in space-y-3.5 pb-6">
 
       {/* Luxury Hero Clock & Motivation */}
-      <HeroClock streak={streak} todayCount={todayCount} avgScore={avgScore} />
+      <HeroClock
+        streak={streak}
+        todayCount={todayCount}
+        avgScore={avgScore}
+        onOpenProgress={onOpenProgress}
+        onOpenDailyLog={onOpenDailyLog}
+      />
 
       {/* Main/Practice Sub-tabs — enhanced */}
       {history.some(r => r.attemptType === 'practice') && onPracticeDashboard && (() => {

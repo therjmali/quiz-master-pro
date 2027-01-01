@@ -11,7 +11,7 @@ function FlipDigit({ value, color = 'text-foreground' }: { value: string; color?
       initial={{ opacity: 0, y: 8, scale: 0.92 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-      className={`inline-flex items-center justify-center text-[32px] sm:text-[42px] lg:text-[48px] leading-none font-bold tabular-nums ${color}`}
+      className={`inline-flex items-center justify-center text-[30px] sm:text-[42px] lg:text-[48px] leading-none font-bold tabular-nums ${color}`}
     >
       {value}
     </motion.span>
@@ -25,13 +25,8 @@ function AnalogWatch({ now }: { now: Date }) {
   const secRef = useRef<SVGGElement>(null);
 
   /**
-   * The sweeping second hand used to be driven by a 30 fps requestAnimationFrame loop that ran for
-   * as long as the dashboard was mounted - including when the card had scrolled off screen. iOS and
-   * Chrome keep rAF running for off-screen elements, so a phone paid 30 forced style recalcs a
-   * second for a clock nobody was looking at. Now:
-   *   • one 1 s interval paints the whole face (the hand ticks, which is also easier to read);
-   *   • an IntersectionObserver stops the interval the moment the card leaves the viewport;
-   *   • a hidden tab stops it too.
+   * One 1 s interval paints the whole face, paused via IntersectionObserver when off-screen
+   * and paused whenever the tab/app is hidden.
    */
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -43,7 +38,6 @@ function AnalogWatch({ now }: { now: Date }) {
       const h = d.getHours(), m = d.getMinutes(), sec = d.getSeconds(), ms = d.getMilliseconds();
       hourRef.current?.setAttribute('transform', `rotate(${(h % 12) * 30 + m * 0.5}, 100, 100)`);
       minRef.current?.setAttribute('transform', `rotate(${m * 6 + sec * 0.1}, 100, 100)`);
-      // Continuous sweep from the millisecond offset at the moment of the tick (no per-frame loop).
       secRef.current?.setAttribute('transform', `rotate(${(sec + ms / 1000) * 6}, 100, 100)`);
     };
 
@@ -60,7 +54,7 @@ function AnalogWatch({ now }: { now: Date }) {
     const host = secRef.current?.closest('svg') ?? null;
     let io: IntersectionObserver | null = null;
     if (host && typeof IntersectionObserver !== 'undefined') {
-      onScreen = true; // assume on-screen until the first observation arrives
+      onScreen = true;
       io = new IntersectionObserver(entries => {
         const next = entries.some(e => e.isIntersecting);
         if (next === onScreen) return;
@@ -90,8 +84,8 @@ function AnalogWatch({ now }: { now: Date }) {
   const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
 
   return (
-    <div className="relative w-full flex items-center justify-center py-3">
-      <div className="relative w-[180px] h-[180px] sm:w-[220px] sm:h-[220px]">
+    <div className="relative w-full flex items-center justify-center py-2">
+      <div className="relative w-[178px] h-[178px] sm:w-[216px] sm:h-[216px]">
         <div className="absolute inset-[4%] rounded-full pointer-events-none" style={{ boxShadow: '0 4px 20px hsl(var(--primary) / 0.15)' }} />
         <svg viewBox="0 0 200 200" className="relative w-full h-full">
           <defs>
@@ -156,8 +150,8 @@ function AnalogWatch({ now }: { now: Date }) {
                 textAnchor="middle"
                 dominantBaseline="central"
                 fill="hsl(var(--foreground) / 0.75)"
-                fontSize={i === 0 ? "9" : "7.5"}
-                fontWeight={i === 0 || i === 3 || i === 6 || i === 9 ? "700" : "500"}
+                fontSize={i === 0 ? '9' : '7.5'}
+                fontWeight={i === 0 || i === 3 || i === 6 || i === 9 ? '700' : '500'}
                 fontFamily="Georgia, 'Times New Roman', serif"
                 letterSpacing="0.5"
               >
@@ -226,8 +220,8 @@ function DigitalClock({ now }: { now: Date }) {
   const year = now.getFullYear();
 
   return (
-    <div className="relative z-10 flex flex-col items-center py-5 sm:py-6 px-4">
-      <span className="text-[9px] sm:text-[10px] font-bold tracking-[0.35em] uppercase text-primary mb-1">
+    <div className="relative z-10 flex flex-col items-center py-4 sm:py-5 px-2">
+      <span className="text-[10px] font-bold tracking-[0.3em] uppercase text-primary mb-1">
         {dayFull}
       </span>
       <div className="flex items-baseline gap-0.5 sm:gap-1">
@@ -235,30 +229,30 @@ function DigitalClock({ now }: { now: Date }) {
           <FlipDigit value={hStr[0]} color="text-primary" />
           <FlipDigit value={hStr[1]} color="text-primary" />
         </div>
-        <span className="text-[28px] sm:text-[36px] lg:text-[42px] font-mono text-muted-foreground/60 mx-0.5 -translate-y-[2px]">
+        <span className="text-[26px] sm:text-[36px] lg:text-[42px] font-mono text-muted-foreground/60 mx-0.5 -translate-y-[2px]">
           :
         </span>
         <div className="flex items-baseline">
           <FlipDigit value={mStr[0]} color="text-foreground" />
           <FlipDigit value={mStr[1]} color="text-foreground" />
         </div>
-        <span className="text-[28px] sm:text-[36px] lg:text-[42px] font-mono text-muted-foreground/40 mx-0.5 -translate-y-[2px]">
+        <span className="text-[26px] sm:text-[36px] lg:text-[42px] font-mono text-muted-foreground/40 mx-0.5 -translate-y-[2px]">
           :
         </span>
         <div className="flex items-baseline">
           <FlipDigit value={sStr[0]} color="text-secondary" />
           <FlipDigit value={sStr[1]} color="text-secondary" />
         </div>
-        <span className="text-[10px] sm:text-xs font-black tracking-widest text-muted-foreground ml-1.5 self-center">
+        <span className="text-[10px] sm:text-xs font-black tracking-widest text-muted-foreground ml-1 self-center">
           {ampm}
         </span>
       </div>
       <div className="flex items-center gap-2 mt-1.5">
-        <div className="h-px w-6 sm:w-10 bg-gradient-to-r from-transparent to-border/40" />
-        <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground tracking-wide">
+        <div className="h-px w-5 sm:w-9 bg-gradient-to-r from-transparent to-border/40" />
+        <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground tracking-wide whitespace-nowrap">
           {dayNum} {monthFull} {year}
         </span>
-        <div className="h-px w-6 sm:w-10 bg-gradient-to-l from-transparent to-border/40" />
+        <div className="h-px w-5 sm:w-9 bg-gradient-to-l from-transparent to-border/40" />
       </div>
     </div>
   );
@@ -272,28 +266,28 @@ function FlipClock({ now }: { now: Date }) {
   const dateStr = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const pad = (n: number) => String(n).padStart(2, '0');
   const dot = (
-    <span className="flex flex-col gap-2 self-center pb-5" aria-hidden>
+    <span className="flex flex-col gap-1.5 self-center pb-5" aria-hidden>
       <i className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50" />
       <i className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50" />
     </span>
   );
 
   return (
-    <div className="relative z-10 flex flex-col items-center py-5 sm:py-6 px-3">
-      <span className="text-[9px] sm:text-[10px] font-bold tracking-[0.35em] uppercase text-primary mb-3">
+    <div className="relative z-10 flex flex-col items-center py-4 sm:py-5 px-1">
+      <span className="text-[10px] font-bold tracking-[0.3em] uppercase text-primary mb-2.5">
         {dayFull}
       </span>
-      <div className="flex items-start justify-center gap-1.5 sm:gap-2.5">
-        <FlipCard value={pad(h12)} label="Hours" size={58} tone="dark" />
+      <div className="flex items-start justify-center gap-1 sm:gap-2">
+        <FlipCard value={pad(h12)} label="Hours" size={50} tone="dark" />
         {dot}
-        <FlipCard value={pad(now.getMinutes())} label="Minutes" size={58} tone="dark" />
+        <FlipCard value={pad(now.getMinutes())} label="Minutes" size={50} tone="dark" />
         {dot}
-        <FlipCard value={pad(now.getSeconds())} label="Seconds" size={58} tone="dark" />
-        <span className="self-center text-[11px] font-black tracking-widest text-muted-foreground ml-1 pb-5">
+        <FlipCard value={pad(now.getSeconds())} label="Seconds" size={50} tone="dark" />
+        <span className="self-center text-[10px] sm:text-[11px] font-black tracking-widest text-muted-foreground ml-0.5 pb-5">
           {h >= 12 ? 'PM' : 'AM'}
         </span>
       </div>
-      <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground tracking-wide mt-2.5">
+      <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground tracking-wide mt-2 whitespace-nowrap">
         {dateStr}
       </span>
     </div>
@@ -301,16 +295,50 @@ function FlipClock({ now }: { now: Date }) {
 }
 
 type ClockStyle = 'digital' | 'flip' | 'analog';
-const CLOCK_LABEL: Record<ClockStyle, string> = { digital: '🔢 digital', flip: '🎞️ flip', analog: '⌚ analog' };
 const CLOCK_MODE_KEY = 'qmp-clock-mode';
 
 export interface HeroClockProps {
   streak?: number;
   todayCount?: number;
   avgScore?: number;
+  onOpenProgress?: () => void;
+  onOpenDailyLog?: () => void;
 }
 
-export default function HeroClock({ streak, todayCount, avgScore }: HeroClockProps = {}) {
+function HeroStatusTile({
+  label,
+  value,
+  accentClass,
+  onClick,
+  ariaLabel,
+}: {
+  label: string;
+  value: React.ReactNode;
+  accentClass?: string;
+  onClick?: () => void;
+  ariaLabel: string;
+}) {
+  const inner = (
+    <>
+      <p className="text-[10px] font-black uppercase tracking-wider text-foreground/45 leading-none">{label}</p>
+      <p className={`text-[13px] sm:text-base font-black tabular-nums leading-tight mt-0.5 flex items-center justify-center gap-1 ${accentClass || 'text-foreground'}`}>
+        {value}
+      </p>
+    </>
+  );
+  const tileCls = 'rounded-2xl border border-border/70 bg-background/45 backdrop-blur-sm px-2.5 py-2 text-center flex flex-col items-center justify-center transition-colors hover:bg-background/65 active:scale-[0.97] min-w-0';
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-label={ariaLabel} className={tileCls}>
+      {inner}
+    </button>
+  ) : (
+    <div role="group" aria-label={ariaLabel} className={tileCls}>
+      {inner}
+    </div>
+  );
+}
+
+export default function HeroClock({ streak, todayCount, avgScore, onOpenProgress, onOpenDailyLog }: HeroClockProps = {}) {
   const now = useClock();
   const [style, setStyle] = useState<ClockStyle>(() => {
     try {
@@ -329,7 +357,7 @@ export default function HeroClock({ streak, todayCount, avgScore }: HeroClockPro
   }, [style]);
 
   const [pickOpen, setPickOpen] = useState(false);
-  /** Switch to a chosen clock style with the flip animation (the style is picked in a popup, not by cycling). */
+  /** Switch to a chosen clock style with the flip animation (picked in popup). */
   const switchTo = (target: ClockStyle) => {
     if (isFlipping || target === style) return;
     setIsFlipping(true);
@@ -339,21 +367,20 @@ export default function HeroClock({ streak, todayCount, avgScore }: HeroClockPro
     }, 300);
   };
 
+  const streakVal = streak ?? 0;
+  const todayVal = todayCount ?? 0;
+  const avgVal = avgScore ?? 0;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className="relative w-full rounded-2xl overflow-hidden cursor-pointer select-none glass-card"
-      onClick={() => setPickOpen(true)}
-      role="button"
-      aria-haspopup="dialog"
-      aria-label="Clock style"
-      data-testid="clock-card"
+      className="relative w-full rounded-2xl overflow-hidden select-none glass-card"
       style={{ perspective: 1000 }}
     >
       <div className="absolute inset-0 bg-gradient-to-br from-primary/18 via-card/55 to-accent/15" />
-      <div className="absolute inset-0 border border-border/70 rounded-2xl" />
+      <div className="absolute inset-0 border border-border/70 rounded-2xl pointer-events-none" />
 
       <div
         className="absolute -top-10 -left-10 w-40 h-40 rounded-full pointer-events-none"
@@ -364,57 +391,82 @@ export default function HeroClock({ streak, todayCount, avgScore }: HeroClockPro
         style={{ background: 'radial-gradient(circle, hsl(var(--secondary) / 0.10), transparent 70%)' }}
       />
 
-      <motion.div
-        animate={{ rotateY: isFlipping ? 90 : 0 }}
-        transition={{ duration: 0.3, ease: [0.45, 0, 0.55, 1] }}
-        className="relative z-10 md:flex md:items-center md:justify-between md:gap-6 md:px-6"
-        style={{ transformStyle: 'preserve-3d' }}
-      >
-        <div className="md:flex-1 md:flex md:justify-center">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={style}
-              initial={{ rotateY: -90, opacity: 0 }}
-              animate={{ rotateY: 0, opacity: 1 }}
-              exit={{ rotateY: 90, opacity: 0 }}
-              transition={{ duration: 0.3, ease: [0.45, 0, 0.55, 1] }}
-            >
-              {style === 'analog' ? (
-                <AnalogWatch now={now} />
-              ) : style === 'flip' ? (
-                <FlipClock now={now} />
-              ) : (
-                <DigitalClock now={now} />
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        {/* Landscape/Tablet companion telemetry fills the right column cleanly so wide screens never leave dead space */}
+      <div className="relative z-10 qmp-hero-layout px-2.5 sm:px-5 py-2.5 sm:py-3">
+        {/* LEFT SIDE: 3 Status Buttons (vertical in portrait, horizontal in landscape / tablet) */}
         <div
           data-testid="hero-landscape-telemetry"
-          className="hidden md:grid grid-cols-3 gap-2.5 shrink-0 min-w-[290px] py-4"
+          className="qmp-hero-telemetry"
         >
-          <div className="rounded-2xl border border-border/70 bg-background/45 backdrop-blur-sm px-3.5 py-2.5 text-center">
-            <p className="text-[10px] font-black uppercase tracking-wider text-foreground/45">Streak</p>
-            <p className="text-lg font-black text-orange-400 tabular-nums mt-0.5">{streak ?? 0}d 🔥</p>
-          </div>
-          <div className="rounded-2xl border border-border/70 bg-background/45 backdrop-blur-sm px-3.5 py-2.5 text-center">
-            <p className="text-[10px] font-black uppercase tracking-wider text-foreground/45">Today</p>
-            <p className="text-lg font-black text-primary tabular-nums mt-0.5">{todayCount ?? 0} quiz{(todayCount ?? 0) === 1 ? '' : 'zes'}</p>
-          </div>
-          <div className="rounded-2xl border border-border/70 bg-background/45 backdrop-blur-sm px-3.5 py-2.5 text-center">
-            <p className="text-[10px] font-black uppercase tracking-wider text-foreground/45">Average</p>
-            <p className="text-lg font-black text-foreground tabular-nums mt-0.5">{avgScore ?? 0}%</p>
-          </div>
-          <div className="col-span-3 flex items-center justify-between px-1 text-[11px] font-semibold text-foreground/50">
-            <span>{CLOCK_LABEL[style]} clock</span>
-            <span>Tap card to switch style</span>
-          </div>
+          <HeroStatusTile
+            label="Streak"
+            ariaLabel={`Streak ${streakVal} days`}
+            onClick={onOpenDailyLog}
+            accentClass="text-orange-400"
+            value={
+              <>
+                <span>{streakVal}d</span>
+                <span
+                  aria-hidden="true"
+                  className={streakVal > 0 ? 'qmp-live-fire' : 'opacity-50'}
+                  style={streakVal > 0 ? { filter: 'drop-shadow(0 0 6px hsla(25, 95%, 52%, 0.55))' } : undefined}
+                >
+                  🔥
+                </span>
+              </>
+            }
+          />
+          <HeroStatusTile
+            label="Today"
+            ariaLabel={`Today ${todayVal} ${todayVal === 1 ? 'quiz' : 'quizzes'}`}
+            onClick={onOpenDailyLog}
+            accentClass="text-primary"
+            value={`${todayVal} ${todayVal === 1 ? 'quiz' : 'quizzes'}`}
+          />
+          <HeroStatusTile
+            label="Average"
+            ariaLabel={`Average score ${avgVal} percent`}
+            onClick={onOpenProgress}
+            accentClass="text-foreground"
+            value={`${avgVal}%`}
+          />
         </div>
-      </motion.div>
 
-      {/* Clock mode hint removed so date & dial remain unobstructed */}
+        {/* RIGHT SIDE: Interactive Watch Trigger (opens Clock Style popup) */}
+        <button
+          type="button"
+          onClick={() => setPickOpen(true)}
+          aria-haspopup="dialog"
+          aria-label="Clock style"
+          data-testid="clock-card"
+          className="flex-1 min-w-0 flex items-center justify-center cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        >
+          <motion.div
+            animate={{ rotateY: isFlipping ? 90 : 0 }}
+            transition={{ duration: 0.3, ease: [0.45, 0, 0.55, 1] }}
+            className="w-full flex justify-center"
+            style={{ transformStyle: 'preserve-3d' }}
+          >
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={style}
+                initial={{ rotateY: -90, opacity: 0 }}
+                animate={{ rotateY: 0, opacity: 1 }}
+                exit={{ rotateY: 90, opacity: 0 }}
+                transition={{ duration: 0.3, ease: [0.45, 0, 0.55, 1] }}
+              >
+                {style === 'analog' ? (
+                  <AnalogWatch now={now} />
+                ) : style === 'flip' ? (
+                  <FlipClock now={now} />
+                ) : (
+                  <DigitalClock now={now} />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </motion.div>
+        </button>
+      </div>
+
       <PopupShell open={pickOpen} onClose={() => setPickOpen(false)} title="Clock style" subtitle="Pick how the clock looks" icon="🕒" testId="popup-clock">
         <ChoiceList label="Clock style" value={style} onSelect={v => { setPickOpen(false); switchTo(v); }} options={[
           { value: 'digital', label: 'Digital', hint: 'Large numbers, seconds ticking', icon: '🔢' },
