@@ -201,10 +201,12 @@ test('v9.0.0 AntiGem theme cascade, navbar title, HeroClock, calendar selection 
   assert.match(settingsTab, /pendingScroll/, 'SettingsTab uses mount-aware search redirect scrolling');
 });
 
-test('HeroClock renders Watch left + 3 right-side telemetry buttons (vertical portrait / horizontal landscape) with live fire, direct tap-to-flip & exact redirects', () => {
+test('HeroClock renders Watch left + 4 right-side telemetry buttons (Streak, Today, Flashcards, Progress) & single back matches Exit workflow', () => {
   const hero = read('src/components/dashboard/HeroClock.tsx');
   const css = read('src/index.css');
   const app = read('src/App.tsx');
+  const dash = read('src/components/dashboard/DashboardScreen.tsx');
+  const quizScreen = read('src/components/quiz/QuizScreen.tsx');
   assert.match(hero, /data-testid="hero-landscape-telemetry"/, 'HeroClock keeps telemetry test id');
   assert.match(hero, /qmp-hero-telemetry/, 'HeroClock uses responsive telemetry grid');
   assert.match(hero, /qmp-live-fire qmp-hero-fire/, 'HeroClock Streak tile includes live hero fire animation');
@@ -216,13 +218,21 @@ test('HeroClock renders Watch left + 3 right-side telemetry buttons (vertical po
   assert.ok(hero.indexOf('data-testid="clock-card"') < hero.indexOf('data-testid="hero-landscape-telemetry"'), 'Watch sits on the left side and status tiles sit on the right side');
   assert.match(hero, /onClick=\{onOpenHistory\}/, 'Streak tile navigates to History');
   assert.match(hero, /onClick=\{onOpenCalendar\}/, 'Today tile navigates to Calendar');
+  assert.match(hero, /onClick=\{onOpenFlashcards\}/, 'Flashcards tile navigates to Flashcards');
   assert.match(hero, /onClick=\{onOpenProgress\}/, 'Progress tile navigates to Combined Progress');
+  assert.match(dash, /getHeroFlashcardSummary/, 'DashboardScreen computes live Flashcard stats for HeroClock');
+  assert.match(dash, /onOpenFlashcards=\{onFlashcards/, 'DashboardScreen wires HeroClock Flashcards button');
   assert.match(app, /qm-open-lib-tab/, 'App wires Streak redirect to Library History tab');
   assert.match(app, /onOpenCalendar=\{\(\) => openStatsSection\('calendar'\)\}/, 'App wires Today redirect to Calendar');
   assert.match(css, /\.qmp-hero-telemetry/, 'index.css defines responsive telemetry layout');
-  assert.match(css, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/, 'Landscape switches telemetry to 3 horizontal columns');
-  assert.match(css, /grid-template-columns:\s*minmax\(0,\s*0\.84fr\)\s+minmax\(0,\s*1\.16fr\)/, 'Wide landscape fills hero card cleanly without empty gaps');
+  assert.match(css, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/, 'Phone landscape & tablet portrait arrange 4 tiles in a balanced 2x2 grid');
+  assert.match(css, /grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/, 'Wide landscape arranges all 4 tiles horizontally across right half');
+  assert.match(css, /grid-template-columns:\s*minmax\(0,\s*0\.78fr\)\s+minmax\(0,\s*1\.22fr\)/, 'Wide landscape fills hero card cleanly without empty gaps');
   assert.doesNotMatch(css, /html\.qmp-perf-low \.qmp-live-fire,/, 'Low-perf budget never hides Streak fire emoji with display:none');
   assert.match(read('scripts/android-prepare.sh'), /uiMode\|density\|fontScale\|layoutDirection/, 'Android manifest preserves Activity across dark-mode & layout config changes');
+  assert.match(quizScreen, /registerBackHandler/, 'QuizScreen registers hardware back handler');
+  assert.match(quizScreen, /requestExit/, 'QuizScreen shares unified Exit & Back confirmation flow');
+  assert.match(quizScreen, /onExit=\{requestExit\}/, 'PremiumHeader Exit uses same handler as hardware Back');
+  assert.match(app, /qmp:quiz-exit-request/, 'App delegates back during active quiz cleanly to QuizScreen Exit confirmation');
   assert.doesNotMatch(read('src/components/dashboard/LiveClockWidget.tsx'), /Tap to flip/i, 'LiveClockWidget omits Tap to flip hint');
 });

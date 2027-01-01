@@ -27,7 +27,7 @@ import { hapticHeavy, hapticTap } from './utils/haptics';
 import { useSwipeNavigation } from './hooks/useSwipeNavigation';
 import { useOverlayCount } from './lib/overlayStack';
 import { useScreenLocked } from './lib/screenLock';
-import { registerBackHandler } from './platform/backButton';
+import { handleBack, registerBackHandler } from './platform/backButton';
 import Navbar from './components/Navbar';
 import BottomNav from './components/BottomNav';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -525,6 +525,19 @@ function AppScreens({
       e.preventDefault();
       const cur = screenRef.current;
 
+      // Never pop straight out of an active quiz without confirmation & saving draft
+      if (cur === 'quiz') {
+        navigate(SCREEN_PATHS['quiz'], { replace: true });
+        window.history.pushState({ intercepted: true }, '');
+        if (!handleBack()) window.dispatchEvent(new Event('qmp:quiz-exit-request'));
+        return;
+      }
+      if (cur === 'summary') {
+        navigate(SCREEN_PATHS['quiz'], { replace: true });
+        window.history.pushState({ intercepted: true }, '');
+        return;
+      }
+
       // Try popping the navigation stack first
       const prev = navStack.pop();
       if (prev) {
@@ -540,9 +553,7 @@ function AppScreens({
         });
       } else {
         // Fallback for empty stack
-        if (cur === 'summary') {
-          navigate(SCREEN_PATHS['quiz'], { replace: true });
-        } else if (cur !== 'dashboard') {
+        if (cur !== 'dashboard') {
           navigate(SCREEN_PATHS['dashboard'], { replace: true });
         }
       }
@@ -833,10 +844,12 @@ function AppScreens({
       if (notifCenterOpen) { setNotifCenterOpen(false); return true; }
       if (chatbotState.open) { setChatbotState({ open: false }); return true; }
       if (screenRef.current === 'report-preview') { handleCloseReportPreview(); return true; }
+      if (screenRef.current === 'summary') { navigate(SCREEN_PATHS['quiz'], { replace: true }); return true; }
+      if (screenRef.current === 'quiz') { window.dispatchEvent(new Event('qmp:quiz-exit-request')); return true; }
       if (screenRef.current !== 'dashboard') { goBackFromScreen(); return true; }
       return false;
     });
-  }, [syncCenterOpen, notifCenterOpen, chatbotState.open, handleCloseReportPreview, goBackFromScreen]);
+  }, [syncCenterOpen, notifCenterOpen, chatbotState.open, handleCloseReportPreview, goBackFromScreen, navigate]);
 
 
   const handleReportHelperChange = useCallback((mode: AIPrefs['reportHelper']) => { setAiPrefs(prev => ({ ...prev, reportHelper: mode })); }, [setAiPrefs]);

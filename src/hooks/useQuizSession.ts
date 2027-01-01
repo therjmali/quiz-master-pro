@@ -373,7 +373,8 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
 
   const handleExitQuiz = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
-    // Leaving a quiz never loses it: it goes to Drafts (max 5, one per quiz) and can be resumed on any device.
+    recordCurrentQuestionTime();
+    // Leaving a quiz never loses it: it goes to Drafts (up to 50, one per quiz) and can be resumed on any device.
     const draft = saveDraftNow(true);
     localStorage.removeItem(SESSION_KEY);
     setHasSavedSession(false);
@@ -381,7 +382,7 @@ export function useQuizSession(settingsRef: React.MutableRefObject<QuizSettings>
     setCurrentIndex(0); setAccumulatedTime(0); setIsPaused(false);
     if (draft) toast.success('Saved to Drafts', { description: `${draft.answered}/${draft.total} answered · resume it from the home screen` });
     else toast('Quiz exited.');
-  }, [saveDraftNow]);
+  }, [recordCurrentQuestionTime, saveDraftNow]);
 
   /** Opens a draft (from this or another device) as the running quiz. */
   const resumeFromDraft = useCallback((id: string): boolean => {

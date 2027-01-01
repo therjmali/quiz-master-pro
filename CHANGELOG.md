@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [18.0.0] - 2027-01-01
+
+**HeroClock Flashcards Status Tile (4-Button Responsive Grid) & Hardware Back Exit Confirmation / Draft Auto-Save Parity.**
+
+### Added & Changed (`HeroClock.tsx`, `flashcardSummary.ts`, `DashboardScreen.tsx`, `QuizScreen.tsx`, `useQuizSession.ts`, `App.tsx`, `index.css`)
+- **Easy-Access Flashcards Hero Button:** Added a live **Flashcards** status button (`dueNow` / total deck count + known count) next to the Watch (`onOpenFlashcards` → opens Flashcards directly) and readjusted all 4 HeroClock buttons (**Streak**, **Today**, **Flashcards**, **Progress**) across mobile portrait (`1×4` compact stack), phone landscape / tablet portrait (`2×2`), and wide tablet landscape (`1×4` full-width bar).
+- **Unified Quiz Exit & Mobile Back Workflow:** Pressing mobile hardware Back (or predictive swipe-back) once during a quiz now invokes the exact same workflow as the header **Exit** button — closing open dialogs/sheets first, otherwise pausing the timer and opening the **"Leave this quiz?"** confirmation dialog (`Continue` / `Save & exit`), with `handleExitQuiz()` recording active question time and saving progress cleanly into **Drafts** (`up to 50 saved drafts`).
+
 ## [17.0.0] - 2027-01-01
 
 **Larger Landscape HeroClock Status Tiles, Live Streak 🔥 & Floating Embers Fix, and Session-Locked Themes Across Background Resume.**

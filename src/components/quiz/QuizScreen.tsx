@@ -33,6 +33,7 @@ import { pickQuestionVisualFields } from '../../question/visualParse';
 import { AssetStorageService } from '../../storage/AssetStorageService';
 import { collectQuestionAssetRefs } from '../../utils/quizPrep';
 import { loadFileTree, saveFileTree, addBookmarkToTree, isQuestionBookmarked, getAllBookmarks, removeBookmarkNode, FileNode } from '../../utils/fileTree';
+import { registerBackHandler } from '../../platform/backButton';
 
 interface Props {
   quizData: QuizQuestion[];
@@ -280,6 +281,7 @@ export default function QuizScreen({
   // Sheets opened from the ⋯ menu pause the quiz while open and put the pause back the way it was.
   const [sheet, setSheet] = useState<null | 'settings' | 'mode' | 'skin'>(null);
   const pausedBeforeSheetRef = useRef(false);
+  const pausedBeforeExitRef = useRef(false);
   const openSheet = useCallback((which: 'settings' | 'mode' | 'skin') => {
     pausedBeforeSheetRef.current = paused;
     if (!paused) { setIsPaused(true); onPauseChange?.(true); }
@@ -288,6 +290,19 @@ export default function QuizScreen({
   const closeSheet = useCallback(() => {
     setSheet(null);
     if (!pausedBeforeSheetRef.current) doResume();
+  }, [doResume]);
+
+  /** Unified Exit workflow shared by the header Exit button and a single mobile hardware Back press. */
+  const requestExit = useCallback(() => {
+    if (showExitDialog) return;
+    pausedBeforeExitRef.current = paused;
+    if (!paused) doPause();
+    setShowExitDialog(true);
+  }, [showExitDialog, paused, doPause]);
+
+  const cancelExit = useCallback(() => {
+    setShowExitDialog(false);
+    if (!pausedBeforeExitRef.current) doResume();
   }, [doResume]);
   const skin = useQuizSkin();
   const skinInfo = skinDef(skin);
@@ -991,6 +1006,56 @@ export default function QuizScreen({
     });
   }, [onRestartQuiz]);
 
+  const backCtxRef = useRef({
+    showExitDialog,
+    showSubmitDialog,
+    showRestartDialog,
+    editingQuestionIdx,
+    sheet,
+    navOpen,
+    cancelExit,
+    cancelRestartDialog,
+    closeSheet,
+    doResume,
+    requestExit,
+  });
+  backCtxRef.current = {
+    showExitDialog,
+    showSubmitDialog,
+    showRestartDialog,
+    editingQuestionIdx,
+    sheet,
+    navOpen,
+    cancelExit,
+    cancelRestartDialog,
+    closeSheet,
+    doResume,
+    requestExit,
+  };
+
+  // Single mobile Back press (Capacitor hardware back or swipe/popstate fallback) mirrors Exit button exactly:
+  // closes open dialogs/sheets/navigator first, otherwise pauses and prompts "Leave this quiz?" -> Save & exit to Drafts.
+  useEffect(() => {
+    const handleQuizBack = (): boolean => {
+      const ctx = backCtxRef.current;
+      if (ctx.showExitDialog) { ctx.cancelExit(); return true; }
+      if (ctx.showSubmitDialog) { setShowSubmitDialog(false); return true; }
+      if (ctx.showRestartDialog) { ctx.cancelRestartDialog(); return true; }
+      if (ctx.editingQuestionIdx !== null) { setEditingQuestionIdx(null); ctx.doResume(); return true; }
+      if (ctx.sheet !== null) { ctx.closeSheet(); return true; }
+      if (ctx.navOpen) { setNavOpen(false); return true; }
+      ctx.requestExit();
+      return true;
+    };
+    const unregister = registerBackHandler(handleQuizBack);
+    const onExitEvent = () => { handleQuizBack(); };
+    window.addEventListener('qmp:quiz-exit-request', onExitEvent);
+    return () => {
+      unregister();
+      window.removeEventListener('qmp:quiz-exit-request', onExitEvent);
+    };
+  }, []);
+
   const handleSubmitAll = () => {
     if (answeredCount === 0) {
       toast.error('Answer at least one question before submitting');
@@ -1027,17 +1092,23 @@ export default function QuizScreen({
       </AlertDialog>
 
       {/* Exit Dialog */}
-      <AlertDialog open={showExitDialog} onOpenChange={(open) => { setShowExitDialog(open); if (!open) doResume(); }}>
+      <AlertDialog
+        open={showExitDialog}
+        onOpenChange={(open) => {
+          if (open) setShowExitDialog(true);
+          else cancelExit();
+        }}
+      >
         <AlertDialogContent className="qmp-dialog-track bg-card border-border">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-foreground font-bold text-lg">Leave this quiz?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              Your progress is saved to <strong className="font-bold text-primary">Drafts</strong> (the last 5 quizzes). Resume it any time from the home screen, on any device you are signed in to. It is not added to your history until you submit.
+              Your progress is saved to <strong className="font-bold text-primary">Drafts</strong> (up to 50 saved drafts). Resume it any time from the home screen, on any device you are signed in to. It is not added to your history until you submit.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col sm:flex-row gap-2">
-            <AlertDialogCancel onClick={doResume} className="bg-muted border-border text-foreground hover:bg-muted/80 w-full sm:w-auto">Continue</AlertDialogCancel>
-            <AlertDialogAction onClick={onExitQuiz} className="bg-primary hover:bg-primary/90 text-primary-foreground border-none w-full sm:w-auto">Save &amp; exit</AlertDialogAction>
+            <AlertDialogCancel onClick={cancelExit} className="bg-muted border-border text-foreground hover:bg-muted/80 w-full sm:w-auto">Continue</AlertDialogCancel>
+            <AlertDialogAction onClick={onExitQuiz} data-testid="confirm-exit-quiz" className="bg-primary hover:bg-primary/90 text-primary-foreground border-none w-full sm:w-auto">Save &amp; exit</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1102,7 +1173,7 @@ export default function QuizScreen({
           isPaused={paused}
           onTogglePause={togglePause}
           onPause={doPause}
-          onExit={() => { doPause(); setShowExitDialog(true); }}
+          onExit={requestExit}
           onEditSettings={onApplySettings ? () => openSheet('settings') : undefined}
           onOpenMode={onApplySettings ? () => openSheet('mode') : undefined}
           onOpenSkin={() => openSheet('skin')}

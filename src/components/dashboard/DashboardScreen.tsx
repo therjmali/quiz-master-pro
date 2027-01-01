@@ -27,6 +27,7 @@ import GettingStartedChecklist from './GettingStartedChecklist';
 import OverflowText from '../shared/OverflowText';
 import SignInCard from './SignInCard';
 import HeroClock from './HeroClock';
+import { getHeroFlashcardSummary } from '../../utils/flashcardSummary';
 import ProgressGoalsShelf from './ProgressGoalsShelf';
 import ExamShelf from './ExamShelf';
 import QuestionMasteryHeatmap from '../stats/QuestionMasteryHeatmap';
@@ -272,6 +273,7 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
       .filter(r => isSameLocalDay(normalizeTimestampMs(r.timestamp), now))
       .reduce((sum, r) => sum + (Number(r.totalQuestions) || 0), 0);
   }, [filteredHistory]);
+  const fcSummary = useMemo(() => getHeroFlashcardSummary(filteredHistory), [filteredHistory]);
 
   const ringData = useMemo(() => {
     if (!filteredHistory.length) return { correct: 0, wrong: 0, skipped: 0, total: 1 };
@@ -293,8 +295,12 @@ export default function DashboardScreen({ history, hasSavedSession, onResumeDraf
         streak={streak}
         todayCount={todayCount}
         avgScore={avgScore}
+        flashcardTotal={fcSummary.total}
+        flashcardDue={fcSummary.dueNow}
+        flashcardKnown={fcSummary.known}
         onOpenHistory={onOpenHistory}
         onOpenCalendar={onOpenCalendar}
+        onOpenFlashcards={onFlashcards ? () => onFlashcards() : undefined}
         onOpenProgress={onOpenProgress}
       />
 

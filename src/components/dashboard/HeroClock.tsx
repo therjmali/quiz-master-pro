@@ -301,8 +301,12 @@ export interface HeroClockProps {
   streak?: number;
   todayCount?: number;
   avgScore?: number;
+  flashcardTotal?: number;
+  flashcardDue?: number;
+  flashcardKnown?: number;
   onOpenHistory?: () => void;
   onOpenCalendar?: () => void;
+  onOpenFlashcards?: () => void;
   onOpenProgress?: () => void;
 }
 
@@ -380,7 +384,18 @@ function HeroStatusTile({
   );
 }
 
-export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory, onOpenCalendar, onOpenProgress }: HeroClockProps = {}) {
+export default function HeroClock({
+  streak,
+  todayCount,
+  avgScore,
+  flashcardTotal = 0,
+  flashcardDue = 0,
+  flashcardKnown = 0,
+  onOpenHistory,
+  onOpenCalendar,
+  onOpenFlashcards,
+  onOpenProgress,
+}: HeroClockProps = {}) {
   const now = useClock();
   const [style, setStyle] = useState<ClockStyle>(() => {
     try {
@@ -411,6 +426,15 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
   const streakVal = streak ?? 0;
   const todayVal = todayCount ?? 0;
   const avgVal = Math.max(0, Math.min(100, Math.round(avgScore ?? 0)));
+  const fcTotal = Math.max(0, flashcardTotal);
+  const fcDue = Math.max(0, flashcardDue);
+  const fcKnown = Math.max(0, flashcardKnown);
+  const fcValue = fcDue > 0 ? `${fcDue} due` : fcTotal > 0 ? `${fcTotal}` : 'Open';
+  const fcSub = fcDue > 0
+    ? (fcTotal > 0 ? `${fcTotal} cards` : 'Review due')
+    : fcTotal > 0
+      ? `${fcKnown}/${fcTotal} known`
+      : 'Quick deck';
 
   return (
     <motion.div
@@ -467,7 +491,7 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
           </motion.div>
         </button>
 
-        {/* RIGHT SIDE: 3 Status Buttons (vertical in portrait, wide horizontal in landscape / tablet) */}
+        {/* RIGHT SIDE: 4 Status Buttons (vertical in portrait, 2x2 in phone landscape/tablet portrait, 4-across on wide landscape) */}
         <div
           data-testid="hero-landscape-telemetry"
           className="qmp-hero-telemetry"
@@ -512,6 +536,22 @@ export default function HeroClock({ streak, todayCount, avgScore, onOpenHistory,
             surfaceClass="border-primary/30 bg-gradient-to-br from-primary/10 via-background/60 to-background/45 hover:bg-background/75"
             subtitle="Calendar"
             value={`${todayVal} ${todayVal === 1 ? 'quiz' : 'quizzes'}`}
+          />
+          <HeroStatusTile
+            label="Flashcards"
+            ariaLabel={fcDue > 0 ? `Flashcards ${fcDue} due out of ${fcTotal} — open Flashcards` : `Flashcards ${fcTotal} cards — open Flashcards`}
+            onClick={onOpenFlashcards}
+            accentClass={fcDue > 0 ? 'text-rose-500' : 'text-primary'}
+            surfaceClass={fcDue > 0
+              ? 'border-rose-500/35 bg-gradient-to-br from-rose-500/12 via-background/60 to-amber-500/8 hover:from-rose-500/18 hover:to-amber-500/14'
+              : 'border-primary/25 bg-gradient-to-br from-primary/10 via-background/60 to-accent/10 hover:bg-background/75'}
+            subtitle={fcSub}
+            value={
+              <>
+                <span aria-hidden="true" className="text-[0.9em]">🃏</span>
+                <span>{fcValue}</span>
+              </>
+            }
           />
           <HeroStatusTile
             label="Progress"

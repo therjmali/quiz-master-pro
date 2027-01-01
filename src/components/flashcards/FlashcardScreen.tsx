@@ -32,6 +32,7 @@ type EnrichedCard = QuizQuestion & FlashcardMeta;
 import { recordSession } from '../../utils/flashcardSessions';
 import { hapticTap } from '../../utils/haptics';
 import { addWrongQuestionsToSR, loadSRItems, removeSRItem, reviewSRItem } from '../../utils/spacedRepetition';
+import { hashFlashcardQuestion as hashQuestion } from '../../utils/flashcardSummary';
 import { getQuizDetailsFromIDB } from '../../hooks/useHistorySync';
 import { idbGet } from '../../utils/indexedDB';
 import { getHistory } from '../../utils/historyStore';
@@ -39,14 +40,6 @@ import { getHistory } from '../../utils/historyStore';
 /* ── Persistence helpers ── */
 const PROGRESS_KEY = 'qmp_flashcard_progress';
 const SR_KEY = 'qmp_flashcard_sr'; // Spaced repetition intervals per card
-
-function hashQuestion(q: string): string {
-  let h = 0;
-  for (let i = 0; i < q.length; i++) {
-    h = ((h << 5) - h + q.charCodeAt(i)) | 0;
-  }
-  return 'q' + Math.abs(h).toString(36);
-}
 
 interface FlashcardSR {
   interval: number; // days
